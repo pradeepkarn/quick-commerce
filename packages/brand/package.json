@@ -1,0 +1,13 @@
+{
+  "name": "@sprynt/brand",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sprynt brand: name, tagline, app ids and colours in one file (brand.json)",
+  "main": "./index.ts",
+  "types": "./index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./brand.json": "./brand.json",
+    "./tailwind-preset": "./tailwind-preset.js"
+  }
+}

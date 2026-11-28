@@ -1,0 +1,13 @@
+# Shared hosting (e.g. Hostinger with a git deploy into public_html) serves this project folder itself.
+# Send every request into public/, so nothing else here (.env, .git, storage, vendor, composer.json) can be fetched.
+# A server whose web root is already public/ never reads this file.
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# Without mod_rewrite the line above does nothing, so refuse everything rather than expose the project
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>

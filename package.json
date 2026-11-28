@@ -1,0 +1,13 @@
+{
+  "name": "sprynt",
+  "private": true,
+  "description": "Sprynt quick commerce: customer, rider and store apps (Expo) and shared packages",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "customer": "npm run start --workspace @sprynt/customer",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "@sprynt/types",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sprynt API contract: TypeScript types shared by the apps, the API client and the mock layer",
+  "types": "./src/index.ts",
+  "main": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

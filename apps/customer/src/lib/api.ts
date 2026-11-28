@@ -1,0 +1,39 @@
+import { Platform } from 'react-native';
+
+import { createApiClient, httpTransport, isApiError, mockTransport, type Transport } from '@sprynt/api';
+
+import { useSession } from './session';
+
+/**
+ * The one API client for the app.
+ * EXPO_PUBLIC_USE_MOCK=false + EXPO_PUBLIC_API_URL=https://... uses the real backend; anything else uses the mock.
+ */
+export const USE_MOCK = process.env.EXPO_PUBLIC_USE_MOCK !== 'false';
+const API_URL = process.env.EXPO_PUBLIC_API_URL ?? '';
+
+if (!USE_MOCK && !API_URL) throw new Error('EXPO_PUBLIC_API_URL is required when EXPO_PUBLIC_USE_MOCK=false');
+
+const base: Transport = USE_MOCK ? mockTransport({ orderSpeed: Number(process.env.EXPO_PUBLIC_MOCK_ORDER_SPEED ?? 1) }) : httpTransport({ baseUrl: API_URL });
+
+/** A 401 means the token is gone (expired, or the mock restarted): sign out so screens ask again. */
+const transport: Transport = {
+  async send(req) {
+    try {
+      return await base.send(req);
+    } catch (e) {
+      if (isApiError(e) && e.code === 'unauthenticated' && req.session.token) useSession.getState().signOut();
+      throw e;
+    }
+  },
+};
+
+export const api = createApiClient(transport, () => {
+  const s = useSession.getState();
+  return {
+    token: s.token,
+    storeId: s.spot?.storeId ?? null,
+    deviceId: s.deviceId,
+    appVersion: '0.1.0',
+    platform: Platform.OS === 'ios' ? 'ios' : 'android',
+  };
+});

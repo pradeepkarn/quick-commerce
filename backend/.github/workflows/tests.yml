@@ -1,0 +1,102 @@
+name: tests
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Code style and types, on their own machine while the tests run (GitHub's machines have 2 CPUs, so splitting
+  # the work across machines is what makes a deploy fast)
+  checks:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress
+
+      - name: Code style
+        run: composer lint:check
+
+      - name: Types
+        run: composer types:check
+
+  # Every test runs: the suite is split into four shards, one per machine (composer ci:check runs it all locally).
+  # Pest's --parallel inside a shard exits 1 on GitHub even when every test passes, so each shard runs serially.
+  ci:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [1, 2, 3, 4]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+
+      - name: Setup Application
+        run: composer setup
+
+      - name: Tests (shard ${{ matrix.shard }} of 4)
+        run: |
+          php artisan config:clear --ansi
+          vendor/bin/pest --shard=${{ matrix.shard }}/4
+
+  # Deploys only tested code: once the checks pass on master, move the production branch to this commit.
+  # The Lightsail server deploys production (docs/lightsail.md); it pulls, so GitHub holds no server keys.
+  release:
+    needs: [checks, ci]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-production
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Move production to this commit
+        run: |
+          git fetch origin production || true
+          if git rev-parse --verify --quiet origin/production >/dev/null \
+             && git merge-base --is-ancestor "$GITHUB_SHA" origin/production; then
+            echo "production already has $GITHUB_SHA (a newer commit was released first)"
+            exit 0
+          fi
+          # Fast-forward only: an older run finishing late can never roll production back
+          git push origin "$GITHUB_SHA:refs/heads/production"

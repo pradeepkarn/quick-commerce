@@ -1,0 +1,52 @@
+import type { ApiError as ApiErrorBody } from '@sprynt/types';
+
+import type { RawRequest, Transport } from './client';
+import { ApiError } from './errors';
+import { splitKey } from './meta';
+
+export interface HttpOptions {
+  /** e.g. "https://api.example.com" (no trailing slash). Requests go to `${baseUrl}/api/v1/customer/...`. */
+  baseUrl: string;
+  timeoutMs?: number;
+}
+
+/** The real backend. Not usable until the backend exists (step 6). */
+export function httpTransport({ baseUrl, timeoutMs = 15000 }: HttpOptions): Transport {
+  return {
+    async send({ key, params, query, body, session }: RawRequest) {
+      const { method, path } = splitKey(key, params);
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined) qs.set(k, String(v));
+      const url = `${baseUrl}/api/v1/customer${path}${qs.size ? `?${qs}` : ''}`;
+
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'X-Device-Id': session.deviceId,
+        'X-App-Version': session.appVersion,
+        'X-Platform': session.platform,
+      };
+      if (session.token) headers.Authorization = `Bearer ${session.token}`;
+      if (session.storeId) headers['X-Store-Id'] = session.storeId;
+      if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let res: Response;
+      try {
+        res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal });
+      } catch {
+        throw new ApiError(0, { code: 'server_error', message: "Can't reach Sprynt. Check your internet and try again." });
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (res.status === 204) return undefined;
+      const json: unknown = await res.json().catch(() => undefined);
+      if (!res.ok) {
+        const err = (json as ApiErrorBody | undefined)?.error;
+        throw new ApiError(res.status, err ?? { code: 'server_error', message: 'Something went wrong. Please try again.' });
+      }
+      return json;
+    },
+  };
+}

@@ -1,0 +1,48 @@
+{
+  "$comment": "THE one brand file. Change the name, tagline or colours here and every app follows. appIds are final: never change them after the first store upload.",
+  "name": "Sprynt",
+  "tagline": "At your door in minutes",
+  "scheme": "sprynt",
+  "company": "OriginItems",
+  "apps": {
+    "customer": { "displayName": "Sprynt", "appId": "com.originitems.quick", "slug": "sprynt-customer" },
+    "rider": { "displayName": "Sprynt Rider", "appId": "com.originitems.quick.rider", "slug": "sprynt-rider" },
+    "store": { "displayName": "Sprynt Store", "appId": "com.originitems.quick.store", "slug": "sprynt-store" }
+  },
+  "colors": {
+    "primary": {
+      "50": "#F3EEFD",
+      "100": "#E6DCFB",
+      "200": "#CDB8F6",
+      "300": "#AE8CF0",
+      "400": "#8E5FE6",
+      "500": "#6C2BD9",
+      "600": "#5A22B8",
+      "700": "#481B93",
+      "800": "#36146E",
+      "900": "#250E4B",
+      "DEFAULT": "#6C2BD9"
+    },
+    "accent": {
+      "50": "#F8FDE6",
+      "100": "#EFFCC6",
+      "200": "#E0F98F",
+      "300": "#D3F75E",
+      "400": "#C6F432",
+      "500": "#AAD61A",
+      "600": "#85A912",
+      "700": "#637E0F",
+      "800": "#44560C",
+      "900": "#2A3508",
+      "DEFAULT": "#C6F432"
+    },
+    "ink": { "DEFAULT": "#1A1523", "muted": "#6B6478", "faint": "#A39DAE", "inverse": "#FFFFFF" },
+    "surface": { "DEFAULT": "#FFFFFF", "sunken": "#F6F5F9", "line": "#E8E5EE" },
+    "success": { "DEFAULT": "#1E9E5A", "soft": "#E3F6EC" },
+    "warning": { "DEFAULT": "#E89B0C", "soft": "#FDF3DE" },
+    "danger": { "DEFAULT": "#D93636", "soft": "#FBE6E6" },
+    "veg": "#1E9E5A",
+    "nonveg": "#B5341E"
+  },
+  "splashBackground": "#6C2BD9"
+}

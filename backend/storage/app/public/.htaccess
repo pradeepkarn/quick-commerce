@@ -1,0 +1,16 @@
+# Everything here is user-uploaded data (product photos, logos, CMS media): never code, never a page.
+# Apache and LiteSpeed read this file; an nginx server block needs the same rules for the /storage location.
+
+<IfModule php_module>
+    php_flag engine off
+</IfModule>
+
+<FilesMatch "(?i)\.(php\d*|phtml|phar|pht|html?|xhtml|shtml|js|mjs)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    # An SVG opened directly cannot run scripts; images shown with <img> are unaffected
+    Header set Content-Security-Policy "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"
+</IfModule>

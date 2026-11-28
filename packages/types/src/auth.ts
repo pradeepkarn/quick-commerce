@@ -1,0 +1,47 @@
+import type { Id, IsoDateTime } from './common';
+
+/** Indian mobile number as 10 digits, no +91 (e.g. `9876543210`). */
+export type Phone = string;
+
+// POST /auth/otp/send
+export interface SendOtpRequest {
+  phone: Phone;
+}
+export interface SendOtpResponse {
+  requestId: string;
+  /** Digits in the code (4 or 6). */
+  otpLength: number;
+  expiresInSec: number;
+  /** Wait this long before "Resend" is allowed. */
+  resendInSec: number;
+}
+
+// POST /auth/otp/verify
+export interface VerifyOtpRequest {
+  phone: Phone;
+  requestId: string;
+  otp: string;
+  /** Shown in "signed in devices" later, e.g. "Pixel 8". */
+  deviceName: string;
+}
+export interface VerifyOtpResponse {
+  token: string;
+  user: User;
+  /** True on first sign-in: the app asks for a name next. */
+  isNewUser: boolean;
+}
+
+export interface User {
+  id: Id;
+  phone: Phone;
+  name: string | null;
+  /** Customers can sign up by phone only, so this is often null. */
+  email: string | null;
+  createdAt: IsoDateTime;
+}
+
+// PATCH /me
+export interface UpdateMeRequest {
+  name?: string;
+  email?: string | null;
+}
