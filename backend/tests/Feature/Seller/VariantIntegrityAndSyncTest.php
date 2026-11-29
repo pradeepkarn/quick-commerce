@@ -61,7 +61,7 @@ test('tick -> untick -> retick -> save creates exactly one variant and listing',
         ->set('generic_name', 'T-shirt')
         ->set('net_quantity', '1')
         ->set('uploadedImages', [wizardPhoto()])->call('savePhotos')->call('saveDetails')
-        ->assertSet('currentStep', 5);
+        ->assertSet('currentStep', 4);
 
     // Tick S
     $component->call('toggleVariantOption', 'size', 's');
@@ -85,7 +85,7 @@ test('tick -> untick -> retick -> save creates exactly one variant and listing',
 
     $component->set('declaration', validDeclaration())->call('saveVariants')
         ->assertHasNoErrors()
-        ->assertSet('currentStep', 6);
+        ->assertSet('currentStep', 5);
 
     $draftId = $component->get('draftProductId');
     $product = Product::with('variants.listings')->findOrFail($draftId);
@@ -109,7 +109,7 @@ test('half-filled variant row is rejected with per-row error and nothing is save
         ->set('generic_name', 'T-shirt')
         ->set('net_quantity', '1')
         ->set('uploadedImages', [wizardPhoto()])->call('savePhotos')->call('saveDetails')
-        ->assertSet('currentStep', 5);
+        ->assertSet('currentStep', 4);
 
     // Tick S and M
     $component->call('toggleVariantOption', 'size', 's');
@@ -131,7 +131,7 @@ test('half-filled variant row is rejected with per-row error and nothing is save
 
     $component->set('declaration', validDeclaration())->call('saveVariants')
         ->assertHasErrors(['variantRows.1.selling_price', 'variantRows.1.stock'])
-        ->assertSet('currentStep', 5); // Stay on the variants step
+        ->assertSet('currentStep', 4); // Stay on the variants step
 
     // Verify variants table is not contaminated with half-filled row
     $draftId = $component->get('draftProductId');
@@ -314,7 +314,7 @@ test('retired or hidden option cannot be added to a new variant', function () {
         ->set('generic_name', 'T-shirt')
         ->set('net_quantity', '1')
         ->set('uploadedImages', [wizardPhoto()])->call('savePhotos')->call('saveDetails')
-        ->assertSet('currentStep', 5);
+        ->assertSet('currentStep', 4);
 
     // Attempting to select retired option L
     $component->call('toggleVariantOption', 'size', 'l');
@@ -544,7 +544,7 @@ test('submit to QC is blocked while needs_update or invalid variants exist', fun
     ]);
 
     $component->call('submitToQc')
-        ->assertSet('currentStep', 5) // Redirected back to the variants step
+        ->assertSet('currentStep', 4) // Redirected back to the variants step
         ->assertSee('Cannot submit for QC');
 });
 
@@ -559,7 +559,7 @@ test('partial draft saves in early steps but cannot submit to QC without variant
         ->set('generic_name', 'T-shirt')
         ->set('net_quantity', '1')
         ->set('uploadedImages', [wizardPhoto()])->call('savePhotos')->call('saveDetails')
-        ->assertSet('currentStep', 5);
+        ->assertSet('currentStep', 4);
 
     $draftId = $component->get('draftProductId');
     expect($draftId)->not->toBeNull();
@@ -571,6 +571,6 @@ test('partial draft saves in early steps but cannot submit to QC without variant
 
     // Attempting submit to QC fails and returns to step 4 with error message
     $component->call('submitToQc')
-        ->assertSet('currentStep', 5)
+        ->assertSet('currentStep', 4)
         ->assertSee('Cannot submit for QC');
 });

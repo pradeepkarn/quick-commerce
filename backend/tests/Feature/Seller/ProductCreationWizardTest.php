@@ -122,18 +122,19 @@ test('seller can create new product through 5-step wizard and submit to QC', fun
         // Step 1: Vertical
         ->call('selectVertical', $vert->id)
         ->assertSet('currentStep', 2)
-        // Step 2: Brand
+        ->set('uploadedImages', [wizardPhoto()])
+        ->call('savePhotos')
+        ->assertSet('currentStep', 3)
         ->call('selectBrand', $brand->id)
         ->assertSet('currentStep', 3)
-        // Step 3: Details & Specs
         ->set('title', 'Men Round Neck Cotton T-Shirt')
         ->set('description', 'High quality cotton everyday t-shirt with premium finish.')
         ->set('highlights', ['100% combed cotton', 'Regular fit'])
         ->set('specs.fabric', 'cotton')
         ->set('generic_name', 'T-shirt')
         ->set('net_quantity', '1')
-        ->set('uploadedImages', [wizardPhoto()])->call('savePhotos')->call('saveDetails')
-        ->assertSet('currentStep', 5);
+        ->call('saveDetails')
+        ->assertSet('currentStep', 4);
 
     // Step 4: Variants selection
     $component->set('selectedVariantOptions', ['size' => ['m', 'l']])
@@ -153,7 +154,7 @@ test('seller can create new product through 5-step wizard and submit to QC', fun
     $component->set('variantRows', $rows)
         ->set('declaration', validDeclaration())
         ->call('saveVariants')
-        ->assertSet('currentStep', 6);
+        ->assertSet('currentStep', 5);
 
     // Manually attach a product image to simulate file upload
     $draftId = $component->get('draftProductId');
@@ -241,7 +242,7 @@ test('seller can toggle variant options to generate and remove grid rows', funct
         ->set('vertical_id', $vert->id)
         ->set('brand_id', $brand->id)
         ->set('title', 'Test Tee')
-        ->set('currentStep', 5);
+        ->set('currentStep', 4);
 
     // Toggle size:m -> 1 row generated
     $test->call('toggleVariantOption', 'size', 'm');
@@ -338,7 +339,7 @@ test('resaving step 4 does not trigger false positive sku collision on existing 
         ->set('brand_id', $brand->id)
         ->set('title', 'Dry Fit Jersey')
         ->set('description', 'High performance sports jersey')
-        ->set('currentStep', 5)
+        ->set('currentStep', 4)
         ->set('variantRows', [
             [
                 'key' => 'size:l',
@@ -365,7 +366,7 @@ test('resaving step 4 does not trigger false positive sku collision on existing 
     // First time clicking Continue to Review -> (saveStep4)
     $component->set('declaration', validDeclaration())->call('saveVariants')
         ->assertHasNoErrors()
-        ->assertSet('currentStep', 6);
+        ->assertSet('currentStep', 5);
 
     // Verify variants and listings exist in DB
     $draftId = $component->get('draftProductId');
@@ -374,11 +375,11 @@ test('resaving step 4 does not trigger false positive sku collision on existing 
         ->and(Listing::where('seller_profile_id', $seller->id)->count())->toBe(2);
 
     // Seller goes back to Step 4 and clicks Continue to Review -> again
-    $component->set('currentStep', 5)
+    $component->set('currentStep', 4)
         ->set('declaration', validDeclaration())
         ->call('saveVariants')
         ->assertHasNoErrors()
-        ->assertSet('currentStep', 6);
+        ->assertSet('currentStep', 5);
 });
 
 function photoStepWizard(): Testable
@@ -392,34 +393,34 @@ function photoStepWizard(): Testable
         ->call('startNewProduct')
         ->call('selectVertical', $product->vertical_id)
         ->call('selectBrand', $product->brand_id)
-        ->assertSet('currentStep', 3);
+        ->assertSet('currentStep', 2);
 }
 
 test('photos come before details and a product cannot move on without one', function () {
     photoStepWizard()
-        ->assertSee('Step 3: Product Photos')
+        ->assertSee('Step 2: Product Photos')
         ->call('savePhotos')
         ->assertHasErrors('uploadedImages')
-        ->assertSet('currentStep', 3)
+        ->assertSet('currentStep', 2)
         // Jumping ahead from the step bar does not get past the rule either
-        ->set('currentStep', 4)
+        ->set('currentStep', 3)
         ->set('title', 'Wooden Stacking Rings')
         ->set('description', 'Seven rainbow rings on a wooden peg.')
         ->set('net_quantity', '1')
         ->call('saveDetails')
         ->assertHasErrors('uploadedImages')
-        ->assertSet('currentStep', 3)
+        ->assertSet('currentStep', 2)
         ->set('uploadedImages', [wizardPhoto()])
         ->call('savePhotos')
         ->assertHasNoErrors()
-        ->assertSet('currentStep', 4);
+        ->assertSet('currentStep', 3);
 });
 
 test('more photos are added after the first, with one main photo that the seller can change or remove', function () {
     $wizard = photoStepWizard()
         ->set('uploadedImages', [wizardPhoto('a.jpg'), UploadedFile::fake()->image('b.jpg', 800, 800)])
         ->call('savePhotos')
-        ->set('currentStep', 3)
+        ->set('currentStep', 2)
         ->set('uploadedImages', [UploadedFile::fake()->image('c.jpg', 800, 800)])
         ->call('savePhotos');
 
@@ -465,7 +466,7 @@ test('a category with no variant options sells one item: one row to price, then 
         ->set('title', 'Wooden Name Table Lamp')
         ->set('description', 'Warm white table lamp with a wooden base.')
         ->call('saveDetails')
-        ->assertSet('currentStep', 5)
+        ->assertSet('currentStep', 4)
         ->assertSee('One version per product in Table Lamps')
         ->assertSee('Single item')
         ->assertDontSee('Please configure variant attributes');
@@ -482,7 +483,7 @@ test('a category with no variant options sells one item: one row to price, then 
         ->set('declaration', validDeclaration())
         ->call('saveVariants')
         ->assertHasNoErrors()
-        ->assertSet('currentStep', 6)
+        ->assertSet('currentStep', 5)
         ->call('submitToQc')
         ->assertRedirect(route('seller.dashboard'));
 
@@ -497,7 +498,7 @@ test('a category with no variant options sells one item: one row to price, then 
         ->call('startNewProduct')
         ->call('selectVertical', $lamps->id)
         ->call('selectBrand', $brand->id)
-        ->set('currentStep', 5)
+        ->set('currentStep', 4)
         ->assertCount('variantRows', 1)
         ->assertSet('variantRows.0.key', 'default');
 });

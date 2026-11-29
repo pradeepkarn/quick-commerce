@@ -17,7 +17,7 @@
                     {{ $listed ? '✓ On the support allow-list' : '✗ Not on the support allow-list' }}
                 </p>
                 <p class="text-xs {{ $consented ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-500' }}" data-test="support-consent">
-                    {{ $consented ? '✓ They allowed support to sign in' : '✗ They have not allowed it yet (their settings'.($type === 'maker' ? ', Me tab' : '').')' }}
+                    {{ $consented ? '✓ They allowed support to sign in' : '✗ They have not allowed it yet (their settings)' }}
                 </p>
                 @if ($account->last_support_signin_at)
                     <p class="text-xs text-zinc-500">Last support sign-in: @datetime($account->last_support_signin_at)</p>

@@ -101,8 +101,6 @@
                     <span>&middot;</span>
                     <a href="{{ route('products.index') }}" class="hover:text-zinc-800 dark:hover:text-zinc-200 transition" wire:navigate>All Categories</a>
                     <span>&middot;</span>
-                    <a href="{{ route('blog.index') }}" class="hover:text-zinc-800 dark:hover:text-zinc-200 transition" wire:navigate>Blog</a>
-                    <span>&middot;</span>
                     <a href="{{ route('bulk-orders') }}" class="hover:text-zinc-800 dark:hover:text-zinc-200 transition" wire:navigate>Bulk &amp; corporate orders</a>
                     <span>&middot;</span>
                     <a href="{{ route('support.index') }}" class="hover:text-zinc-800 dark:hover:text-zinc-200 transition" wire:navigate>Help &amp; Support</a>
@@ -112,9 +110,6 @@
             </div>
             <div class="mt-8 flex flex-col items-center gap-3">
                 <x-storefront.install-app class="w-full max-w-sm" />
-                @if (Route::has('maker.login'))
-                    <a href="{{ route('maker.login') }}" class="text-xs font-semibold text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white" data-test="footer-maker-sign-in">Handmade makers: sign in to your maker page →</a>
-                @endif
             </div>
             {{-- Offers by email: double opt-in, the visitor confirms from their inbox (docs/prompts/brevo.md) --}}
             <div id="newsletter" class="mt-8 flex flex-col items-center gap-3 text-center" data-test="footer-newsletter">

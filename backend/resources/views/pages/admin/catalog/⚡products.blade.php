@@ -6,6 +6,7 @@ use App\Catalog\Services\ProductVideoService;
 use App\Catalog\Support\Countries;
 use App\Catalog\Support\VideoProcessingException;
 use App\Enums\ListingStatus;
+use App\Enums\FoodMark;
 use App\Enums\NetQuantityUnit;
 use App\Enums\ProductQcStatus;
 use App\Enums\VariantQcStatus;
@@ -782,9 +783,13 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
                     $pendingNetQuantity = array_key_exists('net_quantity', $pendingChanges) || array_key_exists('net_quantity_unit', $pendingChanges)
                         ? NetQuantityUnit::format($pendingChanges['net_quantity'] ?? $prod->net_quantity, NetQuantityUnit::tryFrom((string) ($pendingChanges['net_quantity_unit'] ?? $prod->net_quantity_unit?->value)))
                         : null;
+                    $pendingFoodMark = array_key_exists('food_mark', $pendingChanges)
+                        ? (FoodMark::tryFrom((string) $pendingChanges['food_mark'])?->label() ?? 'Not set')
+                        : null;
                     $declarationRows = [
                         'Generic name' => [$prod->generic_name, $pendingChanges['generic_name'] ?? null],
                         'Net quantity' => [$prod->netQuantityLabel(), $pendingNetQuantity],
+                        'Food mark' => [$prod->food_mark?->label(), $pendingFoodMark],
                     ];
                     $missingDeclarations = $prod->missingDeclarations();
                 @endphp
@@ -830,6 +835,9 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
                                         <th class="py-1 pr-3 font-medium">Importer</th>
                                         <th class="py-1 pr-3 font-medium">Consumer care</th>
                                         <th class="py-1 pr-3 font-medium">BIS licence</th>
+                                        @if ($prod->vertical?->requires_fssai)
+                                            <th class="py-1 pr-3 font-medium">FSSAI licence</th>
+                                        @endif
                                         <th class="py-1 font-medium">Declared</th>
                                     </tr>
                                 </thead>
@@ -843,6 +851,9 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
                                             <td class="py-1.5 pr-3">{{ $d->importer_name ?? '—' }}<span class="block text-zinc-500">{{ $d->importer_address }}</span></td>
                                             <td class="py-1.5 pr-3">{{ $d->consumer_care }}</td>
                                             <td class="py-1.5 pr-3">{{ $d->bis_licence ?? '—' }}</td>
+                                            @if ($prod->vertical?->requires_fssai)
+                                                <td class="py-1.5 pr-3 {{ $d->fssai_licence ? '' : 'font-semibold text-amber-700 dark:text-amber-300' }}">{{ $d->fssai_licence ?: 'Missing' }}</td>
+                                            @endif
                                             <td class="py-1.5 whitespace-nowrap">{{ $d->declared_at->format('j M Y') }}</td>
                                         </tr>
                                     @endforeach
@@ -888,6 +899,7 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
                                 <tr>
                                     <th class="px-3 py-2">UPID</th>
                                     <th class="px-3 py-2">Variant Attributes</th>
+                                    <th class="px-3 py-2">Net Quantity</th>
                                     <th class="px-3 py-2">SKU</th>
                                     <th class="px-3 py-2 text-right">MRP</th>
                                     <th class="px-3 py-2 text-right">Selling Price</th>
@@ -915,6 +927,7 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
                                                 {{ $var->variant_key }}
                                             @endif
                                         </td>
+                                        <td class="px-3 py-2 text-zinc-700 dark:text-zinc-300">{{ $var->netQuantityLabel() ?? 'Not set' }}</td>
                                         <td class="px-3 py-2 font-mono text-zinc-700 dark:text-zinc-300">
                                             {{ $listing?->sku ?? '—' }}
                                         </td>

@@ -84,9 +84,7 @@ export default withMermaid(
                     items: [
                         { text: 'Personalised products', link: '/personalisation-rules' },
                         { text: 'AI help for sellers', link: '/ai-product-help' },
-                        { text: 'Blog', link: '/blog' },
                         { text: 'Lightsail server', link: '/lightsail' },
-                        { text: 'Google Shopping feed', link: '/google-shopping' },
                         { text: 'Visitor insights', link: '/visitor-insights' },
                         { text: 'Mobile number login (OTP)', link: '/sms-otp' },
                         { text: 'Continue with Google', link: '/google-login' },
@@ -98,7 +96,6 @@ export default withMermaid(
                     text: 'Specs',
                     collapsed: true,
                     items: [
-                        { text: 'Blog', link: '/prompts/blog' },
                         { text: 'Visitor insights', link: '/prompts/visitor-insights' },
                         { text: 'Developer docs', link: '/prompts/docs' },
                         { text: 'Payments', link: '/prompts/payments' },

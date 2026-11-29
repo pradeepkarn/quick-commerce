@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
  * @property bool $is_returnable
  * @property int|null $return_window_days
  * @property bool $requires_bis Sellers must give a BIS licence number for products in this vertical
+ * @property bool $requires_fssai Food: sellers must give an FSSAI licence number, and products carry a food mark
  * @property bool $is_heavy Heavy or bulky: always pays its delivery charge and never counts towards free delivery
  * @property Category|null $category
  * @property Collection<int, VerticalAttribute> $attributes
@@ -36,12 +37,14 @@ class Vertical extends Model
         'is_returnable',
         'return_window_days',
         'requires_bis',
+        'requires_fssai',
         'is_heavy',
     ];
 
     protected $attributes = [
         'is_returnable' => true,
         'requires_bis' => false,
+        'requires_fssai' => false,
         'is_heavy' => false,
     ];
 
@@ -53,6 +56,7 @@ class Vertical extends Model
             'is_returnable' => 'boolean',
             'return_window_days' => 'integer',
             'requires_bis' => 'boolean',
+            'requires_fssai' => 'boolean',
             'is_heavy' => 'boolean',
         ];
     }

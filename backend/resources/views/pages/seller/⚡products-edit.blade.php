@@ -744,7 +744,7 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
         </div>
 
         <form wire:submit="saveDeclarationCard" class="space-y-4">
-            <x-declaration-form :declaration="$declaration" :requires-bis="(bool) $product->vertical?->requires_bis" />
+            <x-declaration-form :declaration="$declaration" :requires-bis="(bool) $product->vertical?->requires_bis" :requires-fssai="(bool) $product->vertical?->requires_fssai" />
 
             <div class="flex justify-end">
                 <button type="submit" data-test="save-declaration-btn" class="rounded-lg bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100 transition shadow-xs">

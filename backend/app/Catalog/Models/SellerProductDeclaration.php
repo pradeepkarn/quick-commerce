@@ -32,6 +32,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $importer_address
  * @property string $consumer_care
  * @property string|null $bis_licence
+ * @property string|null $fssai_licence 14-digit FSSAI licence or registration number, for food types
  * @property Carbon $declared_at
  * @property SellerProfile $sellerProfile
  * @property Product $product
@@ -53,6 +54,7 @@ class SellerProductDeclaration extends Model
         'importer_address',
         'consumer_care',
         'bis_licence',
+        'fssai_licence',
         'declared_at',
     ];
 

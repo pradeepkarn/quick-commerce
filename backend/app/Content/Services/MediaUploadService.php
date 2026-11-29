@@ -2,7 +2,6 @@
 
 namespace App\Content\Services;
 
-use App\Blog\Models\BlogPost;
 use App\Content\Models\ContentMedia;
 use App\Content\Models\ContentPageVersion;
 use App\Content\Models\ContentSectionItem;
@@ -114,11 +113,6 @@ class MediaUploadService
         // 3. Share images set in Admin → SEO
         foreach (app(SeoOverrideService::class)->mediaUsages($mediaId) as $usage) {
             $usages[] = $usage;
-        }
-
-        // 4. Blog post covers
-        foreach (BlogPost::where('cover_media_id', $mediaId)->pluck('title') as $title) {
-            $usages[] = "Blog post: {$title}";
         }
 
         return $usages;

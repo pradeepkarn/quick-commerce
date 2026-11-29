@@ -125,7 +125,7 @@ test('a seller sets up the details in the add-product wizard, and blocked fields
         ->set('description', 'Acrylic night lamp engraved with your names.')
         ->set('generic_name', 'Night lamp')
         ->set('net_quantity', '1')
-        ->set('currentStep', 4)
+        ->set('currentStep', 3)
         ->set('madeToOrder', true)
         ->assertSet('personalisationFields.0.label', 'Names')
         ->assertSee('Never ask for')
@@ -137,12 +137,12 @@ test('a seller sets up the details in the add-product wizard, and blocked fields
         ->set('uploadedImages', [wizardPhoto()])->call('savePhotos')->call('saveDetails')
         ->assertHasErrors('personalisationFields.2.label')
         ->assertSee('Customers cannot be asked for contact details')
-        ->assertSet('currentStep', 4);
+        ->assertSet('currentStep', 3);
 
     $wizard->call('removePersonalisationField', 2)
         ->set('uploadedImages', [wizardPhoto()])->call('savePhotos')->call('saveDetails')
         ->assertHasNoErrors()
-        ->assertSet('currentStep', 5);
+        ->assertSet('currentStep', 4);
 
     $draft = Product::where('qc_status', ProductQcStatus::Draft)->latest('id')->firstOrFail();
     expect(collect($draft->personalisation['fields'])->pluck('type', 'key')->all())->toBe(['names' => 'text', 'your_photo' => 'photo']);

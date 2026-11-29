@@ -2,8 +2,6 @@
 
 namespace App\SEO\Redirects;
 
-use App\Blog\Enums\BlogPostStatus;
-use App\Blog\Models\BlogPost;
 use App\Models\Category;
 use App\Models\Vertical;
 use Illuminate\Support\Str;
@@ -45,7 +43,6 @@ class LegacyUrlRules
         'sign-in' => '/login',
         'shop' => '/products',
         'shop/products' => '/products',
-        'blogs' => '/blog',
     ];
 
     /**
@@ -62,13 +59,6 @@ class LegacyUrlRules
 
         if (array_key_exists($path, self::PAGES)) {
             return self::PAGES[$path];
-        }
-
-        // Old blog posts (/blogs/…, not today's /blog/…): the post with the same address if it exists, else the blog
-        if (preg_match('#^blogs/([a-z0-9-]+)$#', $path, $m)) {
-            $published = BlogPost::where('slug', $m[1])->where('status', BlogPostStatus::Published)->exists();
-
-            return $published ? '/blog/'.$m[1] : '/blog';
         }
 
         // Old product pages: the product itself when it is a clear match, else a search for the words in the address

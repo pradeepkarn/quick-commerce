@@ -7,7 +7,6 @@ use App\Ai\Exceptions\AiRequestFailed;
 use App\Ai\Models\AiRequest;
 use App\Models\Admin;
 use App\Models\SellerProfile;
-use App\Support\AdminPermissions;
 use Carbon\CarbonInterface;
 use Throwable;
 
@@ -115,71 +114,6 @@ class AiAccess
         }
 
         return $this->execute($owner, $feature, $model, $request, $inputKey);
-    }
-
-    // --- Staff (blog drafts): the blog.ai permission, a daily limit per admin, and the same site-wide cap ---
-
-    public function staffDailyLimit(): int
-    {
-        return (int) config('ai.staff_daily_limit', 30);
-    }
-
-    public function staffUsedToday(Admin $admin): int
-    {
-        return AiRequest::where('admin_id', $admin->id)
-            ->where('status', AiRequest::SUCCEEDED)
-            ->where('created_at', '>=', $this->startOfToday())
-            ->count();
-    }
-
-    public function staffRemainingToday(Admin $admin): int
-    {
-        return max(0, $this->staffDailyLimit() - $this->staffUsedToday($admin));
-    }
-
-    /**
-     * Why this staff request may not run, or null when it may.
-     */
-    public function staffRefusal(Admin $admin): ?string
-    {
-        if (! $this->configured()) {
-            return 'AI is not set up on this site (AI_PROVIDER and AI_API_KEY in .env).';
-        }
-
-        if (! $admin->can(AdminPermissions::BLOG_AI)) {
-            return 'You do not have permission to use AI for the blog.';
-        }
-
-        if ($this->staffRemainingToday($admin) <= 0) {
-            return 'You have used all your AI drafts for today. It resets at midnight.';
-        }
-
-        if ($this->siteUsedToday() >= (int) config('ai.daily_limit_total')) {
-            return 'AI is busy today. Please try again tomorrow.';
-        }
-
-        return null;
-    }
-
-    /**
-     * Run one AI request for a member of staff after the checks, logging how it went.
-     *
-     * @param  callable(): array<mixed>  $request
-     * @return array<mixed>
-     *
-     * @throws AiRequestFailed when refused or when the provider fails
-     */
-    public function runForStaff(Admin $admin, string $feature, string $model, callable $request, ?string $inputKey = null): array
-    {
-        if (($saved = $this->savedAnswer(['admin_id' => $admin->id], $feature, $model, $inputKey)) !== null) {
-            return $saved;
-        }
-
-        if ($reason = $this->staffRefusal($admin)) {
-            throw new AiRequestFailed($reason);
-        }
-
-        return $this->execute(['admin_id' => $admin->id], $feature, $model, $request, $inputKey);
     }
 
     /**

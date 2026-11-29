@@ -77,7 +77,7 @@ test('wizard details step requires generic name and a valid net quantity', funct
         ->set('net_quantity', '-1')
         ->set('uploadedImages', [wizardPhoto()])->call('savePhotos')->call('saveDetails')
         ->assertHasErrors(['generic_name' => 'required', 'net_quantity' => 'gt'])
-        ->assertSet('currentStep', 4);
+        ->assertSet('currentStep', 3);
 });
 
 test('wizard saves declarations on the draft and reloads them', function () {
@@ -96,7 +96,7 @@ test('wizard saves declarations on the draft and reloads them', function () {
         ->set('net_quantity_unit', 'count')
         ->set('uploadedImages', [wizardPhoto()])->call('savePhotos')->call('saveDetails')
         ->assertHasNoErrors()
-        ->assertSet('currentStep', 5);
+        ->assertSet('currentStep', 4);
 
     $draft = Product::where('qc_status', ProductQcStatus::Draft)->latest('id')->firstOrFail();
     expect($draft->generic_name)->toBe('Action figure')
@@ -125,7 +125,7 @@ test('draft without declarations cannot be submitted to QC', function () {
         ->test('pages::seller.products-create')
         ->assertSet('draftProductId', $draft->id)
         ->call('submitToQc')
-        ->assertSet('currentStep', 4)
+        ->assertSet('currentStep', 3)
         ->assertSee('Add the product&#039;s generic name and net quantity before submitting.', false)
         ->assertNoRedirect();
 

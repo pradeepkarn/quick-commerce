@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Blog\Models\BlogPost;
-use App\Blog\Models\BlogTag;
 use App\Catalog\Support\CategoryLandings;
 use App\Content\Enums\PageStatus;
 use App\Content\Enums\PageType;
@@ -50,7 +48,6 @@ class SitemapController extends Controller
                 Vertical::where('is_active', true)->max('updated_at') ?? now()->toIso8601String()
             );
             $sellersLastmod = SellerProfile::where('status', SellerStatus::Approved->value)->max('updated_at') ?? now()->toIso8601String();
-            $blogLastmod = BlogPost::visible()->max('updated_at') ?? now()->toIso8601String();
             $productsLastmod = (clone $productVariantQuery)->max('product_variants.updated_at') ?? now()->toIso8601String();
 
             $sitemaps = [
@@ -65,10 +62,6 @@ class SitemapController extends Controller
                 [
                     'loc' => route('sitemap.sellers'),
                     'lastmod' => Carbon::parse($sellersLastmod)->toIso8601String(),
-                ],
-                [
-                    'loc' => route('sitemap.blog'),
-                    'lastmod' => Carbon::parse($blogLastmod)->toIso8601String(),
                 ],
             ];
 
@@ -162,39 +155,6 @@ class SitemapController extends Controller
         });
 
         return response($xml, 200, ['Content-Type' => 'text/xml; charset=UTF-8']);
-    }
-
-    /**
-     * The blog, its visible posts (not hidden from search engines) and tag pages with enough posts to be indexed.
-     * Not cached: a scheduled post appears here the moment it goes live.
-     */
-    public function blog(): Response
-    {
-        $posts = BlogPost::visible()->where('noindex', false)->orderByDesc('published_at')->get(['slug', 'updated_at', 'published_at']);
-
-        $urls = [[
-            'loc' => route('blog.index'),
-            'lastmod' => Carbon::parse($posts->max('updated_at') ?? now())->toIso8601String(),
-        ]];
-
-        foreach ($posts as $post) {
-            $urls[] = [
-                'loc' => route('blog.show', ['slug' => $post->slug]),
-                'lastmod' => ($post->updated_at ?? $post->published_at ?? now())->toIso8601String(),
-            ];
-        }
-
-        $tags = BlogTag::withCount(['posts as visible_posts_count' => fn ($q) => $q->visible()])->orderBy('name')->get();
-        foreach ($tags as $tag) {
-            if ($tag->visible_posts_count >= BlogTag::MIN_INDEXABLE_POSTS) {
-                $urls[] = [
-                    'loc' => $tag->url(),
-                    'lastmod' => ($tag->updated_at ?? now())->toIso8601String(),
-                ];
-            }
-        }
-
-        return response($this->buildUrlsetXml($urls), 200, ['Content-Type' => 'text/xml; charset=UTF-8']);
     }
 
     public function categories(): Response

@@ -16,8 +16,8 @@ use Throwable;
  *
  * It reuses what Visitor insights already records (VisitorTracker::record): a product view becomes ViewContent, an
  * add to cart AddToCart, and so on. Events wait in the session and are sent on the next page the browser shows, so
- * one from a button press (add to cart) goes out with the following page. Product ids are variant UPIDs, the same as
- * the Google Shopping feed, so a Meta catalogue made from that feed matches.
+ * one from a button press (add to cart) goes out with the following page. Product ids are variant UPIDs, so a Meta
+ * catalogue built from the same ids matches.
  */
 class MetaPixel
 {

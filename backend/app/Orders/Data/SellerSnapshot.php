@@ -144,7 +144,7 @@ final readonly class SellerSnapshot
     {
         return new SellerPickupAddressDto(
             sellerProfileId: $this->sellerProfileId,
-            // Shipping from someone on the seller's behalf (a maker): the courier asks for and calls them
+            // Shipping from someone on the seller's behalf: the courier asks for and calls them
             storeName: $this->pickup->contactName ?? $this->storeName,
             phone: (string) ($this->pickup->contactPhone ?? $this->phone),
             email: $this->email,

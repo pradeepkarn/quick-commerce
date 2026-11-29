@@ -2,8 +2,6 @@
 
 namespace App\Services;
 
-use App\Makers\Http\EnsureMakerSignedIn;
-use App\Makers\Models\Maker;
 use App\Models\Admin;
 use App\Models\User;
 use DomainException;
@@ -13,8 +11,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
 /**
- * Support sign-in (docs/prompts/support-sign-in.md): an active Super Admin signs in to a customer's, seller's or
- * artisan's account that is on the support allow-list (set by a Super Admin) and whose owner has switched consent on
+ * Support sign-in (docs/prompts/support-sign-in.md): an active Super Admin signs in to a customer's or seller's
+ * account that is on the support allow-list (set by a Super Admin) and whose owner has switched consent on
  * (both needed, owner 2026-11-26), with full access. The session is kept in the browser session next
  * to the admin's own sign-in; starting, every change and ending are written to the admin activity log.
  */
@@ -26,7 +24,7 @@ class SupportSignIn
     /**
      * Sign in as the person. Returns where to go next.
      */
-    public function start(Admin $admin, User|Maker $account, string $reason, string $returnTo): string
+    public function start(Admin $admin, User $account, string $reason, string $returnTo): string
     {
         if (! $admin->isSuperAdmin()) {
             throw new DomainException('Only a Super Admin can sign in as a user.');
@@ -37,7 +35,7 @@ class SupportSignIn
         if ($account->support_access_at === null) {
             throw new DomainException('This person has not allowed support to sign in to their account.');
         }
-        if ($account instanceof User && ! $account->is_active) {
+        if (! $account->is_active) {
             throw new DomainException('This account is switched off.');
         }
 
@@ -46,24 +44,18 @@ class SupportSignIn
             $this->end('replaced by a new support session');
         }
 
-        $type = $account instanceof Maker ? 'maker' : 'user';
+        $type = 'user';
         $reason = Str::limit(trim(strip_tags($reason)), 200, '');
-        $previousWebUser = $type === 'user' ? Auth::guard('web')->id() : null;
+        $previousWebUser = Auth::guard('web')->id();
 
-        if ($account instanceof Maker) {
-            $this->switchTo('maker', $account);
-            $session->put(EnsureMakerSignedIn::SESSION_PIN, $account->pin_set_at?->getTimestamp());
-            $landing = route('maker.home');
-        } else {
-            $this->switchTo('web', $account);
-            $landing = $account->sellerProfile !== null ? route('seller.dashboard') : route('dashboard');
-        }
+        $this->switchTo('web', $account);
+        $landing = $account->sellerProfile !== null ? route('seller.dashboard') : route('dashboard');
 
         $session->put(self::SESSION, [
             'admin_id' => $admin->id,
             'type' => $type,
             'id' => $account->getKey(),
-            'name' => (string) ($account instanceof Maker ? ($account->group_name ?: $account->name) : $account->name),
+            'name' => (string) $account->name,
             'reason' => $reason,
             'previous_web_user' => $previousWebUser,
             'return_to' => $returnTo,
@@ -79,7 +71,7 @@ class SupportSignIn
     /**
      * A Super Admin puts the account on the support allow-list, or takes it off (which ends any open session there).
      */
-    public function setAllowed(Admin $admin, User|Maker $account, bool $allowed): void
+    public function setAllowed(Admin $admin, User $account, bool $allowed): void
     {
         if (! $admin->isSuperAdmin()) {
             throw new DomainException('Only a Super Admin can change the support allow-list.');
@@ -101,13 +93,8 @@ class SupportSignIn
         }
         $session->forget(self::SESSION);
 
-        if ($open['type'] === 'maker') {
-            $this->switchTo('maker', null);
-            $session->forget(EnsureMakerSignedIn::SESSION_PIN);
-        } else {
-            $previous = ! empty($open['previous_web_user']) ? User::find((int) $open['previous_web_user']) : null;
-            $this->switchTo('web', $previous);
-        }
+        $previous = ! empty($open['previous_web_user']) ? User::find((int) $open['previous_web_user']) : null;
+        $this->switchTo('web', $previous);
 
         $account = $this->account($open);
         AdminActivityLogger::log('support_session.ended', $account, [
@@ -123,7 +110,7 @@ class SupportSignIn
      * merge the admin's guest cart or wishlist into the person's account, or sign anyone else out. The saved password
      * check is reset, so the next request stores the new account's.
      */
-    protected function switchTo(string $guard, User|Maker|null $account): void
+    protected function switchTo(string $guard, ?User $account): void
     {
         /** @var SessionGuard $sessionGuard */
         $sessionGuard = Auth::guard($guard);
@@ -143,9 +130,9 @@ class SupportSignIn
      *
      * @param  array<string, mixed>  $open
      */
-    protected function account(array $open): User|Maker|null
+    protected function account(array $open): ?User
     {
-        return $open['type'] === 'maker' ? Maker::find((int) $open['id']) : User::find((int) $open['id']);
+        return User::find((int) $open['id']);
     }
 
     /**
@@ -172,7 +159,7 @@ class SupportSignIn
 
         $admin = Auth::guard('admin')->user();
         $account = $this->account($open);
-        $signedInAs = $open['type'] === 'maker' ? Auth::guard('maker')->id() : Auth::guard('web')->id();
+        $signedInAs = Auth::guard('web')->id();
         $idleMinutes = (int) config('admin.support_sign_in.idle_minutes', 120);
 
         $stop = match (true) {
@@ -198,7 +185,7 @@ class SupportSignIn
      * A change made during the session: a form sent, or a Livewire action (a button). Typing into a field is not a
      * change until it is saved, and values are never logged.
      */
-    protected function logChange(Request $request, Admin $admin, User|Maker $account): void
+    protected function logChange(Request $request, Admin $admin, User $account): void
     {
         if (in_array($request->method(), ['GET', 'HEAD', 'OPTIONS'], true) || $request->routeIs('support-session.end')) {
             return;

@@ -9,7 +9,6 @@ use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use App\Reviews\Models\ProductReview;
 use App\Reviews\Models\ReviewSummary;
-use App\SEO\Feeds\GoogleShoppingFeed;
 
 /**
  * schema.org Product for one variant page. Every value comes from what the page itself shows:
@@ -58,12 +57,9 @@ class ProductSchema
             $schema['gtin'] = $variant->barcode;
         }
 
-        // No live listing: the page says "Currently unavailable". A product its seller paused recently is still in
-        // the Google Shopping feed as out of stock, so the page says the same with that price (Google compares them)
+        // No live listing: the page says "Currently unavailable" and carries no offer
         if ($listing) {
             $schema['offers'] = self::offer($product, $listing, $url);
-        } elseif ($variant->exists && ($paused = GoogleShoppingFeed::pausedListing($variant))) {
-            $schema['offers'] = [...self::offer($product, $paused, $url), 'availability' => 'https://schema.org/OutOfStock'];
         }
 
         if ($summary && $summary->rating_count > 0) {

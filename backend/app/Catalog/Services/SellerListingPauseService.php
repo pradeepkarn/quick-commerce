@@ -58,7 +58,7 @@ class SellerListingPauseService
             // One by one, so each save refreshes the product's buy box and search data as an edit would
             $listings->each(fn (Listing $listing) => $listing->update([
                 'status' => $to,
-                // Pausing records when, so the product stays in the Google Shopping feed as out of stock for a while
+                // Pausing records when the seller paused it
                 'paused_at' => $to === ListingStatus::Inactive ? now() : null,
             ]));
 

@@ -121,7 +121,7 @@ test('the wizard adds a video to the draft at the photo step', function () {
     Livewire::actingAs($user)
         ->withQueryParams(['draft' => $product->id])
         ->test('pages::seller.products-create')
-        ->set('currentStep', 3)
+        ->set('currentStep', 2)
         ->assertSeeHtml('data-test="product-video-field"')
         ->set('videoUpload', videoFile())
         ->assertHasNoErrors()

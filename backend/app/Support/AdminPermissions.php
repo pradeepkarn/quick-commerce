@@ -28,11 +28,6 @@ class AdminPermissions
 
     public const SELLERS_KYC = 'sellers.kyc';
 
-    // Artisan makers (docs/prompts/artisan-makers.md)
-    public const MAKERS_VIEW = 'makers.view';
-
-    public const MAKERS_MANAGE = 'makers.manage';
-
     public const CATALOG_CATEGORIES = 'catalog.categories';
 
     public const CATALOG_VERTICALS = 'catalog.verticals';
@@ -78,14 +73,6 @@ class AdminPermissions
     public const PAGES_MANAGE = 'pages.manage';
 
     public const PAGES_PUBLISH = 'pages.publish';
-
-    public const BLOG_VIEW = 'blog.view';
-
-    public const BLOG_MANAGE = 'blog.manage';
-
-    public const BLOG_PUBLISH = 'blog.publish';
-
-    public const BLOG_AI = 'blog.ai';
 
     public const SEO_VIEW = 'seo.view';
 
@@ -183,17 +170,6 @@ class AdminPermissions
                 self::SELLERS_KYC => [
                     'label' => 'View Sensitive KYC & Financials',
                     'description' => 'Access unmasked PAN, GSTIN, bank numbers, and download KYC files.',
-                ],
-            ],
-
-            'Artisan Makers' => [
-                self::MAKERS_VIEW => [
-                    'label' => 'View Makers',
-                    'description' => 'See handmade makers without GST, their sign-ups and consent records (PAN and bank masked).',
-                ],
-                self::MAKERS_MANAGE => [
-                    'label' => 'Manage Makers',
-                    'description' => 'Add makers, edit their details and payment details, activate them and record a withdrawal of consent.',
                 ],
             ],
 
@@ -310,24 +286,6 @@ class AdminPermissions
                 self::PAGES_PUBLISH => [
                     'label' => 'Publish Pages',
                     'description' => 'Publish pages, schedule publication, and rollback versions.',
-                ],
-            ],
-            'Blog' => [
-                self::BLOG_VIEW => [
-                    'label' => 'View Blog',
-                    'description' => 'View blog posts, drafts and tags.',
-                ],
-                self::BLOG_MANAGE => [
-                    'label' => 'Write Blog Posts',
-                    'description' => 'Create and edit blog posts and tags, save drafts and upload cover images.',
-                ],
-                self::BLOG_PUBLISH => [
-                    'label' => 'Publish Blog Posts',
-                    'description' => 'Publish, schedule, unpublish and delete blog posts.',
-                ],
-                self::BLOG_AI => [
-                    'label' => 'Write Blog Drafts with AI',
-                    'description' => 'Ask AI for a draft post about a product, vertical or category. Drafts still need editing and publishing.',
                 ],
             ],
             'SEO' => [

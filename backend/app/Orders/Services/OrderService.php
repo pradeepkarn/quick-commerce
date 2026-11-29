@@ -129,7 +129,7 @@ class OrderService implements OrderRestockInterface
             $liveTotal += $lineTotal;
             $itemsMrpTotal += $lineMrpTotal;
 
-            // A product shipping from somewhere else on the seller's behalf (an artisan maker, A5c) gets its own package
+            // A product shipping from somewhere else on the seller's behalf (for example a partner shop) gets its own package
             $packagePickup = app(PackagePickupInterface::class)->pickupFor($listing);
             $sellerId = $listing->seller_profile_id.($packagePickup !== null ? '|'.$packagePickup->key : '');
             if (! isset($sellerGroups[$sellerId])) {

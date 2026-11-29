@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Blog\Models\BlogPost;
 use App\Catalog\Services\HomeFocus;
 use App\Content\Enums\PageStatus;
 use App\Content\Enums\PageType;
@@ -12,8 +11,8 @@ use Illuminate\Http\Response;
 
 /**
  * /llms.txt (llmstxt.org): a short, plain guide to the shop for AI search tools such as ChatGPT, Perplexity and
- * Google's AI answers, with links to the main collections, blog posts and policy pages. Built from live data, so new
- * posts and collections appear on their own. Off wherever search engines are kept out (SEO_INDEXING).
+ * Google's AI answers, with links to the main collections and policy pages. Built from live data, so new
+ * collections appear on their own. Off wherever search engines are kept out (SEO_INDEXING).
  */
 class LlmsTxtController extends Controller
 {
@@ -40,16 +39,6 @@ class LlmsTxtController extends Controller
 
         foreach ($focus->collections() as $key => $collection) {
             $lines[] = '- ['.$collection['title'].']('.route('products.index', ['collection' => $key]).'): '.$collection['line'];
-        }
-
-        $posts = BlogPost::visible()->where('noindex', false)->orderByDesc('published_at')->limit(30)->get(['title', 'slug', 'excerpt', 'body']);
-        if ($posts->isNotEmpty()) {
-            $lines[] = '';
-            $lines[] = '## Blog';
-            $lines[] = '';
-            foreach ($posts as $post) {
-                $lines[] = '- ['.$this->oneLine($post->title).']('.$post->url().'): '.$this->oneLine($post->summary(200));
-            }
         }
 
         $pages = ContentPage::query()

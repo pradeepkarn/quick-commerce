@@ -13,9 +13,6 @@ use App\Fees\Models\FeeCommissionSlab;
 use App\Fees\Models\FeeSchedule;
 use App\Fees\Models\FeeShippingSlab;
 use App\Fees\Models\OrderItemFeeSnapshot;
-use App\Makers\Http\EnsureMakerSignedIn;
-use App\Makers\MakersServiceProvider;
-use App\Makers\Models\Maker;
 use App\Models\Admin;
 use App\Models\Brand;
 use App\Models\Category;
@@ -43,8 +40,6 @@ use App\Shipping\Contracts\ShippingRateSourceInterface;
 use App\Shipping\Services\EkartRateSource;
 use App\Support\AdminPermissions;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -191,10 +186,6 @@ test('the calculator shows the customer price, the shipping range and a packing 
     Livewire::test('settlement-calculator', ['mode' => 'admin'])
         ->set('length', '20')->set('width', '20')->set('height', '5')->set('weight', '400')
         ->assertSeeHtml('data-test="calc-courier-costs"')->assertSee('₹33.04 – ₹106.20');
-
-    // Artisans see only the shipping, in Hindi when they read Hindi
-    Livewire::test('settlement-calculator', ['mode' => 'maker', 'lang' => 'hi'])
-        ->assertDontSeeHtml('data-test="calc-breakdown"')->assertSee('इस डिब्बे का शिपिंग चार्ज')->assertDontSeeHtml('data-test="calc-courier-costs"');
 });
 
 test('sellers see the calculator only once it is switched on; the owner can try it first', function () {
@@ -212,24 +203,6 @@ test('sellers see the calculator only once it is switched on; the owner can try 
     $role->givePermissionTo([AdminPermissions::FEES_VIEW]);
     $admin->assignRole($role);
     $this->actingAs($admin->fresh(), 'admin')->get(route('admin.fees.settlement-preview'))->assertOk()->assertSee('Settlement Pricing Preview');
-});
-
-test('a signed-in artisan opens the shipping check from their home page', function () {
-    config(['makers.enabled' => true]);
-    (new MakersServiceProvider(app()))->boot();
-    app('router')->getRoutes()->refreshNameLookups();
-    app('router')->getRoutes()->refreshActionLookups();
-    $maker = Maker::forceCreate([
-        'status' => Maker::ACTIVE, 'name' => 'Sita Devi', 'mobile' => '9876501234', 'craft' => 'Sikki', 'state' => 'Bihar',
-        'source' => 'admin', 'tax_model' => 'unregistered_handmade', 'pin_hash' => Hash::make('482915'),
-        'pin_must_change' => false, 'pin_set_at' => now()->subDay(),
-    ]);
-    $session = [EnsureMakerSignedIn::SESSION_PIN => $maker->pin_set_at?->getTimestamp(), 'maker_lang' => 'en'];
-
-    $this->actingAs($maker, 'maker')->withSession($session);
-    Auth::shouldUse('web');
-    $this->get(route('maker.me'))->assertOk()->assertSee('data-test="maker-ship-check-link"', false);
-    $this->get(route('maker.shipping-check'))->assertOk()->assertSee('Check shipping cost')->assertSee('data-test="calc-box"', false);
 });
 
 // ---- F2: listings remember what the seller gets ----

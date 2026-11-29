@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureSellerCanFulfillOrders;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserIsApprovedSeller;
 use App\Http\Middleware\EnsureUserPasswordChanged;
+use App\Http\Middleware\ResolveCustomerApiToken;
 use App\Insights\Http\RecordVisit;
 use App\Orders\Models\Order;
 use App\Orders\Models\SellerOrder;
@@ -23,6 +24,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: function () {
@@ -45,6 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'ensure.seller' => EnsureUserIsApprovedSeller::class,
             'ensure.seller.orders' => EnsureSellerCanFulfillOrders::class,
+            'customer.api.token' => ResolveCustomerApiToken::class,
         ]);
 
         $middleware->validateCsrfTokens(except: [

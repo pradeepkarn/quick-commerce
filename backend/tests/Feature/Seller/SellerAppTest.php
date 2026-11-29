@@ -10,7 +10,7 @@ use Livewire\Livewire;
 
 // The seller side as a phone app (S1): its own app details, a bottom menu on phones, and a back arrow on inner pages
 
-test('the seller app installs on its own, separate from the shop and the maker app', function () {
+test('the seller app installs on its own, separate from the shop', function () {
     $seller = json_decode((string) file_get_contents(public_path('seller.webmanifest')), true);
 
     expect($seller)->id->toBe('/seller')->scope->toBe('/seller')->start_url->toBe('/seller')
@@ -48,8 +48,8 @@ test('Add Product on a phone: the step in words, camera or phone photos, and Bac
 
     Livewire::actingAs($user)->test('pages::seller.products-create')
         ->call('startNewProduct')->call('selectVertical', $vertical->id)->call('selectBrand', $brand->id)
-        ->assertSet('currentStep', 3)
-        ->assertSeeHtml('data-test="step-name">Step 3 of 6 · Photos')
+        ->assertSet('currentStep', 2)
+        ->assertSeeHtml('data-test="step-name">Step 2 of 5 · Photos')
         ->assertSeeHtml('data-test="photo-buttons"')->assertSeeHtml('capture="environment"')
         ->assertSeeHtml('id="prod-photos"')
         ->assertSeeHtml('data-test="step-actions"')->assertSeeHtml('data-test="photos-next-btn"');

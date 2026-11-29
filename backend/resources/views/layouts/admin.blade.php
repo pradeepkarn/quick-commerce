@@ -58,20 +58,6 @@
                     </a>
                     @endcan
 
-                    {{-- Artisan makers, only while the module is on (docs/prompts/artisan-makers.md) --}}
-                    @if (config('makers.enabled') && \Illuminate\Support\Facades\Route::has('admin.makers.index'))
-                    @can('makers.view')
-                    <a href="{{ route('admin.makers.index') }}"
-                       wire:navigate
-                       class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition {{ request()->routeIs('admin.makers*') ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white font-semibold' : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-white' }}" data-test="admin-nav-makers">
-                        <svg class="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-7-4.35-7-10a4 4 0 017-2.65A4 4 0 0119 11c0 5.65-7 10-7 10z"/>
-                        </svg>
-                        <span>Makers</span>
-                    </a>
-                    @endcan
-                    @endif
-
                     @can('orders.view')
                     <a href="{{ route('admin.orders.index') }}"
                        wire:navigate
@@ -154,7 +140,7 @@
                     @endcan
                     @endcanany
 
-                    @canany(['pages.view', 'blog.view'])
+                    @canany(['pages.view'])
                     <div class="pt-3 pb-1">
                         <span class="px-3 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Content</span>
                     </div>
@@ -170,18 +156,6 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
                         </svg>
                         <span>Pages</span>
-                    </a>
-                    @endcan
-
-                    @can('blog.view')
-                    <a href="{{ route('admin.blog.index') }}"
-                       @click="mobileMenuOpen = false"
-                       wire:navigate
-                       class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition {{ request()->routeIs('admin.blog.*') ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white font-semibold' : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-white' }}">
-                        <svg class="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 7.5h1.5m-1.5 3h1.5m-7.5 3h7.5m-7.5 3h7.5m3-9h3.375c.621 0 1.125.504 1.125 1.125V18a2.25 2.25 0 0 1-2.25 2.25M16.5 7.5V18a2.25 2.25 0 0 0 2.25 2.25M16.5 7.5V4.875c0-.621-.504-1.125-1.125-1.125H4.125C3.504 3.75 3 4.254 3 4.875V18a2.25 2.25 0 0 0 2.25 2.25h13.5M6 7.5h3v3H6v-3Z" />
-                        </svg>
-                        <span>Blog</span>
                     </a>
                     @endcan
 
@@ -514,21 +488,6 @@
                     </a>
                     @endcan
 
-                    {{-- Artisan makers, only while the module is on (docs/prompts/artisan-makers.md) --}}
-                    @if (config('makers.enabled') && \Illuminate\Support\Facades\Route::has('admin.makers.index'))
-                    @can('makers.view')
-                    <a href="{{ route('admin.makers.index') }}"
-                       @click="mobileMenuOpen = false"
-                       wire:navigate
-                       class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition {{ request()->routeIs('admin.makers*') ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white font-semibold' : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-white' }}" data-test="admin-nav-makers">
-                        <svg class="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-7-4.35-7-10a4 4 0 017-2.65A4 4 0 0119 11c0 5.65-7 10-7 10z"/>
-                        </svg>
-                        <span>Makers</span>
-                    </a>
-                    @endcan
-                    @endif
-
                     @can('orders.view')
                     <a href="{{ route('admin.orders.index') }}"
                        @click="mobileMenuOpen = false"
@@ -614,7 +573,7 @@
                     @endcan
                     @endcanany
 
-                    @canany(['pages.view', 'blog.view'])
+                    @canany(['pages.view'])
                     <div class="pt-3 pb-1">
                         <span class="px-3 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Content</span>
                     </div>
@@ -630,18 +589,6 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
                         </svg>
                         <span>Pages</span>
-                    </a>
-                    @endcan
-
-                    @can('blog.view')
-                    <a href="{{ route('admin.blog.index') }}"
-                       @click="mobileMenuOpen = false"
-                       wire:navigate
-                       class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition {{ request()->routeIs('admin.blog.*') ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white font-semibold' : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-white' }}">
-                        <svg class="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 7.5h1.5m-1.5 3h1.5m-7.5 3h7.5m-7.5 3h7.5m3-9h3.375c.621 0 1.125.504 1.125 1.125V18a2.25 2.25 0 0 1-2.25 2.25M16.5 7.5V18a2.25 2.25 0 0 0 2.25 2.25M16.5 7.5V4.875c0-.621-.504-1.125-1.125-1.125H4.125C3.504 3.75 3 4.254 3 4.875V18a2.25 2.25 0 0 0 2.25 2.25h13.5M6 7.5h3v3H6v-3Z" />
-                        </svg>
-                        <span>Blog</span>
                     </a>
                     @endcan
 

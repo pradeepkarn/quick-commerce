@@ -58,7 +58,9 @@ class PhoneOtpService
         }
 
         $length = (int) config('sms.otp_length');
-        $code = str_pad((string) random_int(0, 10 ** $length - 1), $length, '0', STR_PAD_LEFT);
+        $code = app()->isLocal() && config('sms.driver') === 'log'
+            ? substr('1234567890', 0, $length)
+            : str_pad((string) random_int(0, 10 ** $length - 1), $length, '0', STR_PAD_LEFT);
         $expiresAt = now()->addMinutes((int) config('sms.otp_ttl_minutes'));
 
         Cache::put($this->cacheKey($phone), ['hash' => $this->hash($phone, $code), 'attempts' => 0, 'expires_at' => $expiresAt->getTimestamp()], $expiresAt);

@@ -12,7 +12,6 @@ use Livewire\Component;
  * see the price the customer pays with free delivery. Shows numbers only; nothing is saved.
  *
  * mode "seller": you get → customer price (or the other way round), with Khilauna's shipping rate for the box.
- * mode "maker": the artisan sees only Khilauna's shipping rate for their box, in their language.
  * mode "admin": as seller, plus the couriers' own costs per destination (internal: never shown to sellers).
  */
 new class extends Component {
@@ -39,7 +38,7 @@ new class extends Component {
 
     public function mount(string $mode = 'seller', ?int $verticalId = null, string $lang = 'en'): void
     {
-        $this->mode = in_array($mode, ['maker', 'admin'], true) ? $mode : 'seller';
+        $this->mode = $mode === 'admin' ? 'admin' : 'seller';
         $this->verticalId = $verticalId;
         $this->lang = $lang === 'hi' ? 'hi' : 'en';
         $profile = auth()->user()?->sellerProfile;
@@ -112,7 +111,7 @@ new class extends Component {
     {
         $box = $this->box;
         $amount = (int) round((float) str_replace([',', '₹'], '', $this->amount) * 100);
-        if ($this->mode === 'maker' || $box === null || $amount <= 0 || $amount > 100000000) {
+        if ($box === null || $amount <= 0 || $amount > 100000000) {
             return null;
         }
         $gst = (float) (Vertical::whereKey($this->verticalId)->value('gst_rate') ?? 18);
@@ -138,25 +137,23 @@ new class extends Component {
 <div class="grid gap-6 lg:grid-cols-2" data-test="settlement-calculator">
     {{-- What they type --}}
     <div class="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        @if ($mode !== 'maker')
-            <div class="flex gap-2 text-xs font-semibold">
-                <button type="button" wire:click="$set('from', 'want')" class="rounded-full px-3 py-1 {{ $from === 'want' ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' }}">I know what I want to get</button>
-                <button type="button" wire:click="$set('from', 'price')" class="rounded-full px-3 py-1 {{ $from === 'price' ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' }}">I know the customer price</button>
-            </div>
-            <div>
-                <label class="{{ $label }}" for="calc-amount">{{ $from === 'price' ? 'Price the customer pays (₹)' : 'You get in your bank (₹)' }}</label>
-                <input id="calc-amount" type="text" inputmode="decimal" wire:model.live.debounce.400ms="amount" class="{{ $input }} text-lg font-bold" data-test="calc-amount" />
-            </div>
-            <div>
-                <label class="{{ $label }}" for="calc-vertical">Product type</label>
-                <select id="calc-vertical" wire:model.live="verticalId" class="{{ $input }}">
-                    <option value="">Choose…</option>
-                    @foreach ($this->verticals as $id => $name)
-                        <option value="{{ $id }}">{{ $name }}</option>
-                    @endforeach
-                </select>
-            </div>
-        @endif
+        <div class="flex gap-2 text-xs font-semibold">
+            <button type="button" wire:click="$set('from', 'want')" class="rounded-full px-3 py-1 {{ $from === 'want' ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' }}">I know what I want to get</button>
+            <button type="button" wire:click="$set('from', 'price')" class="rounded-full px-3 py-1 {{ $from === 'price' ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' }}">I know the customer price</button>
+        </div>
+        <div>
+            <label class="{{ $label }}" for="calc-amount">{{ $from === 'price' ? 'Price the customer pays (₹)' : 'You get in your bank (₹)' }}</label>
+            <input id="calc-amount" type="text" inputmode="decimal" wire:model.live.debounce.400ms="amount" class="{{ $input }} text-lg font-bold" data-test="calc-amount" />
+        </div>
+        <div>
+            <label class="{{ $label }}" for="calc-vertical">Product type</label>
+            <select id="calc-vertical" wire:model.live="verticalId" class="{{ $input }}">
+                <option value="">Choose…</option>
+                @foreach ($this->verticals as $id => $name)
+                    <option value="{{ $id }}">{{ $name }}</option>
+                @endforeach
+            </select>
+        </div>
 
         <div>
             <p class="{{ $label }}">{{ $this->t('Packed box (outside size, in cm)', 'पैक किया हुआ डिब्बा (बाहर का नाप, सेमी में)') }}</p>
@@ -194,7 +191,7 @@ new class extends Component {
                     <p class="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:bg-sky-500/10 dark:text-sky-200" data-test="calc-preview-note">Preview: this way of pricing starts soon. Until then, orders and payouts follow today's Fee Schedule.</p>
                 @endunless
             </div>
-        @elseif ($mode !== 'maker' && $box)
+        @elseif ($box)
             <p class="rounded-xl bg-zinc-50 p-4 text-sm text-zinc-500 dark:bg-zinc-800/60">Type an amount and choose the product type.</p>
         @endif
 

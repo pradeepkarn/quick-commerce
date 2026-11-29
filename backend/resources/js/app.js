@@ -59,6 +59,122 @@ function registerWishlist(Alpine) {
     if (!Alpine.store('wishlist')) {
         Alpine.store('wishlist', wishlistStore());
     }
+
+    Alpine.data('barcodeScanner', (onDetected) => ({
+        scannerOpen: false,
+        error: '',
+        stream: null,
+        detector: null,
+        frame: null,
+        scanning: false,
+        starting: false,
+        attempt: 0,
+        startupTimer: null,
+        async start() {
+            this.stop();
+            const attempt = this.attempt;
+            this.error = '';
+            if (!navigator.mediaDevices?.getUserMedia || !window.BarcodeDetector) {
+                this.error = 'Camera scanning is not available in this browser. Enter the barcode below.';
+
+                return;
+            }
+
+            this.starting = true;
+            this.startupTimer = window.setTimeout(() => {
+                this.stop();
+                this.error = 'The camera did not start. Check the camera permission prompt or enter the barcode below.';
+            }, 15000);
+            try {
+                const supported = await window.BarcodeDetector.getSupportedFormats();
+                if (attempt !== this.attempt) return;
+                const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'itf']
+                    .filter((format) => supported.includes(format));
+                if (formats.length === 0) {
+                    this.error = 'This camera cannot scan product barcodes. Enter the barcode below.';
+
+                    return;
+                }
+
+                this.detector = new window.BarcodeDetector({ formats });
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: false,
+                    video: { facingMode: { ideal: 'environment' } },
+                });
+                if (attempt !== this.attempt) {
+                    stream.getTracks().forEach((track) => track.stop());
+                    return;
+                }
+                this.stream = stream;
+                const video = this.$refs.video;
+                video.srcObject = this.stream;
+                await video.play();
+                if (attempt !== this.attempt) return;
+                this.scanning = true;
+                this.detectNextFrame(attempt);
+            } catch (error) {
+                if (attempt !== this.attempt) return;
+                this.error = error?.name === 'NotAllowedError'
+                    ? 'Allow camera access in your browser settings, or enter the barcode below.'
+                    : error?.name === 'NotFoundError'
+                    ? 'No camera was found. Enter the barcode below.'
+                    : 'Could not start the camera. Enter the barcode below.';
+                this.stop();
+            } finally {
+                if (attempt === this.attempt) {
+                    window.clearTimeout(this.startupTimer);
+                    this.startupTimer = null;
+                    this.starting = false;
+                }
+            }
+        },
+        async detectNextFrame(attempt) {
+            if (!this.scanning || attempt !== this.attempt) {
+                return;
+            }
+
+            try {
+                const codes = await this.detector.detect(this.$refs.video);
+                if (attempt !== this.attempt) return;
+                if (codes.length > 0 && codes[0].rawValue) {
+                    const value = codes[0].rawValue.trim();
+                    this.close();
+                    onDetected(value);
+
+                    return;
+                }
+            } catch {
+                // The camera may need a few frames before the barcode is in focus.
+            }
+
+            if (attempt === this.attempt) {
+                this.frame = window.requestAnimationFrame(() => this.detectNextFrame(attempt));
+            }
+        },
+        close() {
+            this.scannerOpen = false;
+            this.stop();
+        },
+        stop() {
+            this.attempt++;
+            window.clearTimeout(this.startupTimer);
+            this.startupTimer = null;
+            this.starting = false;
+            this.scanning = false;
+            if (this.frame !== null) {
+                window.cancelAnimationFrame(this.frame);
+                this.frame = null;
+            }
+            this.stream?.getTracks().forEach((track) => track.stop());
+            this.stream = null;
+            if (this.$refs.video) {
+                this.$refs.video.srcObject = null;
+            }
+        },
+        destroy() {
+            this.stop();
+        },
+    }));
 }
 
 if (window.Alpine) {

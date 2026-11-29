@@ -143,7 +143,6 @@ new #[Layout('layouts.admin')] #[Title('Email Settings')] class extends Componen
         <fieldset class="space-y-2">
             <legend class="text-xs font-bold text-zinc-800 dark:text-zinc-200">Send an alert for</legend>
             @foreach (\App\Alerts\OrderAlerts::KINDS as $kind => $label)
-                @continue($kind === 'makers' && ! config('makers.enabled'))
                 <label class="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
                     <input type="checkbox" wire:model="alertKinds" value="{{ $kind }}" @cannot('branding.manage') disabled @endcannot class="rounded border-zinc-300 dark:border-zinc-600" />
                     {{ $label }}

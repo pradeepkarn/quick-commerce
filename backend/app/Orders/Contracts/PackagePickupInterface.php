@@ -6,7 +6,7 @@ use App\Models\Listing;
 use App\Orders\Data\PackagePickup;
 
 /**
- * Where a listing ships from when it is not its seller's own pickup address (artisan makers, A5c). Null = as usual.
+ * Where a listing ships from when it is not its seller's own pickup address (for example a partner shop). Null = as usual.
  */
 interface PackagePickupInterface
 {

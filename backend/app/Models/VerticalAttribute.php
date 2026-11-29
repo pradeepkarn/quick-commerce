@@ -18,6 +18,8 @@ use Illuminate\Support\Str;
  * @property bool $is_required
  * @property bool $is_variant
  * @property int $sort_order
+ * @property string|null $group The heading this field sits under on the product form, e.g. "Food information"
+ * @property string|null $help One line of help shown under the field
  * @property Vertical $vertical
  */
 class VerticalAttribute extends Model
@@ -32,6 +34,8 @@ class VerticalAttribute extends Model
         'is_required',
         'is_variant',
         'sort_order',
+        'group',
+        'help',
     ];
 
     protected function casts(): array

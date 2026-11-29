@@ -74,7 +74,7 @@ function wizardOnDetails(): Testable
         ->call('selectBrand', test()->brand->id)
         ->set('uploadedImages', [wizardPhoto()])
         ->call('savePhotos')
-        ->assertSet('currentStep', 4);
+        ->assertSet('currentStep', 3);
 }
 
 test('AI buttons show only when AI is set up and switched on for the seller', function () {

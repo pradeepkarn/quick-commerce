@@ -632,12 +632,6 @@ new #[Layout('layouts.seller')] #[Title('My Products')] class extends Component 
                                     {{ $prod->qc_status === ProductQcStatus::Rejected ? 'Fix & Resubmit' : 'Manage' }}
                                 </a>
                             @elseif ($prod->qc_status === ProductQcStatus::Draft)
-                                @php
-                                    $draftMaker = app(\App\Makers\MakerProductService::class)->makerNoteFor((int) $prod->id, (int) $prod->created_by);
-                                @endphp
-                                @if ($draftMaker)
-                                    <span class="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" data-test="draft-handmade-{{ $prod->id }}">Handmade by {{ $draftMaker['maker'] }}</span>
-                                @endif
                                 <a href="{{ route('seller.products.create', ['draft' => $prod->id]) }}" wire:navigate data-test="continue-draft-{{ $prod->id }}"
                                    class="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100 transition shadow-2xs">
                                     Continue
