@@ -4,7 +4,7 @@ namespace App\Orders\Contracts;
 
 /**
  * The courier label of a package, only as it was saved when the courier was booked: never fetched from a courier.
- * For someone packing the parcel on the seller's behalf (an artisan maker, docs/prompts/artisan-makers.md A5c).
+ * For someone packing the parcel on the seller's behalf (for example a partner shop).
  */
 interface PackageLabelLookupInterface
 {

@@ -40,6 +40,9 @@ class CustomerAddress extends Model
         'landmark',
         'alternate_phone',
         'type',
+        'custom_label',
+        'lat',
+        'lng',
         'is_default',
     ];
 
@@ -50,6 +53,8 @@ class CustomerAddress extends Model
     {
         return [
             'is_default' => 'boolean',
+            'lat' => 'float',
+            'lng' => 'float',
         ];
     }
 

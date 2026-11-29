@@ -36,8 +36,6 @@ class AiRequest extends Model
 
     public const FEATURE_CATEGORY_SUGGEST = 'category_suggest';
 
-    public const FEATURE_BLOG_DRAFT = 'blog_draft';
-
     public const SUCCEEDED = 'succeeded';
 
     public const FAILED = 'failed';

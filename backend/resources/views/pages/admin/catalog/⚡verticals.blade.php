@@ -18,6 +18,7 @@ new #[Layout('layouts.admin')] #[Title('Manage Verticals')] class extends Compon
     public bool $is_returnable = true;
     public string $return_window_days = '';
     public bool $requires_bis = false;
+    public bool $requires_fssai = false;
     public bool $is_heavy = false;
 
     public bool $showModal = false;
@@ -45,6 +46,7 @@ new #[Layout('layouts.admin')] #[Title('Manage Verticals')] class extends Compon
             'is_active' => ['boolean'],
             'is_returnable' => ['boolean'],
             'requires_bis' => ['boolean'],
+            'requires_fssai' => ['boolean'],
             'is_heavy' => ['boolean'],
             // Blank = returns.default_return_window_days
             'return_window_days' => ['nullable', 'integer', 'min:1', 'max:90'],
@@ -55,7 +57,7 @@ new #[Layout('layouts.admin')] #[Title('Manage Verticals')] class extends Compon
     {
         $this->authorize('catalog.verticals');
 
-        $this->reset(['name', 'category_id', 'hsn_code', 'gst_rate', 'is_active', 'is_returnable', 'return_window_days', 'requires_bis', 'is_heavy', 'editingVerticalId']);
+        $this->reset(['name', 'category_id', 'hsn_code', 'gst_rate', 'is_active', 'is_returnable', 'return_window_days', 'requires_bis', 'requires_fssai', 'is_heavy', 'editingVerticalId']);
         $this->gst_rate = '18.00';
         $this->is_active = true;
         $this->showModal = true;
@@ -75,6 +77,7 @@ new #[Layout('layouts.admin')] #[Title('Manage Verticals')] class extends Compon
         $this->is_returnable = $v->is_returnable;
         $this->return_window_days = $v->return_window_days !== null ? (string) $v->return_window_days : '';
         $this->requires_bis = $v->requires_bis;
+        $this->requires_fssai = $v->requires_fssai;
         $this->is_heavy = $v->is_heavy;
         $this->showModal = true;
     }
@@ -95,6 +98,7 @@ new #[Layout('layouts.admin')] #[Title('Manage Verticals')] class extends Compon
                 'is_active' => $this->is_active,
                 'is_returnable' => $this->is_returnable,
                 'requires_bis' => $this->requires_bis,
+                'requires_fssai' => $this->requires_fssai,
                 'is_heavy' => $this->is_heavy,
                 'return_window_days' => $this->return_window_days === '' ? null : (int) $this->return_window_days,
                 'slug' => Vertical::generateUniqueSlug($this->name, $v->id),
@@ -110,6 +114,7 @@ new #[Layout('layouts.admin')] #[Title('Manage Verticals')] class extends Compon
                 'is_active' => $this->is_active,
                 'is_returnable' => $this->is_returnable,
                 'requires_bis' => $this->requires_bis,
+                'requires_fssai' => $this->requires_fssai,
                 'is_heavy' => $this->is_heavy,
                 'return_window_days' => $this->return_window_days === '' ? null : (int) $this->return_window_days,
             ]);
@@ -118,7 +123,7 @@ new #[Layout('layouts.admin')] #[Title('Manage Verticals')] class extends Compon
         }
 
         $this->showModal = false;
-        $this->reset(['name', 'category_id', 'hsn_code', 'gst_rate', 'is_returnable', 'return_window_days', 'requires_bis', 'is_heavy', 'editingVerticalId']);
+        $this->reset(['name', 'category_id', 'hsn_code', 'gst_rate', 'is_returnable', 'return_window_days', 'requires_bis', 'requires_fssai', 'is_heavy', 'editingVerticalId']);
     }
 
     public function toggleActive(int $id): void
@@ -231,6 +236,9 @@ new #[Layout('layouts.admin')] #[Title('Manage Verticals')] class extends Compon
                                 </div>
                                 @if ($v->requires_bis)
                                     <div class="font-medium text-amber-700 dark:text-amber-400" data-test="vertical-requires-bis-label">BIS licence required</div>
+                                @endif
+                                @if ($v->requires_fssai)
+                                    <div class="font-medium text-amber-700 dark:text-amber-400" data-test="vertical-requires-fssai-label">FSSAI licence required</div>
                                 @endif
                                 @if ($v->is_heavy)
                                     <div class="font-medium text-zinc-700 dark:text-zinc-300" data-test="vertical-heavy-label">Heavy: always pays delivery</div>
@@ -361,6 +369,14 @@ new #[Layout('layouts.admin')] #[Title('Manage Verticals')] class extends Compon
                             <span class="text-sm font-medium text-zinc-700 dark:text-zinc-300">BIS licence required</span>
                         </label>
                         <p class="mt-1 text-xs text-zinc-500">For toys and other goods under a BIS order. Sellers must give the licence number in their declaration before products here can be sold.</p>
+                    </div>
+
+                    <div>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input wire:model="requires_fssai" type="checkbox" data-test="vertical-requires-fssai" class="size-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800" />
+                            <span class="text-sm font-medium text-zinc-700 dark:text-zinc-300">FSSAI licence required</span>
+                        </label>
+                        <p class="mt-1 text-xs text-zinc-500">For food products. Sellers must provide the FSSAI licence number in their seller declaration.</p>
                     </div>
 
                     <div>

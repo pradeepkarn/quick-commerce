@@ -236,7 +236,7 @@ new #[Layout('layouts.admin')] #[Title('Redirects')] class extends Component {
         <h1 class="mt-1 text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Redirects</h1>
         <p class="text-sm text-zinc-500 dark:text-zinc-400">
             Old addresses and where they go now, so links and Google results never land on "page not found".
-            Addresses from the old site (<code>/shop/products/…</code>, <code>/blogs/…</code>, <code>/about</code>…)
+            Addresses from the old site (<code>/shop/products/…</code>, <code>/about</code>…)
             already go to the right place by built-in rules; a redirect here overrides them.
         </p>
     </div>

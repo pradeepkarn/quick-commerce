@@ -5,7 +5,7 @@ namespace App\Returns\Events;
 use Illuminate\Foundation\Events\Dispatchable;
 
 /**
- * A customer's return pickup reached us (docs/prompts/artisan-makers.md, A3).
+ * A customer's return pickup reached us.
  */
 class ReturnReceived
 {

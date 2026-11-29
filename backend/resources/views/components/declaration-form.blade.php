@@ -1,6 +1,7 @@
 @props([
     'declaration' => [],
     'requiresBis' => false,
+    'requiresFssai' => false,
 ])
 
 {{-- A seller's declaration for a product (App\Catalog\Support\EditsDeclaration): what the law says customers must be shown --}}
@@ -92,6 +93,15 @@
         @error('declaration.consumer_care') <p class="{{ $error }}">{{ $message }}</p> @enderror
         <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Kept on record only. Customers see {{ brand_name() }} support as consumer care, never your phone or email.</p>
     </div>
+
+    @if ($requiresFssai)
+        <div data-test="declaration-fssai">
+            <label for="declaration-fssai-licence" class="{{ $label }}">FSSAI licence number *</label>
+            <input id="declaration-fssai-licence" type="text" inputmode="numeric" maxlength="14"
+                   wire:model="declaration.fssai_licence" class="{{ $input }}" />
+            @error('declaration.fssai_licence') <p class="{{ $error }}">{{ $message }}</p> @enderror
+        </div>
+    @endif
 
     @if ($requiresBis)
         <div data-test="declaration-bis">

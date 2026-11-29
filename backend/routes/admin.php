@@ -27,11 +27,11 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     Route::livewire('/', 'pages::admin.dashboard')->name('dashboard');
     Route::livewire('force-change-password', 'pages::admin.auth.force-change-password')->name('password.force-change');
 
-    // Support sign-in: a Super Admin signs in as a customer, seller or artisan who allowed it (docs/prompts/support-sign-in.md)
+    // Support sign-in: a Super Admin signs in as a customer or seller who allowed it (docs/prompts/support-sign-in.md)
     Route::post('support-session/{type}/{id}', [SupportSessionController::class, 'start'])
-        ->whereIn('type', ['user', 'maker'])->whereNumber('id')->name('support-session.start');
+        ->whereIn('type', ['user'])->whereNumber('id')->name('support-session.start');
     Route::post('support-session/{type}/{id}/allow', [SupportSessionController::class, 'allow'])
-        ->whereIn('type', ['user', 'maker'])->whereNumber('id')->name('support-session.allow');
+        ->whereIn('type', ['user'])->whereNumber('id')->name('support-session.allow');
 
     // Customers
     Route::livewire('customers', 'pages::admin.customers')->name('customers')->middleware('can:customers.view');
@@ -56,6 +56,7 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
 
     // Orders
     Route::livewire('orders', 'pages::admin.orders-index')->name('orders.index')->middleware('can:orders.view');
+    Route::livewire('app-orders', 'pages::admin.app-orders')->name('app-orders.index')->middleware('can:orders.view');
     Route::livewire('orders/{order}', 'pages::admin.orders-show')->name('orders.show')->middleware('can:orders.view');
 
     // Fees & Commissions
@@ -119,13 +120,6 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     Route::livewire('insights/settings', 'pages::admin.insights.settings')->name('insights.settings')->middleware('can:insights.view');
     Route::livewire('insights/visitors/{visitor}', 'pages::admin.insights.visitor')->name('insights.visitor')->middleware('can:insights.view');
     Route::livewire('insights/segments', 'pages::admin.insights.segments')->name('insights.segments')->middleware('can:insights.view');
-
-    // Blog (docs/prompts/blog.md)
-    Route::livewire('blog', 'pages::admin.blog.posts-index')->name('blog.index')->middleware('can:blog.view');
-    Route::livewire('blog/create', 'pages::admin.blog.post-editor')->name('blog.create')->middleware('can:blog.manage');
-    Route::livewire('blog/tags', 'pages::admin.blog.tags')->name('blog.tags')->middleware('can:blog.view');
-    Route::livewire('blog/ai', 'pages::admin.blog.ai-draft')->name('blog.ai')->middleware(['can:blog.ai', 'can:blog.manage']);
-    Route::livewire('blog/{post}/edit', 'pages::admin.blog.post-editor')->name('blog.edit')->middleware('can:blog.manage');
 
     // Content & Pages
     Route::livewire('pages', 'pages::admin.content.pages-index')->name('pages.index')->middleware('can:pages.view');

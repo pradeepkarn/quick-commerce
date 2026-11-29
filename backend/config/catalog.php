@@ -22,6 +22,12 @@ return [
     'declarations_required_from' => env('CATALOG_DECLARATIONS_REQUIRED_FROM'),
 
     /*
+    | Most one customer may buy of one size in one order when the listing sets no limit of its own
+    | (docs/prompts/product-form.md in the Sprynt root).
+    */
+    'max_per_order_default' => (int) env('CATALOG_MAX_PER_ORDER_DEFAULT', 8),
+
+    /*
     | Product videos (docs/prompts/product-videos.md). ffmpeg and ffprobe convert each upload into a small MP4 with a
     | poster picture. Without them, uploads fail with a clear message and nothing else is affected.
     */

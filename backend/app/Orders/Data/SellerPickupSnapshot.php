@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Crypt;
  * A pickup address on an order. Its fingerprint identifies the address, so a courier warehouse is registered once
  * per seller and address (not once per seller), and old orders are still collected from where they were placed.
  *
- * A package that ships from someone else on the seller's behalf (an artisan maker, docs/prompts/artisan-makers.md
- * A5c) also carries who the courier asks for and calls there; the phone is stored encrypted.
+ * A package that ships from someone else on the seller's behalf (for example a partner shop)
+ * also carries who the courier asks for and calls there; the phone is stored encrypted.
  */
 final readonly class SellerPickupSnapshot
 {

@@ -1,7 +1,5 @@
 <?php
 
-use App\Blog\Enums\BlogPostStatus;
-use App\Blog\Models\BlogPost;
 use App\Enums\ListingStatus;
 use App\Models\Admin;
 use App\Models\Category;
@@ -48,16 +46,15 @@ test('a temporary redirect, a gone page, a switched-off redirect and a self-redi
 });
 
 test('real pages are never touched by redirects', function () {
-    SeoRedirect::create(['source' => '/blog', 'target' => '/products']);
+    SeoRedirect::create(['source' => '/products', 'target' => '/']);
 
-    $this->get('/blog')->assertOk();
+    $this->get('/products')->assertOk();
 });
 
 test('old site addresses go to the matching page by built-in rules', function () {
     Category::create(['name' => 'Toys', 'slug' => 'toys']);
     $toys = Category::where('slug', 'toys')->first();
     Vertical::create(['category_id' => $toys->id, 'name' => 'Musical Toy', 'slug' => 'musical-toy', 'hsn_code' => '9503', 'gst_rate' => 12]);
-    BlogPost::create(['title' => 'Where childhood becomes alive', 'slug' => 'where-childhood-becomes-alive', 'body' => str_repeat('Words. ', 30), 'status' => BlogPostStatus::Published, 'published_at' => now()->subDay()]);
 
     $cases = [
         '/index.html' => '/',
@@ -69,8 +66,6 @@ test('old site addresses go to the matching page by built-in rules', function ()
         '/shop/products?category=musical-toys&page=2' => '/products?vertical=musical-toy',
         '/shop/products?category=soft-toys' => '/products?category=toys',
         '/shop/products?category=condiments-sauces&page=3' => '/products',
-        '/blogs/where-childhood-becomes-alive' => '/blog/where-childhood-becomes-alive',
-        '/blogs/a-post-that-is-gone' => '/blog',
         '/shop/products/lord-ganesh-led-glow-lamp-blessings-divine-light-gkd1006' => '/products?q=lord+ganesh+led+glow+lamp+blessings',
         '/products/giftkidukan-table-lamp41hear-lamp-night-lamp-22-cm-multicolor' => '/products?q=table+lamp+night+lamp+multicolor',
     ];
@@ -140,7 +135,7 @@ test('the form refuses duplicates, self-redirects and a missing target; Gone nee
     $page = Livewire::actingAs(redirectAdmin([AdminPermissions::SEO_VIEW, AdminPermissions::SEO_MANAGE]), 'admin')
         ->test('pages::admin.seo.redirects');
 
-    $page->call('newRedirect')->set('source', '/Taken/')->set('target', '/blog')->call('save')->assertHasErrors('source');
+    $page->call('newRedirect')->set('source', '/Taken/')->set('target', '/products')->call('save')->assertHasErrors('source');
     $page->call('newRedirect')->set('source', '/same')->set('target', '/same')->call('save')->assertHasErrors('target');
     $page->call('newRedirect')->set('source', '/needs-target')->call('save')->assertHasErrors('target');
     $page->call('newRedirect')->set('source', '/gone-for-good')->set('statusCode', 410)->call('save')->assertHasNoErrors();
@@ -200,7 +195,7 @@ test('when several products fit equally, the old address goes to a search showin
 test('the address check command reports where a list of addresses goes and fails while any still 404', function () {
     $file = 'storage/framework/testing/addresses.txt';
     @mkdir(base_path('storage/framework/testing'), 0777, true);
-    file_put_contents(base_path($file), "# test\nhttps://www.khilauna.com/index.html\n/blogs/anything\n/totally-unknown-page\n");
+    file_put_contents(base_path($file), "# test\nhttps://www.khilauna.com/index.html\n/shop\n/totally-unknown-page\n");
 
     $this->artisan('seo:check-addresses', ['file' => $file])
         ->expectsOutputToContain('still 404: 1')

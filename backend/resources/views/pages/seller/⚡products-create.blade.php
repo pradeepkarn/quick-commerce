@@ -14,6 +14,7 @@ use App\Catalog\Support\EditsDeclaration;
 use App\Enums\AttributeType;
 use App\Enums\BrandStatus;
 use App\Enums\ListingStatus;
+use App\Enums\FoodMark;
 use App\Enums\NetQuantityUnit;
 use App\Enums\ProductImageStatus;
 use App\Enums\ProductQcStatus;
@@ -53,6 +54,8 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
 
     // Search catalog state
     public string $catalog_search = '';
+    public string $barcodeInput = '';
+    public ?string $scannedBarcode = null;
     public bool $isCreatingNew = false;
 
     // Quick Sell Modal state (selling existing approved variant)
@@ -62,6 +65,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
     public string $quick_mrp = '';
     public string $quick_price = '';
     public string $quick_stock = '1';
+    public string $quick_max_per_order = '';
 
     // Stepper Wizard state
     public int $currentStep = 1;
@@ -77,17 +81,17 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
     public string $aiCategoryWords = '';
     public array $aiSuggestedVerticalIds = [];
 
-    // Step 2: Brand
+    // Step 3: Brand
     public ?int $brand_id = null;
     public string $brand_search = '';
     public bool $showRequestBrandModal = false;
     public string $new_brand_name = '';
     public mixed $new_brand_logo = null;
 
-    // Step 3: Photos (required before details, so every product has them and AI can read them)
+    // Step 2: Photos (required before details, so every product has them and AI can read them)
     public array $uploadedImages = []; // Temporarily uploaded Livewire files
 
-    // Step 4: Details
+    // Step 3: Details
     // "Write with AI" running in the background: the answer's token, and when it started (unix seconds)
     public ?string $aiJobToken = null;
     /** An optional note to AI about the photos (App\Ai\Support\SellerNote) */
@@ -99,10 +103,12 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
     public array $highlights = [''];
     public array $specs = []; // Key-value map using attribute code and option value
     public string $generic_name = '';
+    public string $food_mark = '';
+
     public string $net_quantity = '';
     public string $net_quantity_unit = 'count';
 
-    // Step 5: Variants. A category with no variant options sells one version per product under this key
+    // Step 4: Variants. A category with no variant options sells one version per product under this key
     // (the same key imported single-version products use).
     public const SINGLE_VARIANT_KEY = 'default';
 
@@ -153,7 +159,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         if ($existingDraft) {
             $this->loadDraft($existingDraft);
             $this->currentStep = $this->firstUnfinishedStep($existingDraft);
-            if ($this->currentStep === 5) {
+            if ($this->currentStep === 4) {
                 $this->ensureSingleVariantRow();
             }
         } else {
@@ -170,25 +176,20 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
             return 1;
         }
 
-        if (! $draft->brand_id) {
+        if ($draft->images()->doesntExist()) {
             return 2;
         }
 
-        if ($draft->images()->doesntExist()) {
+        $untitled = $draft->title === self::UNTITLED_DRAFT || mb_strlen($draft->title) < 5;
+        if (! $draft->brand_id || $untitled || mb_strlen((string) $draft->description) < 10 || $draft->missingDeclarations()) {
             return 3;
         }
 
-        $untitled = $draft->title === self::UNTITLED_DRAFT || mb_strlen($draft->title) < 5;
-        if ($untitled || mb_strlen((string) $draft->description) < 10 || $draft->missingDeclarations()) {
+        if ($draft->variants()->doesntExist()) {
             return 4;
         }
 
-        $declared = app(DeclarationService::class)->isComplete(Auth::user()->sellerProfile, $draft);
-        if ($draft->variants()->doesntExist() || ! $declared) {
-            return 5;
-        }
-
-        return 6;
+        return 5;
     }
 
     public function loadDraft(Product $draft): void
@@ -201,6 +202,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         $this->highlights = ! empty($draft->highlights) ? $draft->highlights : [''];
         $this->specs = $draft->specs ?? [];
         $this->generic_name = $draft->generic_name ?? '';
+        $this->food_mark = $draft->food_mark->value ?? '';
         $this->net_quantity = $draft->net_quantity !== null ? rtrim(rtrim((string) $draft->net_quantity, '0'), '.') : '';
         $this->net_quantity_unit = $draft->net_quantity_unit->value ?? 'count';
         $this->fillPersonalisation($draft->personalisation);
@@ -234,6 +236,9 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                     'stock' => $listing ? (string) $listing->stock : '0',
                     'barcode' => $v->barcode ?? '',
                     'weight' => (string) ($v->weight ?? ''),
+                    'net_quantity' => (string) ($v->net_quantity ?? ''),
+                    'net_quantity_unit' => $v->net_quantity_unit->value ?? '',
+                    'max_per_order' => (string) ($listing?->max_per_order ?? ''),
                 ];
             }
         }
@@ -241,17 +246,19 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         $this->isCreatingNew = true;
     }
 
-    public function startNewProduct(): void
+    public function startNewProduct(?string $barcode = null): void
     {
         $this->reset([
             'draftProductId', 'vertical_id', 'title', 'description',
             'highlights', 'specs', 'selectedVariantOptions', 'variantRows',
-            'generic_name', 'net_quantity', 'net_quantity_unit', 'madeToOrder', 'personalisationFields', 'declaration',
+            'generic_name', 'food_mark', 'net_quantity', 'net_quantity_unit', 'madeToOrder', 'personalisationFields', 'declaration',
             'uploadedImages', 'showAiCategory', 'aiCategoryPhoto', 'aiCategoryWords', 'aiSuggestedVerticalIds',
         ]);
         $this->highlights = [''];
         $this->startDeclarationFromLast();
         $this->currentStep = 1;
+        $this->scannedBarcode = $barcode;
+        $this->barcodeInput = '';
         $this->isCreatingNew = true;
 
         $genericBrand = Brand::where('slug', 'generic')->first();
@@ -283,9 +290,45 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
             ->get();
     }
 
+    public function lookupBarcode(?string $barcode = null): void
+    {
+        $code = trim((string) ($barcode ?? $this->barcodeInput));
+        $this->barcodeInput = $code;
+        $this->resetValidation('barcodeInput');
+
+        if (! preg_match('/^[A-Za-z0-9-]{4,50}$/', $code)) {
+            $this->addError('barcodeInput', 'Enter a valid product barcode.');
+
+            return;
+        }
+
+        $variant = ProductVariant::withTrashed()
+            ->with(['product.brand', 'product.vertical'])
+            ->where('barcode', $code)
+            ->first();
+
+        if ($variant) {
+            if ($variant->trashed() || $variant->qc_status !== VariantQcStatus::Approved
+                || $variant->product->qc_status !== ProductQcStatus::Approved) {
+                $this->addError('barcodeInput', 'This barcode is already reserved for a product that is not available to sell. Contact support for help.');
+
+                return;
+            }
+
+            $this->openQuickSellModal($variant->id);
+
+            return;
+        }
+
+        $this->startNewProduct($code);
+    }
+
     public function openQuickSellModal(int $variantId): void
     {
-        $variant = ProductVariant::with(['product.brand'])->findOrFail($variantId);
+        $variant = ProductVariant::with(['product.brand', 'product.vertical'])
+            ->where('qc_status', VariantQcStatus::Approved)
+            ->whereHas('product', fn ($query) => $query->where('qc_status', ProductQcStatus::Approved))
+            ->findOrFail($variantId);
         $this->selectedVariantId = $variant->id;
 
         /** @var SellerProfile $seller */
@@ -298,6 +341,9 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         $this->quick_mrp = '';
         $this->quick_price = '';
         $this->quick_stock = '10';
+        $this->quick_max_per_order = (string) ($variant->listings()
+            ->where('seller_profile_id', $seller->id)
+            ->value('max_per_order') ?? '');
         $this->fillDeclaration($variant->product, startFromLast: true);
         $this->showQuickSellModal = true;
     }
@@ -307,6 +353,11 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         return (bool) ProductVariant::with('product.vertical')->find($this->selectedVariantId)?->product?->vertical?->requires_bis;
     }
 
+    public function getQuickSellRequiresFssaiProperty(): bool
+    {
+        return (bool) ProductVariant::find($this->selectedVariantId)?->product?->vertical?->requires_fssai;
+    }
+
     public function submitQuickSell(): void
     {
         $this->validate([
@@ -314,6 +365,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
             'quick_mrp' => ['required', 'numeric', 'min:1'],
             'quick_price' => ['required', 'numeric', 'min:1', 'lte:quick_mrp'],
             'quick_stock' => ['required', 'integer', 'min:0'],
+            'quick_max_per_order' => ['nullable', 'integer', 'between:1,65535'],
         ]);
 
         /** @var SellerProfile $seller */
@@ -333,6 +385,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
             'mrp' => $mrpPaise,
             'selling_price' => $sellingPricePaise,
             'stock' => (int) $this->quick_stock,
+            'max_per_order' => $this->quick_max_per_order !== '' ? (int) $this->quick_max_per_order : null,
             'status' => ListingStatus::Active,
         ]);
 
@@ -346,6 +399,10 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
     public function selectVertical(int $verticalId): void
     {
         $this->vertical_id = $verticalId;
+        $this->brand_id ??= Brand::firstOrCreate(
+            ['slug' => 'generic'],
+            ['name' => 'Generic', 'status' => BrandStatus::Approved],
+        )->id;
 
         // Most listings are one item named after their category; the seller can change both on the details step
         if (trim($this->generic_name) === '') {
@@ -363,7 +420,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
     {
         $this->brand_id = $brandId;
         $this->autosaveDraft();
-        $this->currentStep = 3;
     }
 
     public function requestNewBrand(): void
@@ -394,7 +450,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
 
         $this->autosaveDraft();
         session()->flash('brand_requested', "Brand [{$brand->name}] submitted for review and selected for this product.");
-        $this->currentStep = 3;
     }
 
     public function addHighlight(): void
@@ -426,7 +481,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
             return;
         }
 
-        $this->currentStep = 4;
+        $this->currentStep = 3;
     }
 
     protected function draftHasPhotos(): bool
@@ -689,16 +744,18 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
     public function saveDetails(): void
     {
         if (! $this->draftHasPhotos()) {
-            $this->currentStep = 3;
+            $this->currentStep = 2;
             $this->addError('uploadedImages', 'Add at least one photo of the product before its details.');
 
             return;
         }
 
         $this->validate([
+            'brand_id' => ['required', 'exists:brands,id'],
             'title' => ['required', 'string', 'min:5', 'max:255'],
             'description' => ['required', 'string', 'min:10', 'max:3000'],
             'generic_name' => ['required', 'string', 'min:2', 'max:120'],
+            'food_mark' => ['nullable', Rule::enum(FoodMark::class)],
             'net_quantity' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'net_quantity_unit' => ['required', Rule::enum(NetQuantityUnit::class)],
         ]);
@@ -710,7 +767,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         }
 
         $this->autosaveDraft();
-        $this->currentStep = 5;
+        $this->currentStep = 4;
         $this->ensureSingleVariantRow();
     }
 
@@ -719,9 +776,24 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
      */
     public function updatedCurrentStep(mixed $value): void
     {
-        if ((int) $value === 5) {
+        if ((int) $value === 4) {
             $this->ensureSingleVariantRow();
         }
+    }
+
+    public function variantLabel(array $options): string
+    {
+        if ($options === []) {
+            return 'Single item';
+        }
+
+        $attributes = $this->selectedVerticalModel?->attributes->keyBy('code');
+
+        return collect($options)->map(function (string $value, string $code) use ($attributes): string {
+            $options = $attributes?->get($code)?->options ?? [];
+
+            return collect($options)->firstWhere('value', $value)['label'] ?? $value;
+        })->implode(' / ');
     }
 
     public function verticalHasVariantOptions(): bool
@@ -760,8 +832,11 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
             'mrp' => $listing ? (string) $listing->mrpInRupees() : '',
             'selling_price' => $listing ? (string) $listing->sellingPriceInRupees() : '',
             'stock' => $listing ? (string) $listing->stock : '',
-            'barcode' => $existing?->barcode ?? '',
+            'barcode' => $existing?->barcode ?? $this->scannedBarcode ?? '',
             'weight' => (string) ($existing?->weight ?? ''),
+            'net_quantity' => (string) ($existing?->net_quantity ?? ''),
+            'net_quantity_unit' => $existing?->net_quantity_unit->value ?? '',
+            'max_per_order' => (string) ($listing?->max_per_order ?? ''),
         ]];
     }
 
@@ -884,8 +959,15 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                     'stock' => $existingListing ? (string) $existingListing->stock : ($this->batch_stock ?: ''),
                     'barcode' => $existingDbVariant?->barcode ?? '',
                     'weight' => (string) ($existingDbVariant?->weight ?? ''),
+                    'net_quantity' => (string) ($existingDbVariant?->net_quantity ?? ''),
+                    'net_quantity_unit' => $existingDbVariant?->net_quantity_unit->value ?? '',
+                    'max_per_order' => (string) ($existingListing?->max_per_order ?? ''),
                 ];
             }
+        }
+
+        if ($this->scannedBarcode && $newRows !== [] && blank($newRows[0]['barcode'] ?? null)) {
+            $newRows[0]['barcode'] = $this->scannedBarcode;
         }
 
         $this->variantRows = $newRows;
@@ -963,6 +1045,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
 
     public function saveVariants(): void
     {
+        $this->resetValidation();
         $this->ensureSingleVariantRow();
         $this->autosaveDraft();
 
@@ -997,8 +1080,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
             return;
         }
 
-        $this->saveDeclaration($draft);
-
         // Sync valid rows to DB via transaction & lock
         $syncService = new VariantSyncService();
         $syncService->sync($draft, $seller, $validationResult['validRows']);
@@ -1014,7 +1095,8 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         }
         unset($r);
 
-        $this->currentStep = 6;
+        $this->scannedBarcode = null;
+        $this->currentStep = 5;
     }
 
     /**
@@ -1072,6 +1154,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
             'highlights' => array_values(array_filter($this->highlights, fn ($h) => trim($h) !== '')),
             'specs' => $this->specs,
             'generic_name' => trim($this->generic_name) ?: null,
+            'food_mark' => FoodMark::tryFrom($this->food_mark),
             'net_quantity' => is_numeric($this->net_quantity) && (float) $this->net_quantity > 0 ? $this->net_quantity : null,
             'net_quantity_unit' => NetQuantityUnit::tryFrom($this->net_quantity_unit),
             'created_by' => $seller->id,
@@ -1127,6 +1210,10 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
             return;
         }
 
+        if ($this->currentStep === 5 && ($this->declaration['confirmed'] ?? false)) {
+            $this->saveDeclaration(Product::findOrFail($this->draftProductId));
+        }
+
         $title = Product::whereKey($this->draftProductId)->value('title') ?: 'Your product';
         session()->flash('status', "Draft \"{$title}\" saved. Continue it any time from Drafts in My Products.");
         $this->redirectRoute('seller.products.index', navigate: true);
@@ -1134,6 +1221,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
 
     public function submitToQc(): void
     {
+        $this->resetValidation();
         $this->autosaveDraft();
 
         $draft = Product::with(['variants.listings', 'images', 'vertical.attributes'])->findOrFail($this->draftProductId);
@@ -1143,52 +1231,50 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         if (! empty($issues) || $draft->needs_update) {
             $issueSummary = ! empty($issues) ? collect($issues)->pluck('message')->join('; ') : 'Product requires variant updates before QC submission.';
             session()->flash('qc_error', "Cannot submit for QC: {$issueSummary}");
-            $this->currentStep = 5;
+            $this->currentStep = 4;
 
             return;
         }
 
         // Validate complete product ready for QC
-        if (strlen($draft->title) < 5 || strlen($draft->description) < 10) {
+        if ($draft->title === self::UNTITLED_DRAFT || mb_strlen($draft->title) < 5 || mb_strlen($draft->description) < 10) {
             session()->flash('qc_error', 'Title and description must be completed before submitting.');
-            $this->currentStep = 4;
+            $this->currentStep = 3;
 
             return;
         }
 
         if ($missing = $draft->missingDeclarations()) {
             session()->flash('qc_error', 'Add the product\'s '.implode(' and ', $missing).' before submitting.');
-            $this->currentStep = 4;
+            $this->currentStep = 3;
 
             return;
         }
 
         if (($this->madeToOrder && $this->personalisationToAutosave() === false) || ! app(PersonalisationRules::class)->passes($draft->personalisation)) {
             session()->flash('qc_error', 'Fix the made-to-order details before submitting: customers can only be asked for what goes on the product.');
-            $this->currentStep = 4;
+            $this->currentStep = 3;
 
             return;
         }
 
         if ($draft->variants->isEmpty()) {
             session()->flash('qc_error', 'At least one variant must be created.');
-            $this->currentStep = 5;
-
-            return;
-        }
-
-        if (! app(DeclarationService::class)->isComplete(Auth::user()->sellerProfile, $draft)) {
-            session()->flash('qc_error', 'Fill in the product declarations (country of origin, manufacturer, consumer care) before submitting.');
-            $this->currentStep = 5;
+            $this->currentStep = 4;
 
             return;
         }
 
         if ($draft->images->isEmpty()) {
             session()->flash('qc_error', 'At least one product image must be uploaded before submitting to QC.');
-            $this->currentStep = 3;
+            $this->currentStep = 2;
 
             return;
+        }
+
+        $this->currentStep = 5;
+        if (($this->declaration['confirmed'] ?? false) || ! app(DeclarationService::class)->isComplete(Auth::user()->sellerProfile, $draft)) {
+            $this->saveDeclaration($draft);
         }
 
         // Transition product and variants to QC Pending
@@ -1268,7 +1354,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
 }; ?>
 
 {{-- kh-busy-buttons: every button shows a spinner while its action runs (resources/css/app.css) --}}
-<div class="space-y-6 kh-busy-buttons">
+<div x-data="barcodeScanner((code) => $wire.lookupBarcode(code))" class="space-y-6 kh-busy-buttons">
     <!-- Header -->
     <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -1292,19 +1378,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         </div>
     @endif
 
-    @php
-        $makerNote = $this->draftProductId !== null && Auth::user()?->sellerProfile
-            ? app(\App\Makers\MakerProductService::class)->makerNoteFor((int) $this->draftProductId, (int) Auth::user()->sellerProfile->id)
-            : null;
-    @endphp
-    @if ($makerNote)
-        <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200" data-test="maker-draft-note">
-            <p class="font-bold">Handmade by {{ $makerNote['maker'] }}{{ $makerNote['place'] ? ', '.$makerNote['place'] : '' }}</p>
-            <p class="mt-1 text-xs">This product comes from an artisan you sell for. Finish the details, photos and specs as for any product and submit it to QC; it goes live only after admin approves it.
-                Their payout follows your price: at ₹{{ number_format($makerNote['price'] / 100, 2) }} they get ₹{{ number_format($makerNote['payout'] / 100, 2) }}. Changing the price changes what they get.</p>
-        </div>
-    @endif
-
     @if (session('qc_error'))
         <div class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
             {{ session('qc_error') }}
@@ -1321,6 +1394,24 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                 <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                     Entering a UPID (e.g. <span class="font-mono">KHP...</span>), barcode, or title allows you to list immediately with zero wait time and no QC required.
                 </p>
+
+                <div class="mt-4 grid gap-3 sm:grid-cols-[auto_1fr]">
+                    <button type="button" @click="scannerOpen = true; $nextTick(() => start())"
+                            class="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-violet-700 px-5 text-sm font-semibold text-white hover:bg-violet-800">
+                        <svg class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2M3 17v2a2 2 0 0 0 2 2h2m10 0h2a2 2 0 0 0 2-2v-2M7 8v8m3-8v8m4-8v8m3-8v8"/>
+                        </svg>
+                        Scan barcode
+                    </button>
+                    <form wire:submit="lookupBarcode" class="flex gap-2">
+                        <label class="sr-only" for="barcode-lookup">Enter a product barcode</label>
+                        <input wire:model="barcodeInput" id="barcode-lookup" type="text" inputmode="numeric"
+                               autocomplete="off" placeholder="Or enter barcode"
+                               class="min-h-12 min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                        <button type="submit" class="min-h-12 rounded-lg border border-zinc-300 px-4 text-sm font-semibold dark:border-zinc-700">Find</button>
+                    </form>
+                    @error('barcodeInput') <p class="text-xs text-red-600 sm:col-span-2">{{ $message }}</p> @enderror
+                </div>
 
                 <div class="relative mt-3">
                     <input wire:model.live.debounce.300ms="catalog_search" type="text" id="catalog-search"
@@ -1391,15 +1482,43 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                 </button>
             </div>
         </div>
+
+        <div x-cloak x-show="scannerOpen" x-on:keydown.escape.window="close()"
+             class="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/70 p-4" role="dialog" aria-modal="true" aria-labelledby="barcode-scanner-title">
+            <div class="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl dark:bg-zinc-900">
+                <div class="mb-4 flex items-center justify-between">
+                    <h3 id="barcode-scanner-title" class="text-lg font-bold">Scan product barcode</h3>
+                    <button type="button" @click="close()" aria-label="Close scanner" class="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                        <svg class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="m6 6 12 12M18 6 6 18"/>
+                        </svg>
+                    </button>
+                </div>
+                <video x-ref="video" x-show="scanning" playsinline muted class="aspect-video w-full rounded-xl bg-zinc-950 object-cover"></video>
+                <p x-show="starting" role="status" class="mt-3 text-sm text-zinc-600 dark:text-zinc-300">Starting the camera. Allow camera access if prompted.</p>
+                <p x-show="scanning" class="mt-3 text-sm text-zinc-600 dark:text-zinc-300">Hold the barcode steady inside the camera view.</p>
+                <p x-show="error" x-text="error" role="status" class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"></p>
+                <form wire:submit="lookupBarcode" @submit="close()" class="mt-4 flex gap-2">
+                    <label class="sr-only" for="barcode-lookup-modal">Enter product barcode</label>
+                    <input wire:model="barcodeInput" id="barcode-lookup-modal" type="text" inputmode="numeric"
+                           autocomplete="off" placeholder="Enter barcode manually"
+                           class="min-h-12 min-w-0 flex-1 rounded-lg border border-zinc-300 px-3 text-sm dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                    <button type="submit" class="min-h-12 rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white">Find</button>
+                </form>
+                @error('barcodeInput') <p class="mt-2 text-sm text-red-600">{{ $message }}</p> @enderror
+                <button x-show="!scanning && error" type="button" @click="start()"
+                        class="mt-3 min-h-12 w-full rounded-lg border border-zinc-300 font-semibold dark:border-zinc-700">Try camera again</button>
+            </div>
+        </div>
     @endif
 
-    <!-- SECTION B: 6-STEP RESUMABLE CREATION WIZARD -->
+    <!-- SECTION B: 5-STEP RESUMABLE CREATION WIZARD -->
     @if ($isCreatingNew)
         <div class="space-y-6">
             <!-- Stepper Progress Bar -->
             <div class="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
                 <nav class="flex items-center justify-between gap-1 overflow-x-auto text-xs font-medium">
-                    @foreach ([1 => 'Vertical', 2 => 'Brand', 3 => 'Photos', 4 => 'Details & Specs', 5 => 'Variants', 6 => 'Review & Submit'] as $stepNo => $stepLabel)
+                    @foreach ([1 => 'Vertical', 2 => 'Photos', 3 => 'Details', 4 => 'Sizes & Price', 5 => 'Review & Submit'] as $stepNo => $stepLabel)
                         @if ($stepNo > 1)
                             <span class="text-zinc-300 dark:text-zinc-700">──</span>
                         @endif
@@ -1411,9 +1530,9 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                     @endforeach
                 </nav>
                 @php
-                    $stepNames = [1 => 'Choose the type', 2 => 'Brand', 3 => 'Photos', 4 => 'Details & specs', 5 => 'Variants, price & stock', 6 => 'Review & submit'];
+                    $stepNames = [1 => 'Choose the type', 2 => 'Photos', 3 => 'Details', 4 => 'Sizes & price', 5 => 'Review & submit'];
                 @endphp
-                <p class="mt-3 text-sm font-bold text-zinc-900 sm:hidden dark:text-white" data-test="step-name">Step {{ $currentStep }} of 6 · {{ $stepNames[$currentStep] ?? '' }}</p>
+                <p class="mt-3 text-sm font-bold text-zinc-900 sm:hidden dark:text-white" data-test="step-name">Step {{ $currentStep }} of 5 · {{ $stepNames[$currentStep] ?? '' }}</p>
             </div>
 
             <!-- STEP 1: VERTICAL PICKER -->
@@ -1496,68 +1615,11 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                 </div>
             @endif
 
-            <!-- STEP 2: BRAND -->
+            <!-- STEP 2: PHOTOS (required before details) -->
             @if ($currentStep === 2)
-                <div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 space-y-4">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h3 class="text-lg font-bold text-zinc-900 dark:text-white">Step 2: Select Brand</h3>
-                            <p class="text-xs text-zinc-500">Select an approved brand. 'Generic' is preselected as default.</p>
-                        </div>
-                        <button wire:click="$set('showRequestBrandModal', true)" type="button"
-                                class="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 transition">
-                            + Request New Brand
-                        </button>
-                    </div>
-
-                    @if (session('brand_requested'))
-                        <div class="rounded-lg border border-green-200 bg-green-50 p-3 text-xs text-green-800 dark:border-green-900/50 dark:bg-green-950/30 dark:text-green-300">
-                            {{ session('brand_requested') }}
-                        </div>
-                    @endif
-
-                    <div class="relative max-w-sm">
-                        <input wire:model.live.debounce.200ms="brand_search" type="text" placeholder="Search brands..."
-                               class="block w-full rounded-lg border border-zinc-300 bg-white py-2 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
-                        <svg class="pointer-events-none absolute left-3 top-2.5 size-3.5 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                        </svg>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 pt-2">
-                        @foreach ($this->availableBrands as $b)
-                            <button wire:click="selectBrand({{ $b->id }})" type="button"
-                                    class="flex items-center gap-3 rounded-xl border p-3 transition {{ $brand_id === $b->id ? 'border-zinc-900 bg-zinc-50 ring-2 ring-zinc-900 dark:border-white dark:bg-zinc-800/80 dark:ring-white' : 'border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700' }}">
-                                @if ($b->logoUrl())
-                                    <img src="{{ $b->logoUrl() }}" alt="{{ $b->name }}" class="size-7 rounded-md object-contain border border-zinc-200 dark:border-zinc-700" />
-                                @else
-                                    <span class="flex size-7 items-center justify-center rounded-md bg-zinc-100 font-bold text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                                        {{ strtoupper(substr($b->name, 0, 2)) }}
-                                    </span>
-                                @endif
-                                <div class="text-left">
-                                    <div class="font-semibold text-xs text-zinc-900 dark:text-white">{{ $b->name }}</div>
-                                    @if ($b->status === BrandStatus::Pending)
-                                        <div class="text-[10px] text-amber-500 font-medium">Pending Review</div>
-                                    @endif
-                                </div>
-                            </button>
-                        @endforeach
-                    </div>
-
-                    <div class="max-md:sticky max-md:z-20 max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-md:-mx-6 max-md:bg-white/95 max-md:px-6 max-md:pb-3 max-md:backdrop-blur max-md:dark:bg-zinc-900/95 flex justify-between pt-4 border-t border-zinc-100 dark:border-zinc-800" data-test="step-actions">
-                        <button type="button" wire:click="$set('currentStep', 1)" class="rounded-lg border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 transition max-md:py-3 max-md:text-sm">
-                            ← Back to Vertical
-                        </button>
-                    </div>
-                </div>
-            @endif
-
-            <!-- STEP 3: PHOTOS (required before details) -->
-            @if ($currentStep === 3)
                 <div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 space-y-5" data-test="photos-step">
                     <div>
-                        <h3 class="text-lg font-bold text-zinc-900 dark:text-white">Step 3: Product Photos</h3>
+                        <h3 class="text-lg font-bold text-zinc-900 dark:text-white">Step 2: Product Photos</h3>
                         <p class="text-xs text-zinc-500">
                             Add clear photos of the product before writing about it. At least one is needed. The main photo is the one customers see first.
                         </p>
@@ -1615,8 +1677,8 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                     </div>
 
                     <div class="max-md:sticky max-md:z-20 max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-md:-mx-6 max-md:bg-white/95 max-md:px-6 max-md:pb-3 max-md:backdrop-blur max-md:dark:bg-zinc-900/95 flex items-center justify-between gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-800" data-test="step-actions">
-                        <button type="button" wire:click="$set('currentStep', 2)" class="rounded-lg border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 transition max-md:py-3 max-md:text-sm">
-                            ← Back to Brand
+                        <button type="button" wire:click="$set('currentStep', 1)" class="rounded-lg border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 transition max-md:py-3 max-md:text-sm">
+                            ← Back to Product Type
                         </button>
                         <button type="button" wire:click="savePhotos" wire:loading.attr="disabled" wire:target="uploadedImages,savePhotos" data-test="photos-next-btn" class="rounded-lg bg-zinc-900 px-5 py-2 text-xs font-semibold text-white max-md:py-3 max-md:text-sm hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100 transition shadow-xs">
                             {{ count($uploadedImages) > 0 ? 'Save photos and continue →' : 'Continue to Details →' }}
@@ -1625,11 +1687,11 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                 </div>
             @endif
 
-            <!-- STEP 4: DETAILS & DYNAMIC SPECS -->
-            @if ($currentStep === 4)
+            <!-- STEP 3: DETAILS & DYNAMIC SPECS -->
+            @if ($currentStep === 3)
                 <div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 space-y-6">
                     <div>
-                        <h3 class="text-lg font-bold text-zinc-900 dark:text-white">Step 4: Product Details & Specifications</h3>
+                        <h3 class="text-lg font-bold text-zinc-900 dark:text-white">Step 3: Product Details & Specifications</h3>
                         <p class="text-xs text-zinc-500">
                             Enter the family details for <strong>{{ $this->selectedVerticalModel?->name }}</strong> under brand <strong>{{ $this->selectedBrandModel?->name }}</strong>.
                         </p>
@@ -1688,10 +1750,60 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                         <div>
                             <label for="prod-title" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Product Title *</label>
                             <input wire:model="title" type="text" id="prod-title" required placeholder="e.g. Men Slim Fit Round Neck Cotton T-Shirt"
-                                   class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                                   class="min-h-12 mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
                             <p class="mt-1 text-xs text-zinc-400">Helpful format: [Brand] + [Target Gender] + [Key Style] + [Color/Material] + [Product Type]</p>
                             @error('title') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
                         </div>
+
+                        <section class="space-y-4 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <h3 class="text-lg font-bold text-zinc-900 dark:text-white">Brand</h3>
+                                    @error('brand_id') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+                                    <p class="text-xs text-zinc-500">Choose the brand printed on the product.</p>
+                                </div>
+                                <button wire:click="$set('showRequestBrandModal', true)" type="button"
+                                        class="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 transition">
+                                    + Request New Brand
+                                </button>
+                            </div>
+
+                            @if (session('brand_requested'))
+                                <div class="rounded-lg border border-green-200 bg-green-50 p-3 text-xs text-green-800 dark:border-green-900/50 dark:bg-green-950/30 dark:text-green-300">
+                                    {{ session('brand_requested') }}
+                                </div>
+                            @endif
+
+                            <div class="relative max-w-sm">
+                                <input wire:model.live.debounce.200ms="brand_search" type="text" placeholder="Search brands..."
+                                       class="min-h-12 block w-full rounded-lg border border-zinc-300 bg-white py-2 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                                <svg class="pointer-events-none absolute left-3 top-2.5 size-3.5 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                </svg>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 pt-2">
+                                @foreach ($this->availableBrands as $b)
+                                    <button wire:click="selectBrand({{ $b->id }})" type="button"
+                                            class="flex items-center gap-3 rounded-xl border p-3 transition {{ $brand_id === $b->id ? 'border-zinc-900 bg-zinc-50 ring-2 ring-zinc-900 dark:border-white dark:bg-zinc-800/80 dark:ring-white' : 'border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700' }}">
+                                        @if ($b->logoUrl())
+                                            <img src="{{ $b->logoUrl() }}" alt="{{ $b->name }}" class="size-7 rounded-md object-contain border border-zinc-200 dark:border-zinc-700" />
+                                        @else
+                                            <span class="flex size-7 items-center justify-center rounded-md bg-zinc-100 font-bold text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                                                {{ strtoupper(substr($b->name, 0, 2)) }}
+                                            </span>
+                                        @endif
+                                        <div class="text-left">
+                                            <div class="font-semibold text-xs text-zinc-900 dark:text-white">{{ $b->name }}</div>
+                                            @if ($b->status === BrandStatus::Pending)
+                                                <div class="text-[10px] text-amber-500 font-medium">Pending Review</div>
+                                            @endif
+                                        </div>
+                                    </button>
+                                @endforeach
+                            </div>
+
+                        </section>
 
                         <div>
                             <label for="prod-desc" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Description *</label>
@@ -1700,26 +1812,40 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                             @error('description') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
                         </div>
 
+
+                        @if ($this->selectedVerticalModel?->requires_fssai)
+                            <div>
+                                <label for="food-mark" class="block text-sm font-medium">Food mark</label>
+                                <select id="food-mark" wire:model="food_mark" class="mt-1 min-h-12 w-full rounded-lg border border-zinc-300 px-3 dark:border-zinc-700 dark:bg-zinc-800">
+                                    <option value="">None</option>
+                                    @foreach (FoodMark::cases() as $mark)
+                                        <option value="{{ $mark->value }}">{{ $mark->label() }}</option>
+                                    @endforeach
+                                </select>
+                                @error('food_mark') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+                            </div>
+                        @endif
+
                         <!-- Package declarations (Legal Metrology) -->
                         <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
                             <div>
                                 <label for="prod-generic-name" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Generic Name *</label>
                                 <input wire:model="generic_name" type="text" id="prod-generic-name" required maxlength="120" placeholder="e.g. Action figure"
-                                       class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                                       class="min-h-12 mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
                                 <p class="mt-1 text-xs text-zinc-400">Common name of the item, as on the pack.</p>
                                 @error('generic_name') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
                             </div>
                             <div>
                                 <label for="prod-net-qty" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Net Quantity *</label>
                                 <input wire:model="net_quantity" type="number" step="any" min="0" id="prod-net-qty" required placeholder="e.g. 1"
-                                       class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                                       class="min-h-12 mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
                                 <p class="mt-1 text-xs text-zinc-400">What one unit contains, as on the pack.</p>
                                 @error('net_quantity') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
                             </div>
                             <div>
                                 <label for="prod-net-qty-unit" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Unit *</label>
                                 <select wire:model="net_quantity_unit" id="prod-net-qty-unit" required
-                                        class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white">
+                                        class="min-h-12 mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white">
                                     @foreach (NetQuantityUnit::cases() as $unit)
                                         <option value="{{ $unit->value }}">{{ $unit->label() }}</option>
                                     @endforeach
@@ -1740,7 +1866,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                                 @foreach ($highlights as $hIndex => $highlight)
                                     <div wire:key="hl-{{ $hIndex }}" class="flex items-center gap-2">
                                         <input wire:model="highlights.{{ $hIndex }}" type="text" placeholder="e.g. 100% Breathable Combed Cotton Fabric"
-                                               class="block w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                                               class="min-h-12 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
                                         @if (count($highlights) > 1)
                                             <button type="button" wire:click="removeHighlight({{ $hIndex }})" class="text-red-500 hover:text-red-700 p-1">
                                                 <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -1756,48 +1882,60 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                         <!-- Dynamic Non-Variant Specifications Generated From Vertical -->
                         @if ($this->selectedVerticalModel)
                             <div class="pt-4 border-t border-zinc-100 dark:border-zinc-800 space-y-4">
-                                <h4 class="text-sm font-bold text-zinc-900 dark:text-white">Specifications ({{ $this->selectedVerticalModel->name }})</h4>
-                                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                    @foreach ($this->selectedVerticalModel->attributes()->where('is_variant', false)->orderBy('sort_order')->get() as $specAttr)
-                                        <div>
-                                            <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                                                {{ $specAttr->name }}
-                                                @if ($specAttr->is_required) <span class="text-red-500">*</span> @endif
-                                                @if ($specAttr->unit) <span class="text-zinc-400">({{ $specAttr->unit }})</span> @endif
-                                            </label>
+                                @foreach ($this->selectedVerticalModel->attributes()->where('is_variant', false)->orderBy('sort_order')->get()->groupBy(fn ($attribute) => $attribute->group ?: 'About the product') as $group => $attributes)
+                                    <h4 class="text-sm font-bold text-zinc-900 dark:text-white">{{ $group }}</h4>
+                                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                        @foreach ($attributes as $specAttr)
+                                            <div>
+                                                <label class="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                                                    {{ $specAttr->name }}
+                                                    @if ($specAttr->is_required) <span class="text-red-500">*</span> @endif
+                                                    @if ($specAttr->unit) <span class="text-zinc-400">({{ $specAttr->unit }})</span> @endif
+                                                </label>
 
-                                            @if ($specAttr->type === AttributeType::Select)
-                                                <select wire:model="specs.{{ $specAttr->code }}" {{ $specAttr->is_required ? 'required' : '' }}
-                                                        class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white">
-                                                    <option value="">— Select {{ $specAttr->name }} —</option>
+                                                @if ($specAttr->type === AttributeType::Select)
+                                                    <select wire:model="specs.{{ $specAttr->code }}" {{ $specAttr->is_required ? 'required' : '' }}
+                                                            class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white">
+                                                        <option value="">— Select {{ $specAttr->name }} —</option>
+                                                        @foreach ($specAttr->activeOptions() as $opt)
+                                                            <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                @elseif ($specAttr->type === AttributeType::MultiSelect)
+                                                <select wire:model="specs.{{ $specAttr->code }}" multiple
+                                                        class="mt-1 block min-h-12 w-full rounded-lg border border-zinc-300 px-3 dark:border-zinc-700 dark:bg-zinc-800">
                                                     @foreach ($specAttr->activeOptions() as $opt)
                                                         <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
                                                     @endforeach
                                                 </select>
                                             @elseif ($specAttr->type === AttributeType::Boolean)
-                                                <select wire:model="specs.{{ $specAttr->code }}"
-                                                        class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white">
-                                                    <option value="">— Select —</option>
-                                                    <option value="yes">Yes</option>
-                                                    <option value="no">No</option>
-                                                </select>
-                                            @elseif ($specAttr->type === AttributeType::Number)
-                                                <input wire:model="specs.{{ $specAttr->code }}" type="number" step="any" placeholder="e.g. 5000"
-                                                       class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
-                                            @else
-                                                <input wire:model="specs.{{ $specAttr->code }}" type="text" placeholder="Enter {{ $specAttr->name }}..."
-                                                       class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
-                                            @endif
-                                        </div>
-                                    @endforeach
-                                </div>
+                                                    <select wire:model="specs.{{ $specAttr->code }}"
+                                                            class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white">
+                                                        <option value="">— Select —</option>
+                                                        <option value="yes">Yes</option>
+                                                        <option value="no">No</option>
+                                                    </select>
+                                                @elseif ($specAttr->type === AttributeType::Number)
+                                                    <input wire:model="specs.{{ $specAttr->code }}" type="number" step="any" inputmode="decimal" {{ $specAttr->is_required ? 'required' : '' }}
+                                                           class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                                                @else
+                                                    <input wire:model="specs.{{ $specAttr->code }}" type="text" {{ $specAttr->is_required ? 'required' : '' }} placeholder="Enter {{ $specAttr->name }}..."
+                                                           class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                                                @endif
+                                                @if ($specAttr->help)
+                                                    <p class="mt-1 text-xs text-zinc-500">{{ $specAttr->help }}</p>
+                                                @endif
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @endforeach
                             </div>
                         @endif
 
                         <x-personalisation-editor :fields="$personalisationFields" :on="$madeToOrder" />
 
                         <div class="max-md:sticky max-md:z-20 max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-md:-mx-6 max-md:bg-white/95 max-md:px-6 max-md:pb-3 max-md:backdrop-blur max-md:dark:bg-zinc-900/95 flex items-center justify-between gap-2 pt-4 border-t border-zinc-100 dark:border-zinc-800" data-test="step-actions">
-                            <button type="button" wire:click="$set('currentStep', 3)" class="rounded-lg border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 transition max-md:py-3 max-md:text-sm">
+                            <button type="button" wire:click="$set('currentStep', 2)" class="rounded-lg border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 transition max-md:py-3 max-md:text-sm">
                                 ← Back to Photos
                             </button>
                             <button type="submit" data-test="step3-next-btn" class="rounded-lg bg-zinc-900 px-5 py-2 text-xs font-semibold text-white max-md:py-3 max-md:text-sm hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100 transition shadow-xs">
@@ -1808,13 +1946,13 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                 </div>
             @endif
 
-            <!-- STEP 5: VARIANTS MATRIX -->
-            @if ($currentStep === 5)
+            <!-- STEP 4: SIZES AND PRICE -->
+            @if ($currentStep === 4)
                 <div class="space-y-6">
                     <!-- Variant Options Matrix Selector -->
                     <div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 space-y-4">
                         <div>
-                            <h3 class="text-lg font-bold text-zinc-900 dark:text-white">Step 5: Configure Variants</h3>
+                            <h3 class="text-lg font-bold text-zinc-900 dark:text-white">Step 4: Sizes and Price</h3>
                             <p class="text-xs text-zinc-500">
                                 Select options for variant attributes below to automatically generate combination rows.
                             </p>
@@ -1890,7 +2028,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                                 </div>
 
                                 <!-- Batch Apply -->
-                                <div class="flex items-center gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
                                     <input wire:model="batch_mrp" type="number" placeholder="Batch MRP ₹" class="w-24 rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
                                     <input wire:model="batch_price" type="number" placeholder="Batch Price ₹" class="w-24 rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
                                     <input wire:model="batch_stock" type="number" placeholder="Batch Stock" class="w-20 rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
@@ -1900,92 +2038,107 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                                 </div>
                             </div>
 
-                            <div class="overflow-x-auto">
-                                <table class="w-full text-left text-xs">
-                                    <thead class="bg-zinc-50 text-zinc-500 uppercase dark:bg-zinc-800/50">
-                                        <tr>
-                                            <th class="px-3 py-2">Variant</th>
-                                            <th class="px-3 py-2">Seller SKU *</th>
-                                            <th class="px-3 py-2">MRP (₹) *</th>
-                                            <th class="px-3 py-2">Selling Price (₹) *</th>
-                                            <th class="px-3 py-2">Stock *</th>
-                                            <th class="px-3 py-2">Barcode</th>
-                                            <th class="px-3 py-2 text-right">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
-                                        @foreach ($variantRows as $idx => $row)
-                                            <tr wire:key="row-{{ $idx }}" class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
-                                                <td class="px-3 py-2 font-mono font-medium text-zinc-900 dark:text-white">
-                                                    {{ $row['key'] === $this::SINGLE_VARIANT_KEY && empty($row['variant_attributes']) ? 'Single item' : $row['key'] }}
-                                                </td>
-                                                <td class="px-3 py-2">
-                                                    <input wire:model="variantRows.{{ $idx }}.sku" type="text" placeholder="e.g. SKU-123"
-                                                           class="w-36 rounded-md border border-zinc-300 px-2 py-1 text-xs font-mono dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
-                                                    @error("variantRows.{$idx}.sku") <p class="text-[10px] text-red-600 dark:text-red-400 mt-0.5">{{ $message }}</p> @enderror
-                                                </td>
-                                                <td class="px-3 py-2">
-                                                    <input wire:model="variantRows.{{ $idx }}.mrp" type="number" step="0.01" min="1" placeholder="₹"
-                                                           class="w-24 rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
-                                                    @error("variantRows.{$idx}.mrp") <p class="text-[10px] text-red-600 dark:text-red-400 mt-0.5">{{ $message }}</p> @enderror
-                                                </td>
-                                                <td class="px-3 py-2">
-                                                    <input wire:model.live.debounce.300ms="variantRows.{{ $idx }}.selling_price" type="number" step="0.01" min="1" placeholder="₹"
-                                                           class="w-24 rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
-                                                    @error("variantRows.{$idx}.selling_price") <p class="text-[10px] text-red-600 dark:text-red-400 mt-0.5">{{ $message }}</p> @enderror
+                            <div class="space-y-4">
+                                @foreach ($variantRows as $idx => $row)
+                                    <div class="grid gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700 sm:grid-cols-2" wire:key="row-{{ $row['key'] }}">
+                                        <div>
+                                            <strong>{{ $this->variantLabel($row['variant_attributes'] ?? []) }}</strong>
+                                        </div>
+                                        <div>
+                                            <label for="variant-seller-sku-{{ $idx }}" class="mb-1 block text-xs font-medium">Seller SKU</label>
+                                            <input id="variant-seller-sku-{{ $idx }}" wire:model="variantRows.{{ $idx }}.sku" type="text" placeholder="e.g. SKU-123"
+                                                   class="min-h-12 w-full rounded-md border border-zinc-300 px-2 py-1 text-xs font-mono dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                                            @error("variantRows.{$idx}.sku") <p class="text-[10px] text-red-600 dark:text-red-400 mt-0.5">{{ $message }}</p> @enderror
+                                        </div>
+                                        <div>
+                                            <label for="variant-mrp-{{ $idx }}" class="mb-1 block text-xs font-medium">MRP</label>
+                                            <input id="variant-mrp-{{ $idx }}" wire:model="variantRows.{{ $idx }}.mrp" inputmode="decimal" type="number" step="0.01" min="1" placeholder="₹"
+                                                   class="min-h-12 w-full rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                                            @error("variantRows.{$idx}.mrp") <p class="text-[10px] text-red-600 dark:text-red-400 mt-0.5">{{ $message }}</p> @enderror
+                                        </div>
+                                        <div>
+                                            <label for="variant-selling-price-{{ $idx }}" class="mb-1 block text-xs font-medium">Selling price</label>
+                                            <input id="variant-selling-price-{{ $idx }}" wire:model.live.debounce.300ms="variantRows.{{ $idx }}.selling_price" inputmode="decimal" type="number" step="0.01" min="1" placeholder="₹"
+                                                   class="min-h-12 w-full rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                                            @error("variantRows.{$idx}.selling_price") <p class="text-[10px] text-red-600 dark:text-red-400 mt-0.5">{{ $message }}</p> @enderror
 
-                                                    @php
-                                                        $rowPrice = $variantRows[$idx]['selling_price'] ?? 0;
-                                                        $rowWeight = ! empty($variantRows[$idx]['weight']) ? (float) $variantRows[$idx]['weight'] : null;
-                                                        $rowPreview = $this->getFeePreview($rowPrice, $this->vertical_id, $rowWeight);
-                                                    @endphp
-                                                    @if ($rowPreview)
-                                                        <div x-data="{ open: false }" class="mt-1">
-                                                            <div class="flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                                                                <span>≈ {{ $rowPreview->netPayout->format() }}</span>
-                                                                <button type="button" @click="open = !open" class="text-zinc-400 hover:text-zinc-600 font-normal underline">(?)</button>
-                                                            </div>
-                                                            <div x-show="open" x-cloak class="absolute z-20 mt-1 w-48 rounded-lg border border-zinc-200 bg-white p-2 text-[10px] shadow-lg space-y-1 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                                                                <div class="flex justify-between"><span>Commission:</span><span class="text-red-600">-{{ $rowPreview->commission->format() }}</span></div>
-                                                                <div class="flex justify-between"><span>Closing Fee:</span><span class="text-red-600">-{{ $rowPreview->closingFee->format() }}</span></div>
-                                                                <div class="flex justify-between"><span>Shipping:</span><span class="text-red-600">-{{ $rowPreview->shippingFee->format() }}</span></div>
-                                                                <div class="flex justify-between"><span>Taxes:</span><span class="text-red-600">-{{ $rowPreview->gstOnFees->add($rowPreview->tcs, $rowPreview->tds)->format() }}</span></div>
-                                                                <div class="border-t pt-0.5 text-[9px] text-zinc-400 italic">Final amount depends on delivery location.</div>
-                                                            </div>
-                                                        </div>
+                                            @php
+                                                $rowPrice = $variantRows[$idx]['selling_price'] ?? 0;
+                                                $rowWeight = ! empty($variantRows[$idx]['weight']) ? (float) $variantRows[$idx]['weight'] : null;
+                                                $rowPreview = $this->getFeePreview($rowPrice, $this->vertical_id, $rowWeight);
+                                            @endphp
+                                            @if ($rowPreview)
+                                                <div x-data="{ open: false }" class="mt-1">
+                                                    <div class="flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                                                        <span>≈ {{ $rowPreview->netPayout->format() }}</span>
+                                                        <button type="button" @click="open = !open" class="text-zinc-400 hover:text-zinc-600 font-normal underline">(?)</button>
+                                                    </div>
+                                                    <div x-show="open" x-cloak class="absolute z-20 mt-1 w-48 rounded-lg border border-zinc-200 bg-white p-2 text-[10px] shadow-lg space-y-1 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                                                        <div class="flex justify-between"><span>Commission:</span><span class="text-red-600">-{{ $rowPreview->commission->format() }}</span></div>
+                                                        <div class="flex justify-between"><span>Closing Fee:</span><span class="text-red-600">-{{ $rowPreview->closingFee->format() }}</span></div>
+                                                        <div class="flex justify-between"><span>Shipping:</span><span class="text-red-600">-{{ $rowPreview->shippingFee->format() }}</span></div>
+                                                        <div class="flex justify-between"><span>Taxes:</span><span class="text-red-600">-{{ $rowPreview->gstOnFees->add($rowPreview->tcs, $rowPreview->tds)->format() }}</span></div>
+                                                        <div class="border-t pt-0.5 text-[9px] text-zinc-400 italic">Final amount depends on delivery location.</div>
+                                                    </div>
+                                                </div>
+                                            @endif
+                                        </div>
+                                        <div>
+                                            <label for="variant-stock-{{ $idx }}" class="mb-1 block text-xs font-medium">Stock</label>
+                                            <input id="variant-stock-{{ $idx }}" wire:model="variantRows.{{ $idx }}.stock" inputmode="numeric" type="number" min="0" placeholder="Qty"
+                                                   class="min-h-12 w-full rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                                            @error("variantRows.{$idx}.stock") <p class="text-[10px] text-red-600 dark:text-red-400 mt-0.5">{{ $message }}</p> @enderror
+                                        </div>
+                                        <div>
+                                            <label for="variant-barcode-{{ $idx }}" class="mb-1 block text-xs font-medium">Barcode</label>
+                                            <input id="variant-barcode-{{ $idx }}" wire:model="variantRows.{{ $idx }}.barcode" inputmode="numeric" type="text" placeholder="EAN / UPC"
+                                                   class="min-h-12 w-full rounded-md border border-zinc-300 px-2 py-1 text-xs font-mono dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                                        </div>
+                                        <div>
+                                            @if (! ($row['key'] === $this::SINGLE_VARIANT_KEY && empty($row['variant_attributes'])))
+                                            <button type="button" wire:click="removeVariantRow({{ $idx }})"
+                                                    class="text-zinc-400 hover:text-red-600 transition" title="Remove this variant">
+                                                <svg class="size-4 inline" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                </svg>
+                                            </button>
+                                            @endif
+                                        </div>
+
+                                        <div class="sm:col-span-2">
+                                            <div class="grid gap-3 sm:grid-cols-4">
+                                                @foreach (['net_quantity' => 'Net quantity', 'max_per_order' => 'Max per order', 'weight' => 'Weight (kg)'] as $field => $label)
+                                                    <label class="text-xs font-medium">
+                                                        {{ $label }}
+                                                        <input wire:model="variantRows.{{ $idx }}.{{ $field }}" type="number"
+                                                               inputmode="{{ $field === 'max_per_order' ? 'numeric' : 'decimal' }}" min="0"
+                                                               step="{{ $field === 'max_per_order' ? '1' : 'any' }}"
+                                                               class="mt-1 block min-h-12 w-full rounded-md border border-zinc-300 px-2 dark:border-zinc-700 dark:bg-zinc-800" />
+                                                        @error("variantRows.{$idx}.{$field}") <span class="text-red-600">{{ $message }}</span> @enderror
+                                                    </label>
+                                                    @if ($field === 'net_quantity')
+                                                        <label class="text-xs font-medium">
+                                                            Unit
+                                                            <select wire:model="variantRows.{{ $idx }}.net_quantity_unit" class="mt-1 block min-h-12 w-full rounded-md border border-zinc-300 px-2 dark:border-zinc-700 dark:bg-zinc-800">
+                                                                <option value="">Use product default</option>
+                                                                @foreach (NetQuantityUnit::cases() as $unit)
+                                                                    <option value="{{ $unit->value }}">{{ $unit->label() }}</option>
+                                                                @endforeach
+                                                            </select>
+                                                            @error("variantRows.{$idx}.net_quantity_unit") <span class="text-red-600">{{ $message }}</span> @enderror
+                                                        </label>
                                                     @endif
-                                                </td>
-                                                <td class="px-3 py-2">
-                                                    <input wire:model="variantRows.{{ $idx }}.stock" type="number" min="0" placeholder="Qty"
-                                                           class="w-20 rounded-md border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
-                                                    @error("variantRows.{$idx}.stock") <p class="text-[10px] text-red-600 dark:text-red-400 mt-0.5">{{ $message }}</p> @enderror
-                                                </td>
-                                                <td class="px-3 py-2">
-                                                    <input wire:model="variantRows.{{ $idx }}.barcode" type="text" placeholder="EAN / UPC"
-                                                           class="w-28 rounded-md border border-zinc-300 px-2 py-1 text-xs font-mono dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
-                                                </td>
-                                                <td class="px-3 py-2 text-right">
-                                                    @if (! ($row['key'] === $this::SINGLE_VARIANT_KEY && empty($row['variant_attributes'])))
-                                                    <button type="button" wire:click="removeVariantRow({{ $idx }})"
-                                                            class="text-zinc-400 hover:text-red-600 transition" title="Remove this variant">
-                                                        <svg class="size-4 inline" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                                        </svg>
-                                                    </button>
-                                                    @endif
-                                                </td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
+                                                @endforeach
+                                            </div>
+                                        </div>
+                                    </div>
+                                @endforeach
                             </div>
                         </div>
                     @endif
 
-                    <x-declaration-form :declaration="$declaration" :requires-bis="(bool) $this->selectedVerticalModel?->requires_bis" />
-
                     <div class="max-md:sticky max-md:z-20 max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-md:-mx-6 max-md:bg-white/95 max-md:px-6 max-md:pb-3 max-md:backdrop-blur max-md:dark:bg-zinc-900/95 flex items-center justify-between gap-2 pt-4 border-t border-zinc-100 dark:border-zinc-800" data-test="step-actions">
-                        <button type="button" wire:click="$set('currentStep', 4)" class="rounded-lg border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 transition max-md:py-3 max-md:text-sm">
+                        <button type="button" wire:click="$set('currentStep', 3)" class="rounded-lg border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 transition max-md:py-3 max-md:text-sm">
                             ← Back to Details
                         </button>
                         <button type="button" wire:click="saveVariants" data-test="step4-next-btn" class="rounded-lg bg-zinc-900 px-5 py-2 text-xs font-semibold text-white max-md:py-3 max-md:text-sm hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100 transition shadow-xs">
@@ -1995,12 +2148,12 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                 </div>
             @endif
 
-            <!-- STEP 6: REVIEW, VALIDATION CHECKLIST & SUBMIT -->
-            @if ($currentStep === 6)
+            <!-- STEP 5: REVIEW, VALIDATION CHECKLIST & SUBMIT -->
+            @if ($currentStep === 5)
                 <div class="space-y-6">
                     <!-- Validation Checklist -->
                     <div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 space-y-4">
-                        <h3 class="text-lg font-bold text-zinc-900 dark:text-white">Step 6: Review & Submit</h3>
+                        <h3 class="text-lg font-bold text-zinc-900 dark:text-white">Step 5: Review & Submit</h3>
                         @php $reviewPhotos = $this->draftPhotos(); @endphp
                         <p class="text-xs text-zinc-500">Check your product details below. Verify all fields pass catalog quality requirements.</p>
 
@@ -2018,7 +2171,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                                     <span class="size-2 rounded-full {{ $brand_id ? 'bg-emerald-500' : 'bg-red-500' }}"></span>
                                     <span>Brand: <strong>{{ $this->selectedBrandModel?->name ?? 'None' }}</strong></span>
                                 </div>
-                                <button type="button" wire:click="$set('currentStep', 2)" class="font-semibold text-emerald-600 hover:underline">Change</button>
+                                <button type="button" wire:click="$set('currentStep', 3)" class="font-semibold text-emerald-600 hover:underline">Change</button>
                             </div>
 
                             <div class="flex items-center justify-between p-3">
@@ -2026,7 +2179,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                                     <span class="size-2 rounded-full {{ $reviewPhotos->isNotEmpty() ? 'bg-emerald-500' : 'bg-red-500' }}"></span>
                                     <span>Photos: <strong>{{ $reviewPhotos->count() }}</strong></span>
                                 </div>
-                                <button type="button" wire:click="$set('currentStep', 3)" class="font-semibold text-emerald-600 hover:underline">Edit</button>
+                                <button type="button" wire:click="$set('currentStep', 2)" class="font-semibold text-emerald-600 hover:underline">Edit</button>
                             </div>
 
                             <div class="flex items-center justify-between p-3">
@@ -2034,7 +2187,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                                     <span class="size-2 rounded-full {{ strlen($title) >= 5 ? 'bg-emerald-500' : 'bg-red-500' }}"></span>
                                     <span>Title: <strong>{{ $title ?: 'Missing' }}</strong></span>
                                 </div>
-                                <button type="button" wire:click="$set('currentStep', 4)" class="font-semibold text-emerald-600 hover:underline">Edit</button>
+                                <button type="button" wire:click="$set('currentStep', 3)" class="font-semibold text-emerald-600 hover:underline">Edit</button>
                             </div>
 
                             @php
@@ -2047,7 +2200,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                                     <span class="size-2 rounded-full {{ filled($generic_name) && $netQuantityLabel ? 'bg-emerald-500' : 'bg-red-500' }}"></span>
                                     <span>Generic name: <strong>{{ $generic_name ?: 'Missing' }}</strong> &bull; Net quantity: <strong>{{ $netQuantityLabel ?? 'Missing' }}</strong></span>
                                 </div>
-                                <button type="button" wire:click="$set('currentStep', 4)" class="font-semibold text-emerald-600 hover:underline">Edit</button>
+                                <button type="button" wire:click="$set('currentStep', 3)" class="font-semibold text-emerald-600 hover:underline">Edit</button>
                             </div>
 
                             <div class="flex items-center justify-between p-3">
@@ -2055,7 +2208,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                                     <span class="size-2 rounded-full {{ ! empty($variantRows) ? 'bg-emerald-500' : 'bg-red-500' }}"></span>
                                     <span>Variants: <strong>{{ count($variantRows) }} combinations ready</strong></span>
                                 </div>
-                                <button type="button" wire:click="$set('currentStep', 5)" class="font-semibold text-emerald-600 hover:underline">Edit</button>
+                                <button type="button" wire:click="$set('currentStep', 4)" class="font-semibold text-emerald-600 hover:underline">Edit</button>
                             </div>
 
                             <div class="flex items-center justify-between p-3">
@@ -2063,7 +2216,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                                     <span class="size-2 rounded-full {{ filled($declaration['country_of_origin']) ? 'bg-emerald-500' : 'bg-red-500' }}"></span>
                                     <span>Country of origin: <strong>{{ Countries::name($declaration['country_of_origin']) ?? 'Missing' }}</strong> &bull; Manufacturer: <strong>{{ $declaration['manufacturer_name'] ?: 'Missing' }}</strong></span>
                                 </div>
-                                <button type="button" wire:click="$set('currentStep', 5)" class="font-semibold text-emerald-600 hover:underline">Edit</button>
                             </div>
                         </div>
 
@@ -2095,6 +2247,19 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                                 </div>
                             </div>
                         </div>
+
+                        <ul class="space-y-2 text-sm">
+                            @foreach ($variantRows as $row)
+                                <li>
+                                    <strong>{{ $this->variantLabel($row['variant_attributes'] ?? []) }}</strong>
+                                    &middot; {{ NetQuantityUnit::format(($row['net_quantity'] ?? '') ?: $net_quantity, NetQuantityUnit::tryFrom(($row['net_quantity_unit'] ?? '') ?: $net_quantity_unit)) }}
+                                    &middot; ₹{{ number_format((float) $row['selling_price'], 2) }}
+                                    &middot; Max {{ ($row['max_per_order'] ?? '') ?: config('catalog.max_per_order_default') }} per order
+                                </li>
+                            @endforeach
+                        </ul>
+
+                        <x-declaration-form :declaration="$declaration" :requires-bis="(bool) $this->selectedVerticalModel?->requires_bis" :requires-fssai="(bool) $this->selectedVerticalModel?->requires_fssai" />
 
                         <div class="max-md:sticky max-md:z-20 max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-md:-mx-6 max-md:bg-white/95 max-md:px-6 max-md:pb-3 max-md:backdrop-blur max-md:dark:bg-zinc-900/95 flex items-center justify-between gap-2 pt-6 border-t border-zinc-100 dark:border-zinc-800" data-test="step-actions">
                             <button type="button" wire:click="saveDraftAndClose" data-test="save-draft-btn"
@@ -2179,7 +2344,15 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                         @error('quick_stock') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
 
-                    <x-declaration-form :declaration="$declaration" :requires-bis="$this->quickSellRequiresBis" />
+                    <div>
+                        <label for="q-max-per-order" class="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Maximum per order</label>
+                        <input wire:model="quick_max_per_order" type="number" inputmode="numeric" min="1" max="65535" id="q-max-per-order"
+                               placeholder="{{ config('catalog.max_per_order_default') }}"
+                               class="mt-1 min-h-12 block w-full rounded-lg border border-zinc-300 px-3 text-sm dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                        @error('quick_max_per_order') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                    </div>
+
+                    <x-declaration-form :declaration="$declaration" :requires-bis="$this->quickSellRequiresBis" :requires-fssai="$this->quickSellRequiresFssai" />
 
                     <div class="flex justify-end gap-3 pt-4 border-t border-zinc-100 dark:border-zinc-800">
                         <button type="button" wire:click="$set('showQuickSellModal', false)" class="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 transition">

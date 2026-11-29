@@ -1,0 +1,217 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Customer;
+
+use App\Http\Controllers\Controller;
+use App\Models\CustomerApiToken;
+use App\Models\User;
+use App\PhoneAuth\Exceptions\OtpThrottledException;
+use App\PhoneAuth\Services\PhoneOtpService;
+use App\Services\CustomerApiTokenService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use RuntimeException;
+
+class AuthController extends Controller
+{
+    public function sendOtp(Request $request, PhoneOtpService $otp): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'phone' => ['required', 'string', 'max:30'],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->validationError($validator->errors()->toArray());
+        }
+
+        $phone = PhoneOtpService::normalize($request->string('phone')->toString());
+        if (! $phone) {
+            return $this->validationError(['phone' => ['Enter a valid Indian mobile number.']]);
+        }
+
+        if (! $otp->enabled()) {
+            return $this->error(403, 'forbidden', 'Phone sign-in is not enabled on this server yet.');
+        }
+
+        try {
+            $otp->send($phone, $request->ip());
+        } catch (OtpThrottledException $exception) {
+            return response()->json([
+                'error' => [
+                    'code' => 'otp_throttled',
+                    'message' => $exception->getMessage(),
+                    'retryAfterSec' => $exception->retryAfterSeconds,
+                ],
+            ], 429);
+        } catch (RuntimeException $exception) {
+            return $this->error(503, 'server_error', $exception->getMessage());
+        }
+
+        $requestId = Str::random(48);
+        $ttl = (int) config('sms.otp_ttl_minutes', 5);
+        Cache::put($this->otpRequestKey($requestId), $phone, now()->addMinutes($ttl));
+
+        return response()->json([
+            'data' => [
+                'requestId' => $requestId,
+                'otpLength' => (int) config('sms.otp_length', 6),
+                'expiresInSec' => $ttl * 60,
+                'resendInSec' => (int) config('sms.resend_after_seconds', 30),
+            ],
+        ]);
+    }
+
+    public function verifyOtp(Request $request, PhoneOtpService $otp, CustomerApiTokenService $tokens): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'phone' => ['required', 'string', 'max:30'],
+            'requestId' => ['required', 'string', 'max:100'],
+            'otp' => ['required', 'string', 'digits:'.(int) config('sms.otp_length', 6)],
+            'deviceName' => ['required', 'string', 'min:1', 'max:100'],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->validationError($validator->errors()->toArray());
+        }
+
+        $phone = PhoneOtpService::normalize($request->string('phone')->toString());
+        if (! $phone) {
+            return $this->validationError(['phone' => ['Enter a valid Indian mobile number.']]);
+        }
+
+        if (! $otp->enabled()) {
+            return $this->error(403, 'forbidden', 'Phone sign-in is not enabled on this server yet.');
+        }
+
+        $requestId = $request->string('requestId')->toString();
+        $requestKey = $this->otpRequestKey($requestId);
+        if (Cache::get($requestKey) !== $phone) {
+            return $this->error(410, 'otp_expired', 'Please request a new code.');
+        }
+
+        if (! $otp->verify($phone, $request->string('otp')->toString())) {
+            $expired = ! $otp->hasPendingCode($phone);
+
+            return $this->error($expired ? 410 : 422, $expired ? 'otp_expired' : 'otp_invalid', $expired
+                ? 'This code has expired. Request a new one.'
+                : 'Wrong code. Please check and try again.');
+        }
+
+        Cache::forget($requestKey);
+        $user = User::query()->where('phone', $phone)->first();
+        $isNewUser = $user === null;
+
+        if ($user && ! $user->is_active) {
+            return $this->error(403, 'forbidden', 'This account is not available. Contact support for help.');
+        }
+
+        if ($user?->two_factor_confirmed_at) {
+            return $this->error(403, 'forbidden', 'This account needs an additional verification step that is not available in the app yet.');
+        }
+
+        $token = DB::transaction(function () use ($phone, $request, $tokens, &$user) {
+            if (! $user) {
+                $user = User::create([
+                    'name' => null,
+                    'email' => null,
+                    'phone' => $phone,
+                    'password' => Str::random(64),
+                ]);
+            }
+
+            if (! $user->phone_verified_at) {
+                $user->forceFill(['phone_verified_at' => now()])->save();
+            }
+
+            return $tokens->issue($user, $request->string('deviceName')->toString());
+        });
+
+        return response()->json([
+            'data' => [
+                'token' => $token['plain'],
+                'user' => $this->userPayload($user),
+                'isNewUser' => $isNewUser,
+            ],
+        ]);
+    }
+
+    public function logout(Request $request): Response
+    {
+        $token = $request->attributes->get('customer_api_token');
+        if ($token instanceof CustomerApiToken) {
+            $token->delete();
+        }
+
+        return response()->noContent();
+    }
+
+    public function me(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return response()->json(['data' => $this->userPayload($user)]);
+    }
+
+    public function updateMe(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $validator = Validator::make($request->all(), [
+            'name' => ['sometimes', 'required', 'string', 'min:1', 'max:100'],
+            'email' => ['sometimes', 'nullable', 'string', 'email', 'max:254', Rule::unique('users', 'email')->ignore($user->id)],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->validationError($validator->errors()->toArray());
+        }
+
+        $data = $validator->validated();
+        if (array_key_exists('email', $data) && $data['email'] !== $user->email) {
+            $user->email_verified_at = null;
+        }
+        $user->fill($data)->save();
+
+        return response()->json(['data' => $this->userPayload($user->refresh())]);
+    }
+
+    /** @param array<string, array<int, string>> $fields */
+    private function validationError(array $fields): JsonResponse
+    {
+        return response()->json([
+            'error' => [
+                'code' => 'validation_failed',
+                'message' => 'Please check the highlighted fields.',
+                'fields' => $fields,
+            ],
+        ], 422);
+    }
+
+    private function error(int $status, string $code, string $message): JsonResponse
+    {
+        return response()->json(['error' => ['code' => $code, 'message' => $message]], $status);
+    }
+
+    private function otpRequestKey(string $requestId): string
+    {
+        return 'customer-api:otp-request:'.hash('sha256', $requestId);
+    }
+
+    /** @return array{id: string, phone: string, name: string|null, email: string|null, createdAt: string} */
+    private function userPayload(User $user): array
+    {
+        return [
+            'id' => (string) $user->getKey(),
+            'phone' => (string) $user->phone,
+            'name' => $user->name,
+            'email' => $user->email,
+            'createdAt' => $user->created_at->toISOString(),
+        ];
+    }
+}

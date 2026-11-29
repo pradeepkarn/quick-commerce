@@ -1,8 +1,5 @@
 <?php
 
-use App\Makers\Http\EnsureMakerSignedIn;
-use App\Makers\MakersServiceProvider;
-use App\Makers\Models\Maker;
 use App\Models\Admin;
 use App\Models\AdminActivityLog;
 use App\Models\SellerProfile;
@@ -120,23 +117,6 @@ test('the session ends by itself when consent is switched off or it is not used 
         ->and(AdminActivityLog::where('action', 'support_session.ended')->latest('id')->first()->properties['how'])->toBe('not used for 120 minutes');
 });
 
-test('a Super Admin signs in as an artisan who allowed it from the Me tab', function () {
-    config(['makers.enabled' => true]);
-    (new MakersServiceProvider(app()))->boot();
-    app('router')->getRoutes()->refreshNameLookups();
-    app('router')->getRoutes()->refreshActionLookups();
-    $maker = Maker::forceCreate([
-        'status' => Maker::ACTIVE, 'name' => 'Sita Devi', 'mobile' => '9876501234', 'craft' => 'Sikki', 'state' => 'Bihar',
-        'source' => 'admin', 'tax_model' => 'unregistered_handmade', 'pin_hash' => bcrypt('482915'), 'pin_must_change' => false, 'pin_set_at' => now()->subDay(),
-        'support_allowed_at' => now(), 'support_access_at' => now(),
-    ]);
-
-    $this->actingAs(supportAdmin(), 'admin')
-        ->post(route('admin.support-session.start', ['type' => 'maker', 'id' => $maker->id]))->assertRedirect(route('maker.home'));
-    expect(Auth::guard('maker')->id())->toBe($maker->id);
-    $this->get(route('maker.home'))->assertOk()->assertSee('data-test="support-session-bar"', false);
-});
-
 test('a Super Admin puts an account on the allow-list and takes it off, which ends an open session', function () {
     $user = User::factory()->create(['support_access_at' => now()]);
     $admin = supportAdmin();
@@ -157,21 +137,4 @@ test('a Super Admin puts an account on the allow-list and takes it off, which en
     $this->post(route('support-session.end'));
     $this->post(route('admin.support-session.start', ['type' => 'user', 'id' => $user->id]));
     expect(Auth::guard('web')->id())->toBe($user->id)->and($user->fresh()->support_access_at)->not->toBeNull();
-});
-
-test('an artisan sees the support switch on the Me tab only once allow-listed', function () {
-    config(['makers.enabled' => true]);
-    (new MakersServiceProvider(app()))->boot();
-    app('router')->getRoutes()->refreshNameLookups();
-    app('router')->getRoutes()->refreshActionLookups();
-    $maker = Maker::forceCreate([
-        'status' => Maker::ACTIVE, 'name' => 'Sita Devi', 'mobile' => '9876501299', 'craft' => 'Sikki', 'state' => 'Bihar',
-        'source' => 'admin', 'tax_model' => 'unregistered_handmade', 'pin_hash' => bcrypt('482915'), 'pin_must_change' => false, 'pin_set_at' => now()->subDay(),
-    ]);
-    $this->actingAs($maker, 'maker')->withSession([EnsureMakerSignedIn::SESSION_PIN => $maker->pin_set_at?->getTimestamp()]);
-    Auth::shouldUse('web');
-
-    $this->get(route('maker.me'))->assertOk()->assertDontSee('data-test="maker-support-access"', false);
-    $maker->forceFill(['support_allowed_at' => now()])->save();
-    $this->get(route('maker.me'))->assertOk()->assertSee('data-test="maker-support-access"', false);
 });

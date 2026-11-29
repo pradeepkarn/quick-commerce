@@ -414,7 +414,7 @@ class ReturnRequestService implements ReturnRequestServiceInterface
 
         if ($request) {
             $this->notify($request, 'received', seller: true);
-            // Makers' products go back to them as purchase returns (docs/prompts/artisan-makers.md, A3)
+            // Other modules can react when a return reaches us
             event(new ReturnReceived($request->id));
         }
     }

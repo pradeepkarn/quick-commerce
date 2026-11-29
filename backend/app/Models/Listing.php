@@ -29,6 +29,7 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $price_shipping_paise the shipping built into this price (Khilauna's part, settlement pricing)
  * @property int|null $settlement_paise what the seller gets per unit at this price (settlement pricing, docs/prompts/settlement-pricing.md)
  * @property int $stock
+ * @property int|null $max_per_order Most one customer may buy of this size in one order; null = the store default
  * @property ListingStatus $status
  * @property Carbon|null $paused_at When the seller paused it (only seller pauses have a date)
  * @property Carbon|null $deleted_at
@@ -49,6 +50,7 @@ class Listing extends Model
         'mrp',
         'selling_price',
         'stock',
+        'max_per_order',
         'status',
         'paused_at',
         'settlement_paise',
@@ -61,17 +63,13 @@ class Listing extends Model
             'mrp' => 'integer',
             'selling_price' => 'integer',
             'stock' => 'integer',
+            'max_per_order' => 'integer',
             'status' => ListingStatus::class,
             'paused_at' => 'datetime',
             'settlement_paise' => 'integer',
             'price_shipping_paise' => 'integer',
         ];
     }
-
-    /**
-     * How long a paused offer stays in the Google Shopping feed (as out of stock) before it is dropped.
-     */
-    public const PAUSED_FEED_DAYS = 30;
 
     protected static function booted(): void
     {
@@ -104,6 +102,17 @@ class Listing extends Model
     public function sellerProfile(): BelongsTo
     {
         return $this->belongsTo(SellerProfile::class);
+    }
+
+    /**
+     * Most one customer may buy of this size in one order: the listing's own limit, else the store default, and never
+     * more than is in stock.
+     */
+    public function maxPerOrder(): int
+    {
+        $limit = $this->max_per_order ?? (int) config('catalog.max_per_order_default', 8);
+
+        return max(0, min($limit, $this->stock));
     }
 
     /**
@@ -153,18 +162,6 @@ class Listing extends Model
             ->whereColumn('declared.seller_profile_id', 'listings.seller_profile_id')
             ->where(fn (QueryBuilder $bis) => $bis->whereNotNull('declared.bis_licence')
                 ->orWhere('declared_verticals.requires_bis', false)));
-    }
-
-    /**
-     * Offers the seller paused within the last PAUSED_FEED_DAYS days (admin or import switch-offs have no date).
-     *
-     * @param  Builder<Listing>  $query
-     */
-    public function scopeRecentlyPaused(Builder $query): void
-    {
-        $query->where('status', ListingStatus::Inactive)
-            ->whereNotNull('paused_at')
-            ->where('paused_at', '>=', now()->subDays(self::PAUSED_FEED_DAYS));
     }
 
     public function meetsDeclarationRule(): bool

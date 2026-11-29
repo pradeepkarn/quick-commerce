@@ -15,6 +15,8 @@ new #[Layout('layouts.admin')] #[Title('Vertical Attributes Builder')] class ext
     public string $code = '';
     public string $type = 'text';
     public ?string $unit = null;
+    public string $group = '';
+    public string $help = '';
     public bool $is_required = false;
     public bool $is_variant = false;
     public int $sort_order = 0;
@@ -42,6 +44,8 @@ new #[Layout('layouts.admin')] #[Title('Vertical Attributes Builder')] class ext
             'code' => ['required', 'string', 'min:2', 'max:50', 'regex:/^[a-z0-9_]+$/'],
             'type' => ['required', 'string', 'in:text,number,select,multiselect,boolean'],
             'unit' => ['nullable', 'string', 'max:20'],
+            'group' => ['nullable', 'string', 'max:60'],
+            'help' => ['nullable', 'string', 'max:200'],
             'is_required' => ['boolean'],
             'is_variant' => ['boolean'],
             'sort_order' => ['required', 'integer', 'min:0', 'max:9999'],
@@ -59,7 +63,7 @@ new #[Layout('layouts.admin')] #[Title('Vertical Attributes Builder')] class ext
     {
         $this->authorize('catalog.attributes');
 
-        $this->reset(['name', 'code', 'type', 'unit', 'is_required', 'is_variant', 'editingAttributeId', 'isEditingLocked']);
+        $this->reset(['name', 'code', 'type', 'unit', 'group', 'help', 'is_required', 'is_variant', 'editingAttributeId', 'isEditingLocked']);
         $this->type = 'text';
         $this->sort_order = ($this->vertical->attributes()->max('sort_order') ?? 0) + 1;
         $this->showAttributeModal = true;
@@ -75,6 +79,8 @@ new #[Layout('layouts.admin')] #[Title('Vertical Attributes Builder')] class ext
         $this->code = $attr->code;
         $this->type = $attr->type->value;
         $this->unit = $attr->unit;
+        $this->group = $attr->group ?? '';
+        $this->help = $attr->help ?? '';
         $this->is_required = $attr->is_required;
         $this->is_variant = $attr->is_variant;
         $this->sort_order = $attr->sort_order;
@@ -117,6 +123,8 @@ new #[Layout('layouts.admin')] #[Title('Vertical Attributes Builder')] class ext
                 'code' => $this->code,
                 'type' => AttributeType::from($this->type),
                 'unit' => $this->unit,
+                'group' => filled($this->group) ? trim($this->group) : null,
+                'help' => filled($this->help) ? trim($this->help) : null,
                 'is_required' => $this->is_required,
                 'is_variant' => $this->is_variant,
                 'sort_order' => $this->sort_order,
@@ -140,6 +148,8 @@ new #[Layout('layouts.admin')] #[Title('Vertical Attributes Builder')] class ext
                 'code' => $this->code,
                 'type' => AttributeType::from($this->type),
                 'unit' => $this->unit,
+                'group' => filled($this->group) ? trim($this->group) : null,
+                'help' => filled($this->help) ? trim($this->help) : null,
                 'is_required' => $this->is_required,
                 'is_variant' => $this->is_variant,
                 'sort_order' => $this->sort_order,
@@ -149,8 +159,9 @@ new #[Layout('layouts.admin')] #[Title('Vertical Attributes Builder')] class ext
             session()->flash('status', "Attribute [{$this->name}] created.");
         }
 
+        $this->vertical->unsetRelation('attributes')->load('attributes');
         $this->showAttributeModal = false;
-        $this->reset(['name', 'code', 'type', 'unit', 'is_required', 'is_variant', 'editingAttributeId']);
+        $this->reset(['name', 'code', 'type', 'unit', 'group', 'help', 'is_required', 'is_variant', 'editingAttributeId']);
     }
 
     public function openOptionsModal(int $id): void
@@ -372,6 +383,12 @@ new #[Layout('layouts.admin')] #[Title('Vertical Attributes Builder')] class ext
                                     @endif
                                 </div>
                                 <div class="font-mono text-xs text-zinc-400">{{ $attr->code }}</div>
+                                @if ($attr->group)
+                                    <div class="mt-1 text-[11px] text-zinc-500">Group: {{ $attr->group }}</div>
+                                @endif
+                                @if ($attr->help)
+                                    <div class="mt-1 max-w-xs text-[11px] font-normal text-zinc-500">{{ $attr->help }}</div>
+                                @endif
                             </td>
                             <td class="px-6 py-4 text-xs text-zinc-600 dark:text-zinc-300">
                                 <div class="font-medium">{{ $attr->type->label() }}</div>
@@ -516,6 +533,21 @@ new #[Layout('layouts.admin')] #[Title('Vertical Attributes Builder')] class ext
                             <input wire:model="sort_order" type="number" id="attr-sort" min="0" max="9999" required
                                    class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
                             @error('sort_order') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label for="attr-group" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Field Group (Optional)</label>
+                            <input wire:model="group" type="text" id="attr-group" maxlength="60" placeholder="e.g. Food information, Safety"
+                                   class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                            @error('group') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label for="attr-help" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Help Text (Optional)</label>
+                            <input wire:model="help" type="text" id="attr-help" maxlength="200" placeholder="e.g. As printed on the pack"
+                                   class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
+                            @error('help') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
                         </div>
                     </div>
 

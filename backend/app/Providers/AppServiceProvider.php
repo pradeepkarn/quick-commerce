@@ -9,7 +9,6 @@ use App\Http\Middleware\EnsureAdminPasswordChanged;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserIsApprovedSeller;
 use App\Http\Middleware\EnsureUserPasswordChanged;
-use App\Makers\MakersServiceProvider;
 use App\Models\Admin;
 use App\PhoneAuth\Contracts\SmsSender;
 use App\PhoneAuth\Drivers\LogSmsSender;
@@ -42,8 +41,6 @@ class AppServiceProvider extends ServiceProvider
         // The owner's order alerts (docs/prompts/order-alerts.md, R3), registered here to keep bootstrap/providers.php
         // free for the multi-site branch
         $this->app->register(AlertsServiceProvider::class);
-        // Artisan makers (docs/prompts/artisan-makers.md): adds nothing while ARTISAN_MAKERS_ENABLED is off
-        $this->app->register(MakersServiceProvider::class);
 
         $this->app->scoped(CartService::class);
         // One per request, so the overrides a page looked up are not queried again

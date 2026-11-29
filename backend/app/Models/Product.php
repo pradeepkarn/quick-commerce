@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Catalog\Models\ProductVideo;
 use App\Catalog\Models\SellerProductDeclaration;
 use App\Enums\BrandStatus;
+use App\Enums\FoodMark;
 use App\Enums\ListingStatus;
 use App\Enums\NetQuantityUnit;
 use App\Enums\ProductImageStatus;
@@ -41,6 +42,7 @@ use Illuminate\Support\Str;
  * @property string|null $generic_name
  * @property string|null $net_quantity
  * @property NetQuantityUnit|null $net_quantity_unit
+ * @property FoodMark|null $food_mark Veg / non-veg / egg on food; null when the product is not food
  * @property int|null $created_by
  * @property ProductQcStatus $qc_status
  * @property string|null $qc_notes
@@ -83,6 +85,7 @@ class Product extends Model
         'generic_name',
         'net_quantity',
         'net_quantity_unit',
+        'food_mark',
         'personalisation',
         'created_by',
         'qc_status',
@@ -109,6 +112,7 @@ class Product extends Model
             'personalisation' => 'array',
             'net_quantity' => 'decimal:3',
             'net_quantity_unit' => NetQuantityUnit::class,
+            'food_mark' => FoodMark::class,
             'pending_changes' => 'array',
             'edit_pending' => 'boolean',
             'qc_status' => ProductQcStatus::class,
@@ -273,7 +277,9 @@ class Product extends Model
         $query->whereHas('sellerDeclarations', fn (Builder $declaration) => $declaration
             ->where('seller_profile_id', $sellerProfileId)
             ->where(fn (Builder $bis) => $bis->whereNotNull('bis_licence')
-                ->orWhereHas('product.vertical', fn (Builder $vertical) => $vertical->where('requires_bis', false))));
+                ->orWhereHas('product.vertical', fn (Builder $vertical) => $vertical->where('requires_bis', false)))
+            ->where(fn (Builder $fssai) => $fssai->whereNotNull('fssai_licence')
+                ->orWhereDoesntHave('product.vertical', fn (Builder $vertical) => $vertical->where('requires_fssai', true))));
     }
 
     /**

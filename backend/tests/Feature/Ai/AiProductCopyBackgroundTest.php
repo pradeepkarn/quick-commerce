@@ -50,7 +50,7 @@ function backgroundWizard(): Testable
         ->call('selectBrand', test()->brand->id)
         ->set('uploadedImages', [wizardPhoto()])
         ->call('savePhotos')
-        ->assertSet('currentStep', 4);
+        ->assertSet('currentStep', 3);
 }
 
 function fakeClaudeCopy(): void

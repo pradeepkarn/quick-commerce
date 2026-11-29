@@ -135,7 +135,7 @@ test('variant rows get a suggested SKU from brand, title and option, avoiding th
         ->set('vertical_id', $vertical->id)
         ->set('brand_id', $brand->id)
         ->set('title', 'Rainbow Rings')
-        ->set('currentStep', 5)
+        ->set('currentStep', 4)
         ->call('toggleVariantOption', 'colour', 'red')
         ->call('toggleVariantOption', 'colour', 'blue');
 

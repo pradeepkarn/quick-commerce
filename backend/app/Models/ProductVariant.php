@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\NetQuantityUnit;
 use App\Enums\VariantQcStatus;
 use App\Http\Controllers\SitemapController;
 use App\Services\ProductBuyBoxService;
@@ -26,6 +27,8 @@ use Illuminate\Support\Facades\Schema;
  * @property array<string, array{value: string, label: string}>|null $attribute_snapshot
  * @property string|null $barcode
  * @property float|null $weight
+ * @property string|null $net_quantity This size's net quantity; null = the product's (one-size products)
+ * @property NetQuantityUnit|null $net_quantity_unit
  * @property array<string, mixed>|null $dimensions
  * @property VariantQcStatus $qc_status
  * @property string|null $qc_notes
@@ -48,6 +51,8 @@ class ProductVariant extends Model
         'attribute_snapshot',
         'barcode',
         'weight',
+        'net_quantity',
+        'net_quantity_unit',
         'dimensions',
         'qc_status',
         'qc_notes',
@@ -60,6 +65,8 @@ class ProductVariant extends Model
             'attribute_snapshot' => 'array',
             'dimensions' => 'array',
             'weight' => 'float',
+            'net_quantity' => 'decimal:3',
+            'net_quantity_unit' => NetQuantityUnit::class,
             'qc_status' => VariantQcStatus::class,
         ];
     }
@@ -116,6 +123,19 @@ class ProductVariant extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /**
+     * This size's net quantity as printed, e.g. "500 g": its own, or the product's when the size has none
+     * (one-size products). Null when neither is set.
+     */
+    public function netQuantityLabel(): ?string
+    {
+        if ($this->net_quantity !== null && $this->net_quantity_unit !== null) {
+            return NetQuantityUnit::format($this->net_quantity, $this->net_quantity_unit);
+        }
+
+        return NetQuantityUnit::format($this->product->net_quantity, $this->product->net_quantity_unit);
     }
 
     /**

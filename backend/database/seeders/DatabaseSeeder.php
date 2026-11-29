@@ -22,6 +22,9 @@ class DatabaseSeeder extends Seeder
             'email' => 'test@example.com',
         ]);
 
+        // Sprynt's starter product types and their form fields: needed on every install, safe to run again
+        $this->call(StarterProductTypesSeeder::class);
+
         if (app()->isLocal()) {
             $this->call([
                 AdminSeeder::class,

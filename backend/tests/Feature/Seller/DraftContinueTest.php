@@ -39,7 +39,7 @@ test('continue opens the chosen draft, not just the newest one', function () {
         ->assertSet('draftProductId', $older->id)
         ->assertSet('title', 'Older Puzzle Draft')
         ->assertSet('isCreatingNew', true)
-        ->assertSet('currentStep', 3);
+        ->assertSet('currentStep', 2);
 });
 
 test('a resumed draft opens at its first unfinished step', function () {
@@ -48,24 +48,24 @@ test('a resumed draft opens at its first unfinished step', function () {
     $open = fn (Product $p) => Livewire::withQueryParams(['draft' => $p->id])->actingAs($user)->test('pages::seller.products-create');
 
     // No photos yet: photos come first
-    $open(sellerDraft($user))->assertSet('currentStep', 3);
+    $open(sellerDraft($user))->assertSet('currentStep', 2);
 
     $untitled = sellerDraft($user, ['title' => 'Untitled Draft Product', 'description' => '']);
     $photo($untitled);
-    $open($untitled)->assertSet('currentStep', 4)->assertSet('title', '');
+    $open($untitled)->assertSet('currentStep', 3)->assertSet('title', '');
 
     $detailsDone = sellerDraft($user);
     $photo($detailsDone);
-    $open($detailsDone)->assertSet('currentStep', 5);
+    $open($detailsDone)->assertSet('currentStep', 4);
 
     $ready = sellerDraft($user);
     $photo($ready);
     $variant = ProductVariant::factory()->create(['product_id' => $ready->id, 'variant_attributes' => []]);
     Listing::factory()->create(['product_variant_id' => $variant->id, 'seller_profile_id' => $user->sellerProfile->id]);
-    $open($ready)->assertSet('currentStep', 5);
+    $open($ready)->assertSet('currentStep', 5)->assertSeeHtml('data-test="declaration-form"');
 
     SellerProductDeclaration::factory()->create(['seller_profile_id' => $user->sellerProfile->id, 'product_id' => $ready->id]);
-    $open($ready)->assertSet('currentStep', 6);
+    $open($ready)->assertSet('currentStep', 5);
 });
 
 test('another seller\'s draft cannot be continued', function () {

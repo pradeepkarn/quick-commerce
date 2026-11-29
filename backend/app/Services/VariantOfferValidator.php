@@ -2,9 +2,13 @@
 
 namespace App\Services;
 
+use App\Enums\NetQuantityUnit;
 use App\Models\Listing;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\VerticalAttribute;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class VariantOfferValidator
 {
@@ -19,9 +23,10 @@ class VariantOfferValidator
         $mrp = trim((string) ($row['mrp'] ?? ''));
         $sellingPrice = trim((string) ($row['selling_price'] ?? ''));
         $barcode = trim((string) ($row['barcode'] ?? ''));
-        $weight = trim((string) ($row['weight'] ?? ''));
+        $packaging = array_intersect_key($row, array_flip(['net_quantity', 'net_quantity_unit', 'max_per_order', 'weight']));
 
-        return $sku === '' && $mrp === '' && $sellingPrice === '' && $barcode === '' && $weight === '';
+        return $sku === '' && $mrp === '' && $sellingPrice === '' && $barcode === ''
+            && array_filter($packaging, fn (mixed $value) => $value !== null && $value !== '') === [];
     }
 
     /**
@@ -44,6 +49,7 @@ class VariantOfferValidator
         $errors = [];
         $ignoredCount = 0;
         $seenSkus = [];
+        $seenBarcodes = [];
         $activeValidCount = 0;
 
         // Preload vertical attributes if product is present
@@ -153,6 +159,40 @@ class VariantOfferValidator
             // Price <= MRP check
             if ($mrp !== null && $sellingPrice !== null && $sellingPrice > $mrp) {
                 $rowErrors['selling_price'] = "Selling price (₹{$sellingPrice}) cannot exceed MRP (₹{$mrp}) for [{$rowKey}].";
+            }
+
+            $packaging = array_intersect_key($row, array_flip(['net_quantity', 'net_quantity_unit', 'max_per_order', 'weight']));
+            $packaging = array_map(fn (mixed $value) => $value === '' ? null : $value, $packaging);
+            $packagingValidator = Validator::make($packaging, [
+                'net_quantity' => ['nullable', 'required_with:net_quantity_unit', 'numeric', 'min:0.001', 'max:999999999.999', 'decimal:0,3'],
+                'net_quantity_unit' => ['nullable', 'required_with:net_quantity', Rule::enum(NetQuantityUnit::class)],
+                'max_per_order' => ['nullable', 'integer', 'between:1,65535'],
+                'weight' => ['nullable', 'numeric', 'between:0,999999.99'],
+            ]);
+            if ($packagingValidator->fails()) {
+                foreach ($packagingValidator->errors()->keys() as $field) {
+                    $rowErrors[$field] = $packagingValidator->errors()->first($field);
+                }
+            }
+            $row = array_replace($row, $packaging);
+
+            $barcode = trim((string) ($row['barcode'] ?? ''));
+            if ($barcode !== '') {
+                if (! preg_match('/^[A-Za-z0-9-]{4,50}$/', $barcode)) {
+                    $rowErrors['barcode'] = 'Enter a valid barcode using 4 to 50 letters, numbers, or hyphens.';
+                } else {
+                    $barcodeExists = ProductVariant::withTrashed()
+                        ->where('barcode', $barcode)
+                        ->when($variantId, fn ($query) => $query->where('id', '!=', $variantId))
+                        ->exists();
+
+                    if ($barcodeExists || isset($seenBarcodes[strtolower($barcode)])) {
+                        $rowErrors['barcode'] = 'This barcode is already assigned to another catalog variant.';
+                    } else {
+                        $seenBarcodes[strtolower($barcode)] = true;
+                        $row['barcode'] = $barcode;
+                    }
+                }
             }
 
             // 5. Validate Stock

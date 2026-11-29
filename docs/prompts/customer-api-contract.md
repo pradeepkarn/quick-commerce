@@ -1,7 +1,7 @@
 # Customer API contract (step 2)
 
 Status: **approved by the owner 2026-11-28**, with the suggestions in "Open points" accepted as decisions.
-Types: `packages/types/src/` (`@sprynt/types`). The table of every endpoint is `packages/types/src/endpoints.ts`.
+Types: `packages/types/src/` (`@sprynt/types`). The table of every endpoint is `packages/types/src/endpoints.ts`. Backend implemented so far: app config, OTP send/verify/logout, and profile GET/PATCH. OTP can use the Laravel log driver locally; production phone login stays disabled until an SMS provider is configured. API auth changes are not yet tested. Tokens currently expire after 90 days by default (configurable).
 The real API client and the mock layer (step 4) both follow these types, so `USE_MOCK=true/false` can't change what a screen gets.
 
 ## Ground rules

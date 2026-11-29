@@ -84,8 +84,8 @@ export default function Checkout() {
           toast(paid.reason === 'failed' ? 'Payment failed. No money was taken. You can retry from the order.' : 'Payment not finished. You can pay from the order within 15 minutes.');
         }
       }
-      router.dismissAll();
-      router.push({ pathname: '/order/[id]', params: { id: r.order.id, placed: '1' } });
+      if (router.canDismiss()) router.dismissAll();
+      router.replace({ pathname: '/order/[id]', params: { id: r.order.id, placed: '1' } });
     } catch (e) {
       if (isApiError(e) && (e.code === 'cart_changed' || e.code === 'out_of_stock')) {
         await refetch();

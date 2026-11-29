@@ -50,10 +50,7 @@ return [
     // AI writes for one product, so a seller cannot keep pressing "rewrite"
     'per_product_limit' => (int) env('AI_PER_PRODUCT_LIMIT', 3),
 
-    // AI blog drafts each member of staff with the blog.ai permission may write per day
-    'staff_daily_limit' => (int) env('AI_STAFF_DAILY_LIMIT', 30),
-
-    // Everyone together (sellers and staff) per day: a ceiling on the bill if something goes wrong
+    // Everyone together per day: a ceiling on the bill if something goes wrong
     'daily_limit_total' => (int) env('AI_DAILY_LIMIT_TOTAL', 500),
 
 ];

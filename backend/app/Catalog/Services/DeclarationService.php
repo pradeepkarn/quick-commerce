@@ -52,7 +52,7 @@ class DeclarationService
     }
 
     /**
-     * Complete means a saved declaration, with the BIS licence when the product's category needs one (a category can
+     * Complete means a saved declaration, with the relevant licences when the product's category needs one (a category can
      * start needing it after the seller declared).
      */
     public function isComplete(SellerProfile $seller, Product $product): bool
@@ -182,6 +182,7 @@ class DeclarationService
             'importer_address' => $declaration?->importer_address,
             'consumer_care' => $declaration?->consumer_care,
             'bis_licence' => $declaration?->bis_licence,
+            'fssai_licence' => $declaration?->fssai_licence,
             'declared_at' => $declaration?->declared_at->toIso8601String(),
         ];
     }
@@ -201,6 +202,10 @@ class DeclarationService
         $imported = $country !== '' && Countries::isImported($country);
         $needsBis = (bool) $product->vertical?->requires_bis;
 
+        $needsFssai = (bool) $product->vertical?->requires_fssai;
+        $data['fssai_licence'] = isset($data['fssai_licence']) && is_string($data['fssai_licence'])
+            ? trim($data['fssai_licence']) : ($data['fssai_licence'] ?? null);
+
         $text = ['required', 'string'];
 
         $checked = Validator::make(['declaration' => $data], [
@@ -217,6 +222,7 @@ class DeclarationService
                 }
             }],
             'declaration.bis_licence' => [Rule::requiredIf($needsBis), 'nullable', 'string', 'min:4', 'max:60'],
+            'declaration.fssai_licence' => [Rule::requiredIf($needsFssai), 'nullable', 'string', 'regex:/^[0-9]{14}$/D'],
             'declaration.confirmed' => ['accepted'],
         ], [
             'declaration.confirmed.accepted' => 'Tick this to confirm the details match the packaging and are true.',
@@ -231,6 +237,7 @@ class DeclarationService
             'declaration.importer_address' => 'importer address',
             'declaration.consumer_care' => 'consumer care details',
             'declaration.bis_licence' => 'BIS licence number',
+            'declaration.fssai_licence' => 'FSSAI licence number',
         ])->validate();
 
         $values = (array) $checked['declaration'];
@@ -248,6 +255,7 @@ class DeclarationService
                 'importer_address' => $imported ? $clean('importer_address') : null,
                 'consumer_care' => (string) $clean('consumer_care'),
                 'bis_licence' => $clean('bis_licence'),
+                'fssai_licence' => $needsFssai ? $clean('fssai_licence') : null,
                 'declared_at' => now(),
             ],
         );

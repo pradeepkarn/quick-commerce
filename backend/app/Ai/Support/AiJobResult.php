@@ -5,7 +5,7 @@ namespace App\Ai\Support;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Where a background AI job leaves its outcome for the page that started it (product writing, blog drafts).
+ * Where a background AI job leaves its outcome for the page that started it (product writing).
  * Kept in the shared cache under a random token only that page knows. A token the page has given up on is removed,
  * so a late outcome is dropped instead of appearing later (the answer itself is still saved in ai_requests).
  */

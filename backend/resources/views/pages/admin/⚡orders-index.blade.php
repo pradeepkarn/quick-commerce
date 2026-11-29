@@ -266,6 +266,9 @@ new #[Layout('layouts.admin')] #[Title('Orders Management')] class extends Compo
                 Inspect platform customer orders, seller fulfillment packages, audit history, and financial metrics.
             </p>
         </div>
+        <a href="{{ route('admin.app-orders.index') }}" class="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500">
+            Sprynt App Orders ({{ \App\Models\CustomerOrder::count() }}) →
+        </a>
     </div>
 
     <!-- Summary Bar -->

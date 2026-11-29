@@ -24,8 +24,6 @@ class OrderAlerts
         'refund' => 'Refunds: needs action, customer refund details, paid, failed',
         'return' => 'Returns requested',
         'delivery' => 'Delivery failed, or returned to the seller (RTO)',
-        // Shown only while the artisan makers module is on (docs/prompts/artisan-makers.md)
-        'makers' => 'Makers: new sign-ups, purchase orders, QC failures, payments due',
     ];
 
     /**

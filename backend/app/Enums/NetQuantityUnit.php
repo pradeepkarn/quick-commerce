@@ -16,6 +16,7 @@ enum NetQuantityUnit: string
     case SquareMetre = 'sq_m';
     case Count = 'count';
     case Pair = 'pair';
+    case Pack = 'pack';
 
     public function label(): string
     {
@@ -29,6 +30,7 @@ enum NetQuantityUnit: string
             self::SquareMetre => 'Square metres (m²)',
             self::Count => 'Number of pieces (N)',
             self::Pair => 'Pairs',
+            self::Pack => 'Packs',
         };
     }
 
@@ -61,6 +63,7 @@ enum NetQuantityUnit: string
             self::SquareMetre => [(float) $quantity, 'm²'],
             self::Count => [(float) $quantity, 'piece'],
             self::Pair => [(float) $quantity, 'pair'],
+            self::Pack => [(float) $quantity, 'pack'],
         };
 
         return '₹'.number_format($mrpPaise / 100 / $perUnit, 2)." per {$name}";
@@ -82,8 +85,10 @@ enum NetQuantityUnit: string
 
         $number = rtrim(rtrim(number_format((float) $quantity, 3, '.', ''), '0'), '.');
 
-        return $unit === self::Pair
-            ? $number.' '.((float) $quantity === 1.0 ? 'pair' : 'pairs')
-            : $number.' '.$unit->symbol();
+        return match ($unit) {
+            self::Pair => $number.' '.((float) $quantity === 1.0 ? 'pair' : 'pairs'),
+            self::Pack => $number.' '.((float) $quantity === 1.0 ? 'pack' : 'packs'),
+            default => $number.' '.$unit->symbol(),
+        };
     }
 }

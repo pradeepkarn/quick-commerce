@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Makers\Models\Maker;
 use App\Models\Admin;
 use App\Models\User;
 use App\Services\SupportSignIn;
@@ -12,7 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Support sign-in (docs/prompts/support-sign-in.md): a Super Admin starts a session as a customer, seller or artisan
+ * Support sign-in (docs/prompts/support-sign-in.md): a Super Admin starts a session as a customer or seller
  * who allowed it, and ends it from the bar shown on every page.
  */
 class SupportSessionController
@@ -22,7 +21,7 @@ class SupportSessionController
         $admin = Auth::guard('admin')->user();
         abort_unless($admin instanceof Admin && $admin->isSuperAdmin(), 403);
 
-        $account = $type === 'maker' ? Maker::findOrFail($id) : User::findOrFail($id);
+        $account = User::findOrFail($id);
         try {
             $landing = $support->start($admin, $account, (string) $request->input('reason', ''), url()->previous());
         } catch (DomainException $e) {
@@ -38,7 +37,7 @@ class SupportSessionController
         $admin = Auth::guard('admin')->user();
         abort_unless($admin instanceof Admin && $admin->isSuperAdmin(), 403);
 
-        $account = $type === 'maker' ? Maker::findOrFail($id) : User::findOrFail($id);
+        $account = User::findOrFail($id);
         $support->setAllowed($admin, $account, $request->boolean('allowed'));
 
         return back();

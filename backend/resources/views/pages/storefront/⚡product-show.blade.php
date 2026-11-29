@@ -355,26 +355,6 @@ new #[Layout('layouts.storefront')] class extends Component {
         return $matrix;
     }
 
-    /**
-     * Up to three published blog posts that feature this product, newest first.
-     *
-     * @return \Illuminate\Support\Collection<int, \App\Blog\Models\BlogPost>
-     */
-    #[Computed]
-    public function featuredInPosts(): \Illuminate\Support\Collection
-    {
-        if (! $this->product) {
-            return collect();
-        }
-
-        return \App\Blog\Models\BlogPost::visible()
-            ->whereHas('products', fn ($q) => $q->where('products.id', $this->product->id))
-            ->with('cover')
-            ->orderByDesc('published_at')
-            ->limit(3)
-            ->get();
-    }
-
     #[Computed]
     public function seo(): SeoData
     {
@@ -690,7 +670,6 @@ new #[Layout('layouts.storefront')] class extends Component {
                             Sold by <a href="{{ route('sellers.show', ['slug' => $listing->sellerProfile->store_slug]) }}" class="font-bold text-zinc-800 hover:underline dark:text-zinc-200">{{ $listing->sellerProfile->store_name }}</a>
                         </span>
                     @endif
-                    <x-makers.handmade-badge :listing="$listing" />
 
                     @if ($inStock && $this->deliveryNote)
                         <span class="text-xs text-zinc-500">&middot;</span>
@@ -870,24 +849,6 @@ new #[Layout('layouts.storefront')] class extends Component {
             </div>
 
             <x-product-declarations :rows="$this->declarationRows" />
-
-            @if ($this->featuredInPosts->isNotEmpty())
-                <div class="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800" data-test="featured-in-blog">
-                    <h3 class="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Featured in our blog</h3>
-                    <ul class="space-y-3">
-                        @foreach ($this->featuredInPosts as $blogPost)
-                            <li wire:key="featured-{{ $blogPost->id }}">
-                                <a href="{{ $blogPost->url() }}" wire:navigate class="group flex items-center gap-3">
-                                    @if ($blogPost->cover)
-                                        <img src="{{ $blogPost->cover->url() }}" alt="" loading="lazy" class="h-12 w-20 shrink-0 rounded-md object-cover" />
-                                    @endif
-                                    <span class="text-sm font-semibold text-zinc-800 group-hover:underline dark:text-zinc-200">{{ $blogPost->title }}</span>
-                                </a>
-                            </li>
-                        @endforeach
-                    </ul>
-                </div>
-            @endif
         </div>
     </div>
 

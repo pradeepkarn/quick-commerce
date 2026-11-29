@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
  */
 trait EditsDeclaration
 {
-    /** @var array{country_of_origin: string, manufacturer_name: string, manufacturer_address: string, has_packer: bool, packer_name: string, packer_address: string, importer_name: string, importer_address: string, consumer_care: string, bis_licence: string, confirmed: bool} */
+    /** @var array{country_of_origin: string, manufacturer_name: string, manufacturer_address: string, has_packer: bool, packer_name: string, packer_address: string, importer_name: string, importer_address: string, consumer_care: string, bis_licence: string, fssai_licence: string, confirmed: bool} */
     public array $declaration = [
         'country_of_origin' => '',
         'manufacturer_name' => '',
@@ -26,6 +26,7 @@ trait EditsDeclaration
         'importer_address' => '',
         'consumer_care' => '',
         'bis_licence' => '',
+        'fssai_licence' => '',
         'confirmed' => false,
     ];
 
@@ -53,6 +54,7 @@ trait EditsDeclaration
             'importer_address' => $saved->importer_address ?? '',
             'consumer_care' => $saved->consumer_care ?? '',
             'bis_licence' => $saved->bis_licence ?? '',
+            'fssai_licence' => $saved->fssai_licence ?? '',
             'confirmed' => false,
         ];
     }
@@ -92,6 +94,7 @@ trait EditsDeclaration
             'importer_address' => $last->importer_address ?? '',
             'consumer_care' => $lastCare ?? $supportContact,
             'bis_licence' => '',
+            'fssai_licence' => '',
             'confirmed' => false,
         ];
     }

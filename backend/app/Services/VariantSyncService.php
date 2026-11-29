@@ -76,12 +76,14 @@ class VariantSyncService
                     ->where('variant_key', $normKey)
                     ->first();
 
+                $quantity = array_intersect_key($row, array_flip(['net_quantity', 'net_quantity_unit']));
+
                 if ($variant) {
                     if ($variant->trashed()) {
                         $variant->restore();
                     }
 
-                    $updateData = [];
+                    $updateData = $quantity;
                     if (! empty($combo)) {
                         $updateData['variant_attributes'] = $combo;
                         $updateData['attribute_snapshot'] = $snapshot;
@@ -97,6 +99,7 @@ class VariantSyncService
                     }
                 } else {
                     $variant = ProductVariant::create([
+                        ...$quantity,
                         'product_id' => $lockedProduct->id,
                         'variant_key' => $normKey,
                         'variant_attributes' => $combo,
@@ -120,6 +123,7 @@ class VariantSyncService
                     : (ListingStatus::tryFrom($statusVal) ?? ListingStatus::Active);
 
                 Listing::createOrRestore([
+                    ...array_intersect_key($row, ['max_per_order' => true]),
                     'seller_profile_id' => $seller->id,
                     'product_variant_id' => $variant->id,
                     'sku' => strtoupper(trim((string) $row['sku'])),
@@ -127,7 +131,7 @@ class VariantSyncService
                     'selling_price' => $sellingPricePaise,
                     'stock' => (int) $row['stock'],
                     'status' => $listingStatus,
-                    // The seller set it to Inactive: a pause (kept in the Google Shopping feed as out of stock for a while)
+                    // The seller set it to Inactive: a pause
                     'paused_at' => $listingStatus === ListingStatus::Inactive ? now() : null,
                 ]);
             }

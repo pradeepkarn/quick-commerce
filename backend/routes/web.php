@@ -5,7 +5,6 @@ use App\Checkout\Services\CheckoutIntentService;
 use App\Helpdesk\Http\Controllers\TicketAttachmentController;
 use App\Http\Controllers\Admin\SupportSessionController;
 use App\Http\Controllers\Auth\GoogleLoginController;
-use App\Http\Controllers\GoogleShoppingFeedController;
 use App\Http\Controllers\LlmsTxtController;
 use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\SitemapController;
@@ -22,13 +21,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('robots.txt', RobotsController::class)->name('robots');
 // A short guide to the shop for AI search tools (llmstxt.org)
 Route::get('llms.txt', LlmsTxtController::class)->name('llms');
-// Product feed for Google Merchant Center (free Shopping listings)
-Route::get('feeds/google-shopping.xml', GoogleShoppingFeedController::class)->name('feeds.google-shopping');
 Route::get('sitemap.xml', [SitemapController::class, 'index'])->name('sitemap.index');
 Route::get('sitemap-pages.xml', [SitemapController::class, 'pages'])->name('sitemap.pages');
 Route::get('sitemap-categories.xml', [SitemapController::class, 'categories'])->name('sitemap.categories');
 Route::get('sitemap-sellers.xml', [SitemapController::class, 'sellers'])->name('sitemap.sellers');
-Route::get('sitemap-blog.xml', [SitemapController::class, 'blog'])->name('sitemap.blog');
 Route::get('sitemap-products-{chunk}.xml', [SitemapController::class, 'products'])
     ->whereNumber('chunk')
     ->name('sitemap.products');
@@ -44,9 +40,6 @@ Route::post('cookie-choices', ConsentController::class)->middleware('throttle:20
 Route::livewire('wishlist', 'pages::storefront.wishlist')->name('wishlist');
 Route::post('wishlist/{product}', [WishlistController::class, 'toggle'])->whereNumber('product')->middleware('throttle:60,1')->name('wishlist.toggle');
 Route::livewire('pages/{slug}', 'pages::storefront.static-page')->name('content.page');
-Route::livewire('blog', 'pages::storefront.blog-index')->name('blog.index');
-Route::livewire('blog/tag/{slug}', 'pages::storefront.blog-tag')->name('blog.tag');
-Route::livewire('blog/{slug}', 'pages::storefront.blog-show')->name('blog.show');
 Route::livewire('grievance-officer', 'pages::storefront.grievance-officer')->name('grievance-officer');
 // Sell on Khilauna: what selling here is like, then the application (seller.apply)
 Route::livewire('sell', 'pages::storefront.sell')->name('sell');

@@ -46,7 +46,6 @@ starting with sellers first (target 10 to 15 sellers, 300+ products), then buyer
 - `Http::fake()` called twice doesn't override the first stub.
 - In the browser pane, a running background pane stalls CSS transitions, so screenshots of sheets can show half-animated frames. `offsetParent` is null for fixed elements, so don't use it to test visibility.
 - `/products` has duplicate checkboxes for desktop and mobile. Scope selectors to the sheet.
-- UPIDs differ between installs. Take staging product links from `/feeds/google-shopping.xml`, not from local.
 - On this Windows machine, editors briefly lock files, so a scripted write can fail with Errno 22. Retry it.
 
 ## Done
@@ -59,7 +58,6 @@ starting with sellers first (target 10 to 15 sellers, 300+ products), then buyer
 | SEO, admin-editable SEO, CMS page SEO | `docs/prompts/seo-admin.md` |
 | Phone OTP (off by default) and Google sign-in (hidden until keys are set) | `docs/sms-otp.md`, `docs/google-login.md` |
 | Catalog import, catalogue cleanup, 53 lamps held back | `docs/imports/originitems.md` |
-| Google Shopping feed | `docs/google-shopping.md` |
 | Personalised products and their rules | `docs/personalisation-rules.md` |
 | Product declarations D1 to D4 | `docs/prompts/product-declarations.md` |
 

@@ -6,7 +6,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\PendingDispatch;
 
 /**
- * The timing rules shared by background AI jobs (product writing, blog drafts), and how to start one.
+ * The timing rules shared by background AI jobs (product writing), and how to start one.
  */
 final class AiBackground
 {
