@@ -74,8 +74,8 @@ function OrderCard({ order: o }: { order: OrderSummary }) {
         <Text variant="caption">{shortDateTime(o.placedAt)}</Text>
       </View>
       <View className="flex-row gap-2">
-        {o.thumbnails.map((t) => (
-          <Image key={t.thumbUrl} source={{ uri: t.thumbUrl }} style={{ width: 44, height: 44, borderRadius: 8, backgroundColor: '#F6F5F9' }} />
+        {o.thumbnails.map((t, i) => (
+          <Image key={`${t.thumbUrl}-${i}`} source={{ uri: t.thumbUrl }} style={{ width: 44, height: 44, borderRadius: 8, backgroundColor: '#F6F5F9' }} />
         ))}
       </View>
       <View className="flex-row items-center justify-between">

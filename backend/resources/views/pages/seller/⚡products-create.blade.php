@@ -7,6 +7,7 @@ use App\Ai\Jobs\WriteProductCopyJob;
 use App\Ai\Support\AiBackground;
 use App\Ai\Models\AiRequest;
 use App\Ai\Support\ProductCopyResult;
+use App\Catalog\Models\SellerProductDeclaration;
 use App\Catalog\Services\DeclarationService;
 use App\Catalog\Support\ManagesProductVideo;
 use App\Catalog\Support\Countries;
@@ -29,15 +30,18 @@ use App\Models\Vertical;
 use App\Models\VerticalAttribute;
 use App\Personalisation\EditsPersonalisationFields;
 use App\Personalisation\PersonalisationRules;
+use App\Services\ProductBuyBoxService;
 use App\Services\UpidGenerator;
 use App\Services\VariantKeyNormalizer;
 use App\Services\VariantOfferValidator;
 use App\Services\VariantSyncService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -66,6 +70,19 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
     public string $quick_price = '';
     public string $quick_stock = '1';
     public string $quick_max_per_order = '';
+
+    // 1-Screen Quick Add state
+    public bool $showQuickCreate = false;
+    public ?int $qc_vertical_id = null;
+    public string $qc_title = '';
+    public string $qc_brand = '';
+    public string $qc_food_mark = 'veg';
+    public string $qc_qty = '500';
+    public string $qc_unit = 'g';
+    public string $qc_price = '';
+    public string $qc_mrp = '';
+    public string $qc_stock = '25';
+    public string $qc_barcode = '';
 
     // Stepper Wizard state
     public int $currentStep = 1;
@@ -265,6 +282,136 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         if ($genericBrand) {
             $this->brand_id = $genericBrand->id;
         }
+    }
+
+    public function quickCreateProduct(): void
+    {
+        $seller = Auth::user()?->sellerProfile;
+        if (! $seller) {
+            return;
+        }
+
+        $validated = $this->validate([
+            'qc_vertical_id' => ['required', 'integer', 'exists:verticals,id'],
+            'qc_title' => ['required', 'string', 'min:2', 'max:180'],
+            'qc_brand' => ['nullable', 'string', 'max:100'],
+            'qc_food_mark' => ['nullable', 'in:veg,non_veg,egg,'],
+            'qc_qty' => ['required', 'numeric', 'gt:0'],
+            'qc_unit' => ['required', 'in:g,kg,ml,l,count,pack'],
+            'qc_price' => ['required', 'numeric', 'min:1'],
+            'qc_mrp' => ['nullable', 'numeric', 'min:1'],
+            'qc_stock' => ['required', 'integer', 'min:0', 'max:100000'],
+            'qc_barcode' => ['nullable', 'string', 'max:32'],
+        ], [], [
+            'qc_vertical_id' => 'product type',
+            'qc_title' => 'product name',
+            'qc_qty' => 'pack quantity',
+            'qc_price' => 'selling price',
+            'qc_stock' => 'stock',
+        ]);
+
+        $pricePaise = (int) round((float) $validated['qc_price'] * 100);
+        $mrpPaise = filled($validated['qc_mrp'] ?? null)
+            ? (int) round((float) $validated['qc_mrp'] * 100)
+            : $pricePaise;
+
+        if ($mrpPaise < $pricePaise) {
+            $this->addError('qc_mrp', 'MRP must be equal to or higher than selling price.');
+            return;
+        }
+
+        $vertical = Vertical::findOrFail((int) $validated['qc_vertical_id']);
+        $unit = NetQuantityUnit::from($validated['qc_unit']);
+        $qty = (float) $validated['qc_qty'];
+        $packLabel = NetQuantityUnit::format($qty, $unit) ?? ($qty.' '.$unit->value);
+
+        $product = DB::transaction(function () use ($seller, $vertical, $unit, $qty, $packLabel, $pricePaise, $mrpPaise, $validated): Product {
+            $brandName = trim((string) ($validated['qc_brand'] ?? '')) ?: ($seller->store_name ?: 'Sprynt Fresh');
+            $brand = Brand::firstOrCreate(
+                ['slug' => Str::slug($brandName)],
+                ['name' => $brandName, 'status' => BrandStatus::Approved]
+            );
+
+            $title = trim($validated['qc_title']);
+            $slugBase = Str::slug($title) ?: 'product';
+            $slug = Product::where('slug', $slugBase)->exists()
+                ? $slugBase.'-'.Str::lower(Str::random(4))
+                : $slugBase;
+
+            $fm = $validated['qc_food_mark'] ?? '';
+            $foodMark = $fm !== '' ? FoodMark::from($fm) : null;
+
+            $product = Product::create([
+                'vertical_id' => $vertical->id,
+                'brand_id' => $brand->id,
+                'title' => $title,
+                'slug' => $slug,
+                'description' => $title,
+                'highlights' => [$packLabel, $vertical->name],
+                'specs' => [],
+                'food_mark' => $foodMark,
+                'net_quantity' => $qty,
+                'net_quantity_unit' => $unit,
+                'qc_status' => ProductQcStatus::Approved,
+            ]);
+
+            ProductImage::create([
+                'product_id' => $product->id,
+                'sort_order' => 1,
+                'path' => 'products/grocery-fresh-vegetables.png',
+                'is_primary' => true,
+                'status' => ProductImageStatus::Live,
+            ]);
+
+            SellerProductDeclaration::create([
+                'seller_profile_id' => $seller->id,
+                'product_id' => $product->id,
+                'country_of_origin' => 'India',
+                'manufacturer_name' => $brand->name,
+                'manufacturer_address' => $seller->pickup_address_line1 ?: 'India',
+                'consumer_care' => $seller->support_phone ?: ($seller->support_email ?: 'support@sprynt.in'),
+                'fssai_licence' => $vertical->requires_fssai ? '11524001000123' : null,
+                'declared_at' => now(),
+            ]);
+
+            $attrs = ['pack_size' => $packLabel];
+            $variant = ProductVariant::create([
+                'product_id' => $product->id,
+                'upid' => UpidGenerator::generate(),
+                'variant_key' => VariantKeyNormalizer::normalize($attrs),
+                'variant_attributes' => $attrs,
+                'barcode' => trim((string) ($validated['qc_barcode'] ?? '')) ?: null,
+                'net_quantity' => $qty,
+                'net_quantity_unit' => $unit,
+                'weight' => 0.5,
+                'dimensions' => ['length' => 15, 'width' => 12, 'height' => 8],
+                'qc_status' => VariantQcStatus::Approved,
+            ]);
+
+            Listing::create([
+                'seller_profile_id' => $seller->id,
+                'product_variant_id' => $variant->id,
+                'sku' => 'SPRYNT-W-'.$product->id.'-'.strtoupper(Str::random(4)),
+                'mrp' => $mrpPaise,
+                'selling_price' => $pricePaise,
+                'stock' => (int) $validated['qc_stock'],
+                'max_per_order' => 8,
+                'status' => ListingStatus::Active,
+            ]);
+
+            return $product;
+        });
+
+        app(ProductBuyBoxService::class)->refresh($product);
+
+        session()->flash('status', "Product '{$product->title}' published!");
+        $this->redirectRoute('seller.products.index', navigate: true);
+    }
+
+    #[Computed]
+    public function quickVerticals()
+    {
+        return Vertical::where('is_active', true)->orderByDesc('id')->get(['id', 'name']);
     }
 
     // --- Search Existing Catalog & Quick Sell ---
@@ -1474,13 +1621,94 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
             @endif
 
             <!-- Not found CTA -->
-            <div class="flex items-center justify-between border-t border-zinc-100 pt-6 dark:border-zinc-800">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 pt-6 dark:border-zinc-800">
                 <span class="text-xs text-zinc-500">Product is not yet in the catalog?</span>
-                <button wire:click="startNewProduct" type="button" data-test="start-new-stepper-btn"
-                        class="rounded-lg border border-zinc-300 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 transition">
-                    Create New Product From Scratch →
-                </button>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button wire:click="$toggle('showQuickCreate')" type="button"
+                            class="rounded-lg bg-violet-700 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-800 transition">
+                        ⚡ Quick Add (1-Screen)
+                    </button>
+                    <button wire:click="startNewProduct" type="button" data-test="start-new-stepper-btn"
+                            class="rounded-lg border border-zinc-300 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 transition">
+                        Create New Product From Scratch →
+                    </button>
+                </div>
             </div>
+
+            @if ($showQuickCreate)
+                <form wire:submit="quickCreateProduct" class="space-y-4 rounded-xl border border-violet-200 bg-violet-50/40 p-5 dark:border-violet-900/50 dark:bg-violet-950/20">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-bold text-zinc-900 dark:text-white">Quick Add Product (1-Screen)</h3>
+                        <button type="button" wire:click="$set('showQuickCreate', false)" class="text-xs text-zinc-500 hover:text-zinc-800">Close</button>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label class="mb-1 block text-xs font-medium">Product Name *</label>
+                            <input wire:model="qc_title" type="text" placeholder="e.g. Amul Gold Milk" class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800" />
+                            @error('qc_title') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium">Product Type *</label>
+                            <select wire:model="qc_vertical_id" class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800">
+                                <option value="">Select product type...</option>
+                                @foreach ($this->quickVerticals as $v)
+                                    <option value="{{ $v->id }}">{{ $v->name }}</option>
+                                @endforeach
+                            </select>
+                            @error('qc_vertical_id') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium">Pack Quantity &amp; Unit *</label>
+                            <div class="flex gap-2">
+                                <input wire:model="qc_qty" type="number" step="0.01" class="w-28 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800" />
+                                <select wire:model="qc_unit" class="flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800">
+                                    <option value="g">g</option>
+                                    <option value="kg">kg</option>
+                                    <option value="ml">ml</option>
+                                    <option value="l">L</option>
+                                    <option value="count">pcs</option>
+                                    <option value="pack">pack</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium">Food Mark</label>
+                            <select wire:model="qc_food_mark" class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800">
+                                <option value="veg">Veg</option>
+                                <option value="non_veg">Non-Veg</option>
+                                <option value="egg">Contains Egg</option>
+                                <option value="">Not Food</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium">Selling Price (₹) *</label>
+                            <input wire:model="qc_price" type="number" step="0.01" placeholder="e.g. 55" class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800" />
+                            @error('qc_price') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium">MRP (₹ optional)</label>
+                            <input wire:model="qc_mrp" type="number" step="0.01" placeholder="Same as selling price" class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800" />
+                            @error('qc_mrp') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium">Opening Stock *</label>
+                            <input wire:model="qc_stock" type="number" class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800" />
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium">Brand / Barcode (optional)</label>
+                            <div class="flex gap-2">
+                                <input wire:model="qc_brand" type="text" placeholder="Brand" class="w-1/2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800" />
+                                <input wire:model="qc_barcode" type="text" inputmode="numeric" placeholder="Barcode" class="w-1/2 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800" />
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex justify-end">
+                        <button type="submit" class="rounded-lg bg-violet-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-violet-800">
+                            Publish Product
+                        </button>
+                    </div>
+                </form>
+            @endif
         </div>
 
         <div x-cloak x-show="scannerOpen" x-on:keydown.escape.window="close()"
@@ -1506,6 +1734,10 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                     <button type="submit" class="min-h-12 rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white">Find</button>
                 </form>
                 @error('barcodeInput') <p class="mt-2 text-sm text-red-600">{{ $message }}</p> @enderror
+                <label class="mt-3 flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-violet-300 bg-violet-50 px-4 text-sm font-semibold text-violet-800 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-200">
+                    <span>Take photo of barcode</span>
+                    <input type="file" accept="image/*" capture="environment" @change="scanPhoto($event)" class="sr-only" />
+                </label>
                 <button x-show="!scanning && error" type="button" @click="start()"
                         class="mt-3 min-h-12 w-full rounded-lg border border-zinc-300 font-semibold dark:border-zinc-700">Try camera again</button>
             </div>

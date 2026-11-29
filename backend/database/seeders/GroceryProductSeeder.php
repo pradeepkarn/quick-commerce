@@ -137,7 +137,7 @@ class GroceryProductSeeder extends Seeder
                         'product_variant_id' => $variant->id,
                     ],
                     [
-                        'sku' => 'SPRYNT-GROC-'.($index + 1).'-'.($vIdx + 1),
+                        'sku' => 'SPRYNT-GROC-'.$product->id.'-'.($vIdx + 1),
                         'mrp' => $vData['mrp'],
                         'selling_price' => $vData['price'],
                         'stock' => $vData['stock'],
@@ -221,6 +221,18 @@ class GroceryProductSeeder extends Seeder
                 'image_key' => 'fresh-vegetables',
                 'variants' => [
                     ['label' => '100 g', 'qty' => 100, 'unit' => NetQuantityUnit::Gram, 'mrp' => 1500, 'price' => 1200, 'stock' => 25],
+                ],
+            ],
+            [
+                'vertical' => 'fresh-vegetables',
+                'brand' => null,
+                'title' => 'Bhindi (Lady Finger)',
+                'description' => 'Tender, fresh green bhindi (okra) handpicked daily for stir-fries and curries.',
+                'highlights' => ['Tender & fresh pods', 'Picked daily', 'Shelf life 3 days'],
+                'food_mark' => FoodMark::Veg,
+                'image_key' => 'fresh-vegetables',
+                'variants' => [
+                    ['label' => '500 g', 'qty' => 500, 'unit' => NetQuantityUnit::Gram, 'mrp' => 4000, 'price' => 3900, 'stock' => 40],
                 ],
             ],
 

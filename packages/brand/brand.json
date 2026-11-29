@@ -7,7 +7,8 @@
   "apps": {
     "customer": { "displayName": "Sprynt", "appId": "com.originitems.quick", "slug": "sprynt-customer" },
     "rider": { "displayName": "Sprynt Rider", "appId": "com.originitems.quick.rider", "slug": "sprynt-rider" },
-    "store": { "displayName": "Sprynt Store", "appId": "com.originitems.quick.store", "slug": "sprynt-store" }
+    "store": { "displayName": "Sprynt Store", "appId": "com.originitems.quick.store", "slug": "sprynt-store" },
+    "seller": { "displayName": "Sprynt Seller", "appId": "com.originitems.quick.seller", "slug": "sprynt-seller" }
   },
   "colors": {
     "primary": {

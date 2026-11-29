@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ProductQcStatus;
+use App\Models\CustomerOrder;
 use App\Models\Product;
 use App\Models\SellerProfile;
 use App\Models\User;
@@ -33,12 +34,70 @@ new #[Layout('layouts.admin')] #[Title('Admin Dashboard')] class extends Compone
     {
         return Product::where('qc_status', ProductQcStatus::Approved)->count();
     }
+
+    #[Computed]
+    public function appOrdersCount(): int
+    {
+        return CustomerOrder::count();
+    }
+
+    #[Computed]
+    public function activeAppOrdersCount(): int
+    {
+        return CustomerOrder::whereIn('status', ['placed', 'accepted', 'picking', 'packed', 'rider_assigned', 'picked_up', 'arriving'])->count();
+    }
+
+    #[Computed]
+    public function appGmvPaise(): int
+    {
+        return (int) CustomerOrder::whereNotIn('status', ['cancelled', 'refunded'])->sum('grand_total');
+    }
+
+    #[Computed]
+    public function recentAppOrders()
+    {
+        return CustomerOrder::with('user')->orderByDesc('created_at')->limit(5)->get();
+    }
 }; ?>
 
 <div class="space-y-6">
-    <div>
-        <h2 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Dashboard</h2>
-        <p class="text-sm text-zinc-500 dark:text-zinc-400">Overview of customers and platform activity.</p>
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+            <h2 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Sprynt Quick-Commerce Dashboard</h2>
+            <p class="text-sm text-zinc-500 dark:text-zinc-400">Live overview of 10-minute app orders, customers, and catalogue.</p>
+        </div>
+        <a href="{{ route('admin.app-orders.index') }}" wire:navigate class="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500">
+            Manage App Orders &rarr;
+        </a>
+    </div>
+
+    <!-- Quick-Commerce KPIs -->
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div class="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+            <p class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Live Active Orders</p>
+            <p class="mt-1.5 text-3xl font-bold text-indigo-600 dark:text-indigo-400">{{ number_format($this->activeAppOrdersCount) }}</p>
+            <p class="mt-1 text-xs text-zinc-400">Total app orders: {{ number_format($this->appOrdersCount) }}</p>
+        </div>
+        <div class="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+            <p class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Quick-Commerce GMV</p>
+            <p class="mt-1.5 text-3xl font-bold text-emerald-600 dark:text-emerald-400">₹{{ number_format($this->appGmvPaise / 100, 2) }}</p>
+            <p class="mt-1 text-xs text-zinc-400">Excluding cancelled &amp; refunded</p>
+        </div>
+        <div class="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+            <p class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Recent App Orders</p>
+            @if ($this->recentAppOrders->isNotEmpty())
+                <div class="mt-2 space-y-1">
+                    @foreach ($this->recentAppOrders->take(3) as $ao)
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="font-medium text-zinc-800 dark:text-zinc-200">{{ $ao->order_number }}</span>
+                            <span class="text-zinc-500">{{ $ao->status }} · ₹{{ number_format($ao->grand_total / 100) }}</span>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <p class="mt-2 text-xs text-zinc-400">No app orders yet.</p>
+            @endif
+        </div>
     </div>
 
     <!-- Stat Cards -->

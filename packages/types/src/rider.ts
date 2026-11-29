@@ -1,0 +1,30 @@
+import type { Id, LatLng, Paise } from './common';
+
+export interface RiderProfile {
+  id: Id;
+  name: string;
+  phone: string;
+  vehicleType: string;
+  payType: 'commission' | 'salary';
+  isOnline: boolean;
+  deliveredCount: number;
+  earningsPaise: Paise;
+  codCashInHandPaise: Paise;
+}
+
+export interface RiderOrder {
+  id: Id;
+  orderNumber: string;
+  status: string;
+  paymentMethod: string;
+  paymentStatus: string;
+  grandTotal: Paise;
+  itemCount: number;
+  customerName: string;
+  customerPhone: string;
+  addressLine: string;
+  destination: LatLng;
+  deliveryInstructions: string | null;
+  items: { name: string; variantLabel: string; qty: number }[];
+  placedAt: string;
+}

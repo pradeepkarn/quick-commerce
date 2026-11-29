@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Customer;
 
+use App\Delivery\DeliveryDispatcher;
 use App\Models\CustomerAddress;
 use App\Models\CustomerCart;
 use App\Models\CustomerCartItem;
@@ -325,8 +326,10 @@ class OrderController
             return $this->notFound();
         }
 
+        $order->load('delivery.rider');
         $dest = $order->address_snapshot['location'] ?? ['lat' => 28.5706, 'lng' => 77.3261];
         $eta = in_array($order->status, ['delivered', 'cancelled', 'refunded'], true) ? null : 9;
+        $rider = $order->delivery ? app(DeliveryDispatcher::class)->trackingRider($order->delivery) : null;
 
         return response()->json([
             'data' => [
@@ -336,7 +339,7 @@ class OrderController
                 'etaMinutes' => $eta,
                 'store' => ['lat' => 28.5672, 'lng' => 77.3210],
                 'destination' => ['lat' => (float) $dest['lat'], 'lng' => (float) $dest['lng']],
-                'rider' => null,
+                'rider' => $rider,
             ],
         ]);
     }

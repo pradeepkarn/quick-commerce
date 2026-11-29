@@ -467,4 +467,29 @@ export const handlers: MockHandlers = {
     ctx.db.devices.delete(params.token);
     return undefined;
   },
+
+  // ---------- seller ----------
+  'GET /seller/dashboard': () => ({
+    data: { storeName: 'Sprynt Demo Store', activeListings: 0, pausedListings: 0, lowStockCount: 0, outOfStockCount: 0, appOrdersCount: 0 },
+  }),
+  'GET /seller/orders': () => ({ data: [] }),
+  'POST /seller/orders/{id}/advance': () => fail('not_found', 'Order not found.'),
+  'GET /seller/product-types': () => ({ data: [] }),
+  'GET /seller/products': () => ({ data: [], nextCursor: null }),
+  'POST /seller/products': () => fail('validation_failed', 'Mock only'),
+  'GET /seller/products/barcode/{code}': ({ params }) => ({ data: { barcode: params.code, listing: null, catalogProduct: null } }),
+  'PATCH /seller/listings/{id}': () => fail('not_found', 'Listing not found.'),
+
+  // ---------- rider ----------
+  'GET /rider/profile': () => ({
+    data: { id: '1', name: 'Demo Rider', phone: '9876543211', vehicleType: 'bike', payType: 'commission', isOnline: false, deliveredCount: 0, earningsPaise: 0, codCashInHandPaise: 0 },
+  }),
+  'POST /rider/online': ({ body }) => ({
+    data: { id: '1', name: 'Demo Rider', phone: '9876543211', vehicleType: 'bike', payType: 'commission', isOnline: body.isOnline, deliveredCount: 0, earningsPaise: 0, codCashInHandPaise: 0 },
+  }),
+  'POST /rider/location': () => ({ data: { ok: true } }),
+  'GET /rider/orders/available': () => ({ data: [] }),
+  'GET /rider/orders/active': () => ({ data: [] }),
+  'POST /rider/orders/{id}/accept': () => fail('not_found', 'Order not found.'),
+  'POST /rider/orders/{id}/status': () => fail('not_found', 'Order not found.'),
 };

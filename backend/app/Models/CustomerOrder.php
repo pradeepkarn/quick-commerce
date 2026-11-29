@@ -41,4 +41,10 @@ class CustomerOrder extends Model
     {
         return $this->hasMany(CustomerOrderTransaction::class, 'customer_order_id');
     }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\HasOne<CustomerOrderDelivery, $this> */
+    public function delivery(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(CustomerOrderDelivery::class, 'customer_order_id');
+    }
 }

@@ -203,15 +203,26 @@ class AuthController extends Controller
         return 'customer-api:otp-request:'.hash('sha256', $requestId);
     }
 
-    /** @return array{id: string, phone: string, name: string|null, email: string|null, createdAt: string} */
+    /** @return array{id: string, phone: string, name: string|null, email: string|null, createdAt: string, isSeller: bool, seller: array{id: string, storeName: string}|null, isRider: bool} */
     private function userPayload(User $user): array
     {
+        $user->loadMissing(['sellerProfile', 'riderProfile']);
+        $isSeller = $user->isSeller();
+
         return [
             'id' => (string) $user->getKey(),
             'phone' => (string) $user->phone,
             'name' => $user->name,
             'email' => $user->email,
             'createdAt' => $user->created_at->toISOString(),
+            'isSeller' => $isSeller,
+            'seller' => $isSeller && $user->sellerProfile
+                ? [
+                    'id' => (string) $user->sellerProfile->id,
+                    'storeName' => (string) $user->sellerProfile->store_name,
+                ]
+                : null,
+            'isRider' => $user->isRider(),
         ];
     }
 }

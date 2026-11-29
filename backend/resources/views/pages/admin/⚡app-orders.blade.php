@@ -2,7 +2,9 @@
 
 namespace App\Livewire\Admin;
 
+use App\Delivery\DeliveryDispatcher;
 use App\Models\CustomerOrder;
+use App\Models\Rider;
 use App\Support\AdminPermissions;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
@@ -16,6 +18,11 @@ new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Compo
     use WithPagination;
 
     public string $status = 'all';
+
+    public string $search = '';
+
+    /** @var array<string, string> */
+    public array $dispatchSelection = [];
 
     private const FLOW = ['placed', 'accepted', 'picking', 'packed', 'rider_assigned', 'picked_up', 'arriving', 'delivered'];
 
@@ -33,6 +40,16 @@ new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Compo
     public function boot(): void
     {
         Gate::authorize(AdminPermissions::ORDERS_VIEW);
+    }
+
+    public function updatingSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingStatus(): void
+    {
+        $this->resetPage();
     }
 
     public function nextStatus(string $current): ?string
@@ -77,12 +94,68 @@ new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Compo
         $order->save();
     }
 
+    public function assignDelivery(string $orderId): void
+    {
+        Gate::authorize(AdminPermissions::ORDERS_VIEW);
+
+        $order = CustomerOrder::query()->find($orderId);
+        if (! $order || in_array($order->status, ['delivered', 'cancelled', 'refunded'], true)) {
+            return;
+        }
+
+        $choice = $this->dispatchSelection[$orderId] ?? '';
+        if ($choice === '') {
+            return;
+        }
+
+        $dispatcher = app(DeliveryDispatcher::class);
+        if ($choice === 'shadowfax') {
+            $dispatcher->dispatch($order, 'shadowfax');
+        } elseif (str_starts_with($choice, 'rider:')) {
+            $riderId = (int) substr($choice, 6);
+            $rider = Rider::query()->where('is_active', true)->find($riderId);
+            if (! $rider) {
+                return;
+            }
+            $dispatcher->dispatch($order, 'own_rider', $rider);
+        } else {
+            return;
+        }
+
+        if (in_array($order->status, ['placed', 'accepted', 'picking', 'packed'], true)) {
+            $timeline = $order->timeline ?? [];
+            $timeline[] = [
+                'status' => 'rider_assigned',
+                'label' => self::LABELS['rider_assigned'],
+                'at' => now()->toIso8601String(),
+            ];
+            $order->status = 'rider_assigned';
+            $order->timeline = $timeline;
+            $order->save();
+        }
+    }
+
+    #[Computed]
+    public function availableRiders()
+    {
+        return Rider::query()->where('is_active', true)->orderByDesc('is_online')->orderBy('name')->get();
+    }
+
     #[Computed]
     public function orders()
     {
+        $term = trim($this->search);
+
         return CustomerOrder::query()
-            ->with(['user', 'items', 'transactions'])
+            ->with(['user', 'items', 'transactions', 'delivery.rider'])
             ->when($this->status !== 'all', fn ($q) => $q->where('status', $this->status))
+            ->when($term !== '', function ($q) use ($term) {
+                $q->where(function ($sub) use ($term) {
+                    $sub->where('order_number', 'like', "%{$term}%")
+                        ->orWhere('id', 'like', "%{$term}%")
+                        ->orWhereHas('user', fn ($u) => $u->where('phone', 'like', "%{$term}%")->orWhere('name', 'like', "%{$term}%"));
+                });
+            })
             ->orderByDesc('created_at')
             ->paginate(20);
     }
@@ -97,9 +170,9 @@ new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Compo
                 Quick-commerce orders placed from the Sprynt mobile app (`customer_orders`).
             </p>
         </div>
-        <a href="{{ route('admin.orders.index') }}" class="inline-flex items-center rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
-            ← Back to Legacy Orders
-        </a>
+        <div class="flex items-center gap-3">
+            <input wire:model.live.debounce.300ms="search" type="search" placeholder="Search order # or phone..." class="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200" />
+        </div>
     </div>
 
     <div class="flex flex-wrap gap-2">
@@ -157,14 +230,35 @@ new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Compo
                                 @if ($order->delivery_otp)
                                     <div class="text-[11px] text-zinc-400 mt-1">OTP: {{ $order->delivery_otp }}</div>
                                 @endif
+                                @if ($order->delivery)
+                                    <div class="text-[11px] text-zinc-600 dark:text-zinc-300 mt-1">
+                                        @if ($order->delivery->provider === 'shadowfax')
+                                            Shadowfax ({{ $order->delivery->external_tracking_id }})
+                                        @elseif ($order->delivery->rider)
+                                            Rider: {{ $order->delivery->rider->name }}
+                                        @endif
+                                    </div>
+                                @endif
                             </td>
-                            <td class="px-4 py-3 text-right">
+                            <td class="px-4 py-3 text-right space-y-2">
                                 @if ($next = $this->nextStatus($order->status))
                                     <button wire:click="advanceStatus('{{ $order->id }}')" class="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900">
                                         Move to {{ $next }}
                                     </button>
-                                @else
-                                    <span class="text-xs text-zinc-400">—</span>
+                                @endif
+                                @if (! in_array($order->status, ['delivered', 'cancelled', 'refunded'], true))
+                                    <div class="flex items-center justify-end gap-1.5">
+                                        <select wire:model="dispatchSelection.{{ $order->id }}" class="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
+                                            <option value="">Assign rider...</option>
+                                            @foreach ($this->availableRiders as $r)
+                                                <option value="rider:{{ $r->id }}">{{ $r->name }} ({{ $r->is_online ? 'Online' : 'Offline' }})</option>
+                                            @endforeach
+                                            <option value="shadowfax">Shadowfax Hyperlocal</option>
+                                        </select>
+                                        <button wire:click="assignDelivery('{{ $order->id }}')" type="button" class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500">
+                                            Assign
+                                        </button>
+                                    </div>
                                 @endif
                             </td>
                         </tr>

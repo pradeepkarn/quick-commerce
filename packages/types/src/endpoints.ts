@@ -25,6 +25,8 @@ import type {
 } from './order';
 import type { CreateTicketRequest, HelpTopic, ReplyTicketRequest, Ticket } from './help';
 import type { AppConfig, RegisterDeviceRequest } from './app';
+import type { RiderOrder, RiderProfile } from './rider';
+import type { CreateSellerProductRequest, SellerBarcodeLookupResponse, SellerDashboard, SellerListingItem, SellerOrderSummary, SellerProductFilter, SellerProductType, UpdateSellerListingRequest } from './seller';
 
 type Auth = 'none' | 'optional' | 'required';
 
@@ -105,6 +107,25 @@ export interface CustomerEndpoints {
   // Push
   'POST /devices': Endpoint<None, None, RegisterDeviceRequest, None, 'required', false>;
   'DELETE /devices/{token}': Endpoint<{ token: string }, None, None, None, 'required', false>;
+
+  // Seller (only accessible when user.isSeller === true)
+  'GET /seller/dashboard': Endpoint<None, None, None, Ok<SellerDashboard>, 'required', false>;
+  'GET /seller/orders': Endpoint<None, { status?: string }, None, Ok<SellerOrderSummary[]>, 'required', false>;
+  'POST /seller/orders/{id}/advance': Endpoint<{ id: Id }, None, None, Ok<SellerOrderSummary>, 'required', false>;
+  'GET /seller/product-types': Endpoint<None, None, None, Ok<SellerProductType[]>, 'required', false>;
+  'GET /seller/products': Endpoint<None, { q?: string; filter?: SellerProductFilter; cursor?: string }, None, Page<SellerListingItem>, 'required', false>;
+  'POST /seller/products': Endpoint<None, None, CreateSellerProductRequest, Ok<SellerListingItem>, 'required', false>;
+  'GET /seller/products/barcode/{code}': Endpoint<{ code: string }, None, None, Ok<SellerBarcodeLookupResponse>, 'required', false>;
+  'PATCH /seller/listings/{id}': Endpoint<{ id: Id }, None, UpdateSellerListingRequest, Ok<SellerListingItem>, 'required', false>;
+
+  // Rider (only accessible when user.isRider === true)
+  'GET /rider/profile': Endpoint<None, None, None, Ok<RiderProfile>, 'required', false>;
+  'POST /rider/online': Endpoint<None, None, { isOnline: boolean }, Ok<RiderProfile>, 'required', false>;
+  'POST /rider/location': Endpoint<None, None, { lat: number; lng: number }, Ok<{ ok: boolean }>, 'required', false>;
+  'GET /rider/orders/available': Endpoint<None, None, None, Ok<RiderOrder[]>, 'required', false>;
+  'GET /rider/orders/active': Endpoint<None, None, None, Ok<RiderOrder[]>, 'required', false>;
+  'POST /rider/orders/{id}/accept': Endpoint<{ id: Id }, None, None, Ok<RiderOrder>, 'required', false>;
+  'POST /rider/orders/{id}/status': Endpoint<{ id: Id }, None, { status: 'picked_up' | 'arriving' | 'delivered'; deliveryOtp?: string }, Ok<RiderOrder>, 'required', false>;
 }
 
 export type CustomerEndpointKey = keyof CustomerEndpoints;

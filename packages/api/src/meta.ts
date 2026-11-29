@@ -54,6 +54,21 @@ export const endpointMeta: Meta = {
   'POST /tickets/{id}/messages': { auth: 'required', store: false },
   'POST /devices': { auth: 'required', store: false },
   'DELETE /devices/{token}': { auth: 'required', store: false },
+  'GET /seller/dashboard': { auth: 'required', store: false },
+  'GET /seller/orders': { auth: 'required', store: false },
+  'POST /seller/orders/{id}/advance': { auth: 'required', store: false },
+  'GET /seller/product-types': { auth: 'required', store: false },
+  'GET /seller/products': { auth: 'required', store: false },
+  'POST /seller/products': { auth: 'required', store: false },
+  'GET /seller/products/barcode/{code}': { auth: 'required', store: false },
+  'PATCH /seller/listings/{id}': { auth: 'required', store: false },
+  'GET /rider/profile': { auth: 'required', store: false },
+  'POST /rider/online': { auth: 'required', store: false },
+  'POST /rider/location': { auth: 'required', store: false },
+  'GET /rider/orders/available': { auth: 'required', store: false },
+  'GET /rider/orders/active': { auth: 'required', store: false },
+  'POST /rider/orders/{id}/accept': { auth: 'required', store: false },
+  'POST /rider/orders/{id}/status': { auth: 'required', store: false },
 };
 
 /** `GET /products/{id}` → method "GET", path "/products/p1". */

@@ -69,6 +69,22 @@ export default function OrderScreen() {
 
         {awaitingPayment && <PayNow order={o} />}
 
+        {o.deliveryOtp && live && (
+          <View className="flex-row items-center justify-between rounded-lg border border-primary/20 bg-primary-50 px-4 py-3">
+            <View>
+              <Text variant="label" tone="primary">
+                Delivery OTP
+              </Text>
+              <Text variant="caption" tone="muted">
+                Share this 4-digit code with your rider
+              </Text>
+            </View>
+            <Text variant="display" tone="primary" className="tracking-widest">
+              {o.deliveryOtp}
+            </Text>
+          </View>
+        )}
+
         <View className="gap-3 rounded-lg bg-surface p-4">
           <View className="flex-row items-center justify-between">
             <Text variant="title">{o.statusLabel}</Text>

@@ -115,6 +115,17 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->hasOne(SellerProfile::class);
     }
 
+    /** @return HasOne<Rider, $this> */
+    public function riderProfile(): HasOne
+    {
+        return $this->hasOne(Rider::class);
+    }
+
+    public function isRider(): bool
+    {
+        return (bool) ($this->riderProfile?->is_active);
+    }
+
     /**
      * @return HasOne<Cart, $this>
      */

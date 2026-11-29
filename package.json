@@ -8,6 +8,8 @@
   ],
   "scripts": {
     "customer": "npm run start --workspace @sprynt/customer",
+    "seller": "npm run start --workspace @sprynt/seller",
+    "rider": "npm run start --workspace @sprynt/rider",
     "typecheck": "npm run typecheck --workspaces --if-present"
   }
 }

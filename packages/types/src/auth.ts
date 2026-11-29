@@ -38,6 +38,10 @@ export interface User {
   /** Customers can sign up by phone only, so this is often null. */
   email: string | null;
   createdAt: IsoDateTime;
+  /** True only when this account has an approved SellerProfile. */
+  isSeller?: boolean;
+  seller?: { id: Id; storeName: string } | null;
+  isRider?: boolean;
 }
 
 // PATCH /me
