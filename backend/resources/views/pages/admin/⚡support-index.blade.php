@@ -136,12 +136,6 @@ new #[Layout('layouts.admin')] #[Title('Support Inbox')] class extends Component
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ route('admin.enquiries.index') }}" wire:navigate data-test="enquiries-link" class="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 shadow-2xs hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
-                Bulk & corporate enquiries
-                @if (($newEnquiries = \App\Enquiries\Models\Enquiry::where('status', 'new')->count()) > 0)
-                    <span class="rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-zinc-950">{{ $newEnquiries }}</span>
-                @endif
-            </a>
             <a href="{{ route('admin.support.report') }}" wire:navigate class="inline-flex items-center rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 shadow-2xs hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">Timelines report</a>
             @if ($this->counts['overdue'] > 0)
                 <button type="button" wire:click="$set('status', 'overdue')" class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 shadow-2xs hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">

@@ -5,7 +5,6 @@ namespace App\Pricing;
 use App\Models\Listing;
 use App\Models\ProductVariant;
 use App\Pricing\Models\ListingPriceChange;
-use App\Shipping\DTOs\BoxShippingEstimateDto;
 use DomainException;
 
 /**
@@ -55,7 +54,7 @@ class ListingPricer
         return self::packedGrams($variant) !== null && self::boxCm($variant) !== null;
     }
 
-    public function boxFor(ProductVariant $variant): ?BoxShippingEstimateDto
+    public function boxFor(ProductVariant $variant): ?ChargeableWeight
     {
         $box = self::boxCm($variant);
         $grams = self::packedGrams($variant);

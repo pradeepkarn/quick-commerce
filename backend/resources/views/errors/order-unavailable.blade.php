@@ -1,5 +1,5 @@
 {{-- An order that was removed, or that this visitor can no longer see (docs/prompts/order-admin-actions.md) --}}
-@component('layouts.storefront', ['seo' => \App\SEO\SeoData::make(title: 'Order not available', robots: 'noindex, nofollow')])
+@component('layouts.storefront', ['seo' => \App\Support\SeoData::make(title: 'Order not available', robots: 'noindex, nofollow')])
     <div class="mx-auto max-w-xl px-4 py-20 text-center" data-test="order-unavailable">
         <h1 class="text-2xl font-black tracking-tight text-zinc-900 dark:text-white">Order not available</h1>
         <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-400">This order is no longer available. If you think this is a mistake, please contact our support team.</p>

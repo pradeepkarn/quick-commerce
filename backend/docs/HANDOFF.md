@@ -29,14 +29,12 @@ starting with sellers first (target 10 to 15 sellers, 300+ products), then buyer
 ## Rules that will hurt you if you skip them
 
 1. **Delete `bootstrap/cache/config.php` before any test run.** A cached config made tests wipe the real local database on 2026-11-01.
-2. **Never run `catalog-import:run --apply` without the owner's go.** A dry run is fine.
 3. **Local data is the owner's real catalogue.** Don't run demo seeders against it. Remove anything temporary you add and confirm it's gone.
 4. **Keep PHPStan at 0 errors with no baseline.** Level 7. Don't suppress errors. The only ignores are `trait.unused` for traits used only by single-file components (`phpstan.neon`).
 5. **`composer ci:check`** is the same as CI: config:clear, Pint, PHPStan, tests. Keep it green. 1241 tests pass at `61f07cf`.
 6. **MariaDB differs from SQLite.** Index names are limited to 64 characters. Test anything MariaDB-specific on a throwaway mysqld on port 3307, never XAMPP's own data, which is corrupt.
 7. **`public/build` is committed**, because the server has no Node. Run `npm run build` and commit when CSS or JS changes.
 8. **Any new code that emails customers must handle a null email.** Customers can sign up by phone.
-9. **Anything setting `products.personalisation` must go through `PersonalisationRules`.** No seller may ask customers for ID, bank, OTP or contact details.
 10. **When you change how a module works, update its page in `docs/modules/` in the same commit.** `npm run docs:stale` lists pages whose code changed since they were checked; `npm run docs:dev` shows the docs site. See `docs/keeping-docs-updated.md`.
 
 ## Traps
@@ -55,17 +53,14 @@ starting with sellers first (target 10 to 15 sellers, 300+ products), then buyer
 | Returns phases A and B | merged |
 | Support phases 1 to 3 (`App\Helpdesk`, anonymous relay, grievance officer) | `docs/prompts/support.md` |
 | Search S1 (database engine) | `docs/prompts/search.md` |
-| SEO, admin-editable SEO, CMS page SEO | `docs/prompts/seo-admin.md` |
-| Phone OTP (off by default) and Google sign-in (hidden until keys are set) | `docs/sms-otp.md`, `docs/google-login.md` |
-| Catalog import, catalogue cleanup, 53 lamps held back | `docs/imports/originitems.md` |
-| Personalised products and their rules | `docs/personalisation-rules.md` |
+| Phone OTP (off by default) | `docs/sms-otp.md` |
 | Product declarations D1 to D4 | `docs/prompts/product-declarations.md` |
 
 ## Not confirmed
 
 - **Staging migrations:** the owner was given the commands, but hasn't confirmed running them after `61f07cf`. Until then, `/products` fails without `2026_11_04_000000_create_seller_product_declarations`, and orders fail without `2026_11_05_000000_add_declaration_to_order_items`. Ask first.
-- **Seller forms in a real browser:** the "Made to order" box and the "Declarations" form have only been covered by tests. There is no seller login on local data. The owner can try them on staging. A personalisation field called "Mobile number" should be refused.
-- **Admin screens in a real browser:** QC "Seller Declarations", "Made to order", "Declared when ordered" and the category BIS switch are covered by tests only.
+- **Seller forms in a real browser:** the "Declarations" form has only been covered by tests. There is no seller login on local data.
+- **Admin screens in a real browser:** QC "Seller Declarations", "Declared when ordered" and the category BIS switch are covered by tests only.
 
 ## Waiting on the owner
 
@@ -73,8 +68,7 @@ starting with sellers first (target 10 to 15 sellers, 300+ products), then buyer
 2. Set `CATALOG_DECLARATIONS_REQUIRED_FROM`. Blank means undeclared listings keep selling.
 3. Switch on "BIS licence required" for Learning Toy, Musical Toy, Action Figure, Baby Rattle, Role Play Toy, Vehicle Pull Along and Stacking Toy (11 live products).
 4. CA answers for every **[CA]** item in the declarations spec, including the unit sale price format and whether "sortable" means sorting the products.
-5. Share the seller review page for the 53 hidden lamps: https://claude.ai/artifact/5haWRvrvtmFXmUqMd5daJB (private to the first account, so it may need sharing or rebuilding). When the seller replies, add clean text for confirmed SKUs in `database/data/originitems-content.php` and remove them from `hidden`.
-6. Pick an SMS provider, and set up Google sign-in keys.
+6. Pick an SMS provider.
 7. Replace sellers' demo GSTIN, PAN and bank details, check demo HSN 4421 for MDF items, and fix Giftkidukan's placeholder stock of 1000.
 
 ## What to build next

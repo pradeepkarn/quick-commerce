@@ -292,15 +292,6 @@ new #[Layout('layouts.admin')] #[Title('Manage Categories')] class extends Compo
                                             </svg>
                                         </button>
                                     @endif
-@can('seo.manage')
-                                        <button type="button" title="SEO" data-test="seo-button"
-                                                wire:click="$dispatch('open-seo-editor', { type: 'category', key: {{ $cat->id }} })"
-                                                class="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white">
-                                            <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"/>
-                                            </svg>
-                                        </button>
-                                    @endcan
                                     <button wire:click="openEditModal({{ $cat->id }})" type="button" title="Edit category"
                                             class="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white">
                                         <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -380,8 +371,5 @@ new #[Layout('layouts.admin')] #[Title('Manage Categories')] class extends Compo
         </div>
     @endif
 
-    @can('seo.manage')
-        <livewire:admin.seo-editor />
-    @endcan
 </div>
 

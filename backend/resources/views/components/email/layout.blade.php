@@ -95,7 +95,7 @@
                             &nbsp;·&nbsp;
                             <a href="{{ $helpUrl }}" style="color: {{ $green }}; text-decoration: none;">{{ $helpLabel }}</a>
                             <br>
-                            © {{ date('Y') }} {{ brand_name() }}. Toys, baby gifts and personalised lamps.
+                            © {{ date('Y') }} {{ brand_name() }}.
                         </td>
                     </tr>
                 </table>

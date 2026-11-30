@@ -180,16 +180,6 @@ test('non-returnable verticals only accept damaged, defective, wrong or missing 
     expect($request->reason)->toBe(ReturnReason::Damaged);
 });
 
-test('a personalised item can only come back damaged, defective, wrong or missing, as the Returns page says', function () {
-    $this->toy->update(['personalisation' => ['fields' => [['label' => 'Name', 'value' => 'Aarav']]]]);
-
-    expect(fn () => ($this->request)([$this->toy->id => 1], ReturnReason::ChangedMind))
-        ->toThrow(DomainException::class, 'Robot can only be returned if it arrived damaged');
-
-    $request = ($this->request)([$this->toy->id => 1], ReturnReason::Defective, [UploadedFile::fake()->image('robot.jpg')]);
-    expect($request->reason)->toBe(ReturnReason::Defective);
-});
-
 test('claims need 1 to 5 JPG, PNG or WebP photos, stored on the private disk', function (array $photos, bool $ok) {
     if (! $ok) {
         expect(fn () => ($this->request)([$this->toy->id => 1], ReturnReason::Defective, $photos))->toThrow(ValidationException::class);

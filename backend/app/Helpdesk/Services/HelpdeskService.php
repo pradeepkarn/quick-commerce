@@ -69,21 +69,6 @@ class HelpdeskService
     }
 
     /**
-     * The support case for a bulk or corporate enquiry (docs/prompts/bulk-orders.md): its first message is the
-     * enquiry summary, and the enquiry's files stay with the enquiry. Opened only by the enquiry form.
-     */
-    public function openEnquiryTicket(User $user, string $subject, string $body): SupportTicket
-    {
-        $subject = Str::limit(trim($subject), (int) config('helpdesk.subject_max'), '');
-        $body = Str::limit(trim($body), (int) config('helpdesk.body_max'), '');
-
-        return $this->createTicket($user, [
-            'requester_type' => RequesterType::Customer,
-            'requester_name' => $user->name,
-        ], TicketCategory::BulkEnquiry, $subject, $body, []);
-    }
-
-    /**
      * A ticket from the seller who owns $user's store, optionally about one of their packages.
      *
      * @param  array<int, UploadedFile>  $attachments

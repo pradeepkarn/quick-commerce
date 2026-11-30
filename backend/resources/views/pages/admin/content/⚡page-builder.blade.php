@@ -15,8 +15,7 @@ use App\Content\Sections\SectionTypeRegistry;
 use App\Content\Services\MediaUploadService;
 use App\Content\Services\PageImportService;
 use App\Content\Services\PagePublishService;
-use App\SEO\SeoData;
-use App\SEO\Services\SeoDefaults;
+use App\Support\SeoData;
 use App\Services\AdminActivityLogger;
 use App\Support\AdminPermissions;
 use Illuminate\Support\Carbon;
@@ -604,7 +603,7 @@ new #[Layout('layouts.admin')] #[Title('Page Builder')] class extends Component 
     public function seoPreview(): array
     {
         $page = $this->page;
-        $defaults = app(SeoDefaults::class)->contentPage($page);
+        $defaults = ['title' => $page->title, 'description' => null];
         $seo = SeoData::make(
             title: SeoData::plainText($this->seoTitle) ?? $defaults['title'],
             description: SeoData::plainText($this->seoDescription) ?? $defaults['description'],

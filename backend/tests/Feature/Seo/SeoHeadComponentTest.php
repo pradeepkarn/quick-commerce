@@ -20,7 +20,7 @@ use App\Models\ProductVariant;
 use App\Models\SellerProfile;
 use App\Models\User;
 use App\Models\Vertical;
-use App\SEO\SeoData;
+use App\Support\SeoData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -221,22 +221,5 @@ class SeoHeadComponentTest extends TestCase
         $resPaginated->assertOk();
         $resPaginated->assertSee('<link rel="canonical" href="'.route('products.index').'">', false);
         $resPaginated->assertSee('<meta name="robots" content="noindex, follow">', false);
-    }
-
-    public function test_seller_show_page_seo_head(): void
-    {
-        $sellerUser = User::factory()->create();
-        $seller = SellerProfile::factory()->create([
-            'user_id' => $sellerUser->id,
-            'store_name' => 'Vintage Hub',
-            'store_slug' => 'vintage-hub',
-            'status' => SellerStatus::Approved,
-        ]);
-
-        $res = $this->get(route('sellers.show', ['slug' => 'vintage-hub']));
-        $res->assertOk();
-        $res->assertSee('<title>Vintage Hub - '.brand_name().'</title>', false);
-        $res->assertSee('<link rel="canonical" href="'.route('sellers.show', ['slug' => 'vintage-hub']).'">', false);
-        $res->assertSee('<meta name="robots" content="index, follow, max-image-preview:large">', false);
     }
 }

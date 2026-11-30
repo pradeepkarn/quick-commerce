@@ -80,23 +80,12 @@
                 viewable
             />
 
-            {{-- Offers by email: optional and unticked (docs/prompts/brevo.md) --}}
-            <label class="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-300">
-                <input type="checkbox" name="marketing_email" value="1" @checked(old('marketing_email')) class="mt-0.5 size-4 rounded border-zinc-300" data-test="register-marketing-email" />
-                <span>Email me offers and new arrivals from {{ brand_name() }}. Unsubscribe anytime.</span>
-            </label>
-
             <div class="flex items-center justify-end">
                 <flux:button type="submit" variant="primary" class="w-full" data-test="register-user-button">
                     {{ __('Create account') }}
                 </flux:button>
             </div>
         </form>
-
-        @if (\App\Http\Controllers\Auth\GoogleLoginController::enabled())
-            <div class="flex items-center gap-3 text-xs text-zinc-400"><span class="h-px flex-1 bg-zinc-200 dark:bg-zinc-700"></span>{{ __('or') }}<span class="h-px flex-1 bg-zinc-200 dark:bg-zinc-700"></span></div>
-            <x-google-sign-in />
-        @endif
 
         <div class="space-x-1 rtl:space-x-reverse text-center text-sm text-zinc-600 dark:text-zinc-400">
             <span>{{ __('Already have an account?') }}</span>

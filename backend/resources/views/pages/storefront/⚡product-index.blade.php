@@ -3,8 +3,6 @@
 namespace App\Livewire\Storefront;
 
 use App\Catalog\Services\DeclarationService;
-use App\Catalog\Services\HomeFocus;
-use App\Catalog\Support\CategoryLandings;
 use App\Catalog\Support\Countries;
 use App\Enums\BrandStatus;
 use App\Enums\ListingStatus;
@@ -12,17 +10,13 @@ use App\Enums\ProductImageStatus;
 use App\Enums\ProductQcStatus;
 use App\Enums\SellerStatus;
 use App\Enums\VariantQcStatus;
-use App\Insights\VisitorTracker;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Vertical;
 use App\Search\Contracts\ProductSearchInterface;
 use App\Search\DTOs\SearchResult;
-use App\SEO\Enums\SeoSubjectType;
-use App\SEO\SeoData;
-use App\SEO\Services\SeoDefaults;
-use App\SEO\Services\SeoResolver;
+use App\Support\SeoData;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -48,10 +42,6 @@ new #[Layout('layouts.storefront')] class extends Component
 
     #[Url(except: '')]
     public string $vertical = '';
-
-    /** A lamp collection from the home page (docs/prompts/home-lamps.md), e.g. devotional */
-    #[Url(except: '')]
-    public string $collection = '';
 
     #[Url(except: [])]
     public array $brands = [];
@@ -79,34 +69,7 @@ new #[Layout('layouts.storefront')] class extends Component
     #[Url(except: 'featured')]
     public string $sort = 'featured';
 
-    /**
-     * The product type whose landing page this is ("/table-lamps", App\Catalog\Support\CategoryLandings), or ''
-     * on the plain list. Set by the route.
-     */
-    #[Locked]
-    public string $landing = '';
-
     /** The search and category last recorded for visitor insights, so other filter changes do not repeat them */
-    #[Locked]
-    public string $insightsTracked = '';
-
-    /**
-     * Visitor insights (docs/prompts/visitor-insights.md): a search with how many products were found, and the
-     * category or vertical browsed. Recorded once per change of words or category.
-     */
-    public function rendered(): void
-    {
-        $key = trim($this->q).'|'.$this->category.'|'.$this->vertical;
-        if ($key === $this->insightsTracked || $key === '||') {
-            $this->insightsTracked = $key;
-
-            return;
-        }
-        $this->insightsTracked = $key;
-
-        app(VisitorTracker::class)->recordBrowse($this->q, $this->category, $this->vertical, fn () => $this->products->total());
-    }
-
     public function updatedQ(): void
     {
         $this->resetPage();
@@ -131,10 +94,9 @@ new #[Layout('layouts.storefront')] class extends Component
         $this->resetPage();
     }
 
-    public function mount(string $landing = ''): void
+    public function mount(): void
     {
         $this->keepFilterShapes();
-        $this->openLanding($landing);
 
         // Old or made-up links (?category=electronics) would title the page with that word over every product
         if ($this->category !== '' && ! Category::where('slug', $this->category)->where('is_active', true)->exists()) {
@@ -143,46 +105,11 @@ new #[Layout('layouts.storefront')] class extends Component
         if ($this->vertical !== '' && ! Vertical::where('slug', $this->vertical)->where('is_active', true)->exists()) {
             $this->vertical = '';
         }
-        if ($this->collection !== '' && app(HomeFocus::class)->idsFor($this->collection) === null) {
-            $this->collection = '';
-        }
     }
 
     public function hydrate(): void
     {
         $this->keepFilterShapes();
-    }
-
-    /**
-     * On a landing address the product type is chosen by the page itself, and is left out of the address
-     * ("/table-lamps", not "/table-lamps?vertical=table-lamps").
-     */
-    private function openLanding(string $landing): void
-    {
-        if ($landing === '' || CategoryLandings::for($landing) === null || ! Vertical::where('slug', $landing)->where('is_active', true)->exists()) {
-            return;
-        }
-
-        $this->landing = $landing;
-        if ($this->vertical === '' && $this->category === '') {
-            $this->vertical = $landing;
-        }
-
-        foreach ($this->getAttributes() as $attribute) {
-            if ($attribute instanceof BaseUrl && $attribute->getName() === 'vertical') {
-                $attribute->except = $landing;
-            }
-        }
-    }
-
-    /**
-     * Choosing another category or type on a landing address moves to the plain list, keeping every filter.
-     */
-    public function rendering(): void
-    {
-        if ($this->landing !== '' && $this->vertical !== $this->landing) {
-            $this->redirect(route('products.index', $this->listQuery()), navigate: true);
-        }
     }
 
     /**
@@ -196,7 +123,6 @@ new #[Layout('layouts.storefront')] class extends Component
             'q' => $this->q,
             'category' => $this->category,
             'vertical' => $this->vertical,
-            'collection' => $this->collection,
             'brands' => $this->brands,
             'countries' => $this->countries,
             'min_price' => $this->min_price,
@@ -209,7 +135,7 @@ new #[Layout('layouts.storefront')] class extends Component
     }
 
     /**
-     * Searched, filtered, sorted or past the first page: such views are not indexed and show no landing content.
+     * Searched, filtered, sorted or past the first page: such views are not indexed.
      */
     protected function isFilteredOrSorted(): bool
     {
@@ -222,46 +148,6 @@ new #[Layout('layouts.storefront')] class extends Component
             || ! empty($this->attrs)
             || ($this->sort !== 'featured')
             || ($this->getPage() > 1);
-    }
-
-    /**
-     * The landing content for this view, or null when this is not a landing address or a filter is on.
-     *
-     * @return array{heading: string, intro: string, title: string, description: string, guide: list<array{heading: string, text: string}>, faq: list<array{q: string, a: string}>, from_price: int|null, links: list<array{title: string, url: string}>}|null
-     */
-    #[Computed]
-    public function landingPage(): ?array
-    {
-        if ($this->landing === '' || $this->vertical !== $this->landing || $this->category !== '' || $this->collection !== '' || ! empty($this->countries) || $this->isFilteredOrSorted()) {
-            return null;
-        }
-        $landing = CategoryLandings::for($this->landing);
-        if ($landing === null) {
-            return null;
-        }
-
-        // Lowest price on sale in this type, in paise: shown live, never typed into the text
-        $fromPrice = Product::query()
-            ->where('vertical_id', Vertical::where('slug', $this->landing)->value('id'))
-            ->where('qc_status', ProductQcStatus::Approved)
-            ->whereNotNull('buy_box_listing_id')
-            ->min('min_price');
-
-        $links = [];
-        foreach (app(HomeFocus::class)->collections() as $key => $collection) {
-            $links[] = ['title' => $collection['title'], 'url' => route('products.index', ['collection' => $key])];
-        }
-
-        return [
-            'heading' => $landing['heading'],
-            'intro' => $landing['intro'],
-            'title' => $landing['title'],
-            'description' => $landing['description'],
-            'guide' => $landing['guide'],
-            'faq' => $landing['faq'],
-            'from_price' => $fromPrice !== null ? (int) $fromPrice : null,
-            'links' => $links,
-        ];
     }
 
     /**
@@ -400,8 +286,6 @@ new #[Layout('layouts.storefront')] class extends Component
         } elseif ($filterKey === 'vertical') {
             $this->vertical = '';
             $this->attrs = [];
-        } elseif ($filterKey === 'collection') {
-            $this->collection = '';
         } elseif ($filterKey === 'price') {
             $this->min_price = null;
             $this->max_price = null;
@@ -421,7 +305,6 @@ new #[Layout('layouts.storefront')] class extends Component
 
     public function resetFilters(): void
     {
-        $this->collection = '';
         $this->category = '';
         $this->vertical = '';
         $this->brands = [];
@@ -451,12 +334,6 @@ new #[Layout('layouts.storefront')] class extends Component
     public function categoryName(): string
     {
         return $this->category === '' ? '' : (string) (Category::where('slug', $this->category)->value('name') ?? ucwords(str_replace('-', ' ', $this->category)));
-    }
-
-    #[Computed]
-    public function collectionName(): string
-    {
-        return $this->collection === '' ? '' : (string) (HomeFocus::COLLECTIONS[$this->collection]['title'] ?? '');
     }
 
     #[Computed]
@@ -566,8 +443,7 @@ new #[Layout('layouts.storefront')] class extends Component
         $filters = $this->normalizeFilters($this->filterState());
 
         return (int) filled($filters['category'])
-            + (int) filled($this->collection)
-            + (int) (filled($filters['vertical']) && $filters['vertical'] !== $this->landing)
+            + (int) filled($filters['vertical'])
             + count($filters['brands'])
             + count($filters['countries'])
             + (int) (filled($filters['min_price']) || filled($filters['max_price']))
@@ -922,14 +798,6 @@ new #[Layout('layouts.storefront')] class extends Component
             $query->whereIntegerInRaw('id', $searchResult->productIds);
         }
 
-        // 0b. A home page collection: the products it names
-        if ($this->collection !== '') {
-            $collectionIds = app(HomeFocus::class)->idsFor($this->collection);
-            if ($collectionIds !== null) {
-                $query->whereIntegerInRaw('id', $collectionIds);
-            }
-        }
-
         // 1. Category & Vertical Filter
         if (filled($filters['vertical'])) {
             $query->whereHas('vertical', fn ($q) => $q->where('slug', $filters['vertical']));
@@ -1104,56 +972,22 @@ new #[Layout('layouts.storefront')] class extends Component
     #[Computed]
     public function seo(): SeoData
     {
-        $isFilteredOrSorted = $this->isFilteredOrSorted();
-
-        $robots = $isFilteredOrSorted ? 'noindex, follow' : 'index, follow, max-image-preview:large';
-
-        $seoDefaults = app(SeoDefaults::class);
-        // Whose admin-set SEO applies: the vertical's, the category's, or the "All products" page's
-        $subject = [SeoSubjectType::Route, 'products.index'];
-        ['title' => $title, 'description' => $desc] = $seoDefaults->route('products.index');
+        $title = 'All products';
         $canonical = route('products.index');
 
-        if (filled($this->vertical)) {
-            $vert = Vertical::where('slug', $this->vertical)->first();
-            if ($vert) {
-                ['title' => $title, 'description' => $desc] = $seoDefaults->vertical($vert);
-                $canonical = CategoryLandings::verticalUrl($vert->slug);
-                $subject = [SeoSubjectType::Vertical, $vert->id];
-            }
-        } elseif (filled($this->category)) {
-            $cat = Category::where('slug', $this->category)->first();
-            if ($cat) {
-                ['title' => $title, 'description' => $desc] = $seoDefaults->category($cat);
-                $canonical = route('products.index', ['category' => $cat->slug]);
-                $subject = [SeoSubjectType::Category, $cat->id];
-            }
+        if (filled($this->vertical) && ($vert = Vertical::where('slug', $this->vertical)->first())) {
+            $title = $vert->name;
+            $canonical = route('products.index', ['vertical' => $vert->slug]);
+        } elseif (filled($this->category) && ($cat = Category::where('slug', $this->category)->first())) {
+            $title = $cat->name;
+            $canonical = route('products.index', ['category' => $cat->slug]);
         }
 
-        // A landing page brings its own title and description, and its questions as FAQ structured data
-        $schema = [];
-        if ($landing = $this->landingPage) {
-            $title = $landing['title'];
-            $desc = $landing['description'];
-            $schema[] = [
-                '@context' => 'https://schema.org',
-                '@type' => 'FAQPage',
-                'mainEntity' => array_map(fn (array $item) => [
-                    '@type' => 'Question',
-                    'name' => $item['q'],
-                    'acceptedAnswer' => ['@type' => 'Answer', 'text' => $item['a']],
-                ], $landing['faq']),
-            ];
-        }
-
-        return app(SeoResolver::class)->apply($subject[0], $subject[1], SeoData::make(
+        return SeoData::make(
             title: $title,
-            description: $desc,
             canonical: $canonical,
-            robots: $robots,
-            ogType: 'website',
-            schema: $schema,
-        ));
+            robots: $this->isFilteredOrSorted() ? 'noindex, follow' : 'index, follow, max-image-preview:large',
+        );
     }
 }; ?>
 
@@ -1317,14 +1151,10 @@ new #[Layout('layouts.storefront')] class extends Component
             <h1 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">
                 @if ($this->searchResult)
                     Results for "{{ $this->searchResult->query }}"
-                @elseif ($this->landingPage)
-                    {{ $this->landingPage['heading'] }}
                 @elseif ($vertical)
                     {{ $this->verticalName }}
                 @elseif ($category)
                     {{ $this->categoryName }}
-                @elseif ($collection)
-                    {{ $this->collectionName }}
                 @else
                     All Products
                 @endif
@@ -1356,32 +1186,10 @@ new #[Layout('layouts.storefront')] class extends Component
         </div>
     </div>
 
-    {{-- Landing page (CategoryLandings): what these products are, and ways in. Hidden once a filter is on. --}}
-    @if ($this->landingPage)
-        <div class="mb-6 space-y-3" data-test="landing-intro">
-            <p class="max-w-3xl text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-                {{ $this->landingPage['intro'] }}
-                @if ($this->landingPage['from_price'])
-                    <span class="font-semibold text-zinc-900 dark:text-white">Prices start at ₹{{ number_format($this->landingPage['from_price'] / 100) }}.</span>
-                @endif
-            </p>
-            @if ($this->landingPage['links'] !== [])
-                <div class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 [&>*]:shrink-0">
-                    @foreach ($this->landingPage['links'] as $link)
-                        <a href="{{ $link['url'] }}" wire:navigate class="rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-                            {{ $link['title'] }}
-                        </a>
-                    @endforeach
-                </div>
-            @endif
-        </div>
-    @endif
-
     <!-- Active Filter Badges -->
     @php
-        // On a landing address the product type is the page itself, not a filter someone chose
-        $verticalIsFilter = filled($this->vertical) && $this->vertical !== $this->landing;
-        $hasActiveFilters = filled($this->collection) || filled($this->category) || $verticalIsFilter || ! empty($this->brands) || ! empty($this->selectedCountries) || filled($this->min_price) || filled($this->max_price) || filled($this->min_discount) || $this->in_stock || ! empty($this->attrs);
+        $verticalIsFilter = filled($this->vertical);
+        $hasActiveFilters = filled($this->category) || $verticalIsFilter || ! empty($this->brands) || ! empty($this->selectedCountries) || filled($this->min_price) || filled($this->max_price) || filled($this->min_discount) || $this->in_stock || ! empty($this->attrs);
     @endphp
 
     @if ($hasActiveFilters)
@@ -1389,16 +1197,6 @@ new #[Layout('layouts.storefront')] class extends Component
         <div class="-mx-4 mb-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:mb-6 lg:flex-wrap lg:overflow-visible lg:px-0 lg:pb-0 [&>*]:shrink-0 [&>*]:whitespace-nowrap">
             <span class="hidden text-xs font-medium text-zinc-500 lg:inline dark:text-zinc-400">Active filters:</span>
 
-            @if ($collection)
-                <button
-                    wire:click="clearFilter('collection')"
-                    data-test="collection-chip"
-                    class="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
-                >
-                    <span>Collection: {{ $this->collectionName }}</span>
-                    <span class="text-zinc-400 hover:text-zinc-600">&times;</span>
-                </button>
-            @endif
 
             @if ($category)
                 <button
@@ -1743,33 +1541,6 @@ new #[Layout('layouts.storefront')] class extends Component
         </main>
     </div>
 
-    {{-- Landing page: a short buying guide and the questions buyers ask, below the products --}}
-    @if ($this->landingPage)
-        <section class="mt-12 border-t border-zinc-200 pt-8 dark:border-zinc-800" data-test="landing-guide">
-            <h2 class="text-xl font-bold tracking-tight text-zinc-900 dark:text-white">How to choose</h2>
-            <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                @foreach ($this->landingPage['guide'] as $block)
-                    <div class="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-                        <h3 class="font-semibold text-zinc-900 dark:text-white">{{ $block['heading'] }}</h3>
-                        <p class="mt-1.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">{{ $block['text'] }}</p>
-                    </div>
-                @endforeach
-            </div>
-
-            <h2 class="mt-10 text-xl font-bold tracking-tight text-zinc-900 dark:text-white">Questions buyers ask</h2>
-            <div class="mt-3 max-w-3xl divide-y divide-zinc-200 dark:divide-zinc-800" data-test="landing-faq">
-                @foreach ($this->landingPage['faq'] as $item)
-                    <details class="group py-3">
-                        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-zinc-900 dark:text-white">
-                            {{ $item['q'] }}
-                            <span class="text-zinc-400 transition group-open:rotate-45" aria-hidden="true">+</span>
-                        </summary>
-                        <p class="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">{{ $item['a'] }}</p>
-                    </details>
-                @endforeach
-            </div>
-        </section>
-    @endif
 
     <!-- Mobile Sort | Filter bar -->
     <div class="fixed inset-x-0 bottom-0 max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 grid grid-cols-2 border-t border-zinc-200 bg-white/95 md:pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden dark:border-zinc-800 dark:bg-zinc-900/95">

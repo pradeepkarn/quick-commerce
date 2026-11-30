@@ -764,7 +764,6 @@ new #[Layout('layouts.admin')] #[Title('Order Details')] class extends Component
                                                         <div class="text-[11px] text-zinc-500">{{ $item->variant_title }}</div>
                                                     @endif
                                                     <div class="text-[10px] text-zinc-400">SKU: {{ $item->sku }} • UPID: {{ $item->upid }}</div>
-                                                    <x-personalisation-details :personalisation="$item->personalisation" compact class="mt-1" />
                                                     @if ($item->declaration)
                                                         <details class="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400" data-test="order-item-declaration">
                                                             <summary class="cursor-pointer font-semibold">Declared when ordered</summary>

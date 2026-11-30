@@ -3,10 +3,7 @@
 namespace App\Livewire\Storefront;
 
 use App\Helpdesk\Services\GrievanceOfficerService;
-use App\SEO\Enums\SeoSubjectType;
-use App\SEO\SeoData;
-use App\SEO\Services\SeoDefaults;
-use App\SEO\Services\SeoResolver;
+use App\Support\SeoData;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -30,14 +27,11 @@ new #[Layout('layouts.storefront')] class extends Component {
     #[Computed]
     public function seo(): SeoData
     {
-        $defaults = app(SeoDefaults::class)->route('grievance-officer');
-
-        return app(SeoResolver::class)->apply(SeoSubjectType::Route, 'grievance-officer', SeoData::make(
-            title: $defaults['title'],
-            description: $defaults['description'],
+        return SeoData::make(
+            title: 'Grievance Officer',
+            description: 'How to reach '.brand_name().'\'s Grievance Officer with a complaint.',
             canonical: route('grievance-officer'),
-            robots: 'index, follow, max-image-preview:large',
-        ));
+        );
     }
 }; ?>
 

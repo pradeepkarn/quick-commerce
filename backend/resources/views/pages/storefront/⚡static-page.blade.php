@@ -5,7 +5,7 @@ namespace App\Livewire\Storefront;
 use App\Content\Enums\PageStatus;
 use App\Content\Models\ContentPage;
 use App\Content\Services\PageResolver;
-use App\SEO\SeoData;
+use App\Support\SeoData;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Component;

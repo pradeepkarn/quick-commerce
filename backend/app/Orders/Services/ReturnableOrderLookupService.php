@@ -38,7 +38,7 @@ class ReturnableOrderLookupService implements ReturnableOrderLookupInterface
                 unitPricePaise: (int) $item->unit_price,
                 // Made to order with the customer's own details: only damaged, defective, wrong or missing items
                 // can come back (the Returns page says so)
-                isReturnable: ($vertical->is_returnable ?? true) && empty($item->personalisation),
+                isReturnable: ($vertical->is_returnable ?? true),
             );
         }
 

@@ -21,7 +21,7 @@ function expectBranded(string $html): void
         ->toContain('alt="'.brand_name().'"')                  // the logo
         ->toContain(EmailTheme::YELLOW)->toContain(EmailTheme::CORAL)->toContain(EmailTheme::LEAF)->toContain(EmailTheme::SKY) // stripe
         ->toContain(EmailTheme::GREEN)                          // headings and buttons
-        ->toContain('Toys, baby gifts and personalised lamps.') // footer
+        ->toContain('© '.date('Y').' '.brand_name().'.') // footer
         ->not->toContain('laravel.com')
         ->not->toContain('#18181b')
         ->not->toContain('#2563eb');

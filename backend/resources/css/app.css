@@ -226,25 +226,3 @@ select:focus[data-flux-control] {
     border-top-color: rgb(245 158 11);
     animation: kh-busy-spin 0.7s linear infinite;
 }
-
-/* Wishlist heart: beats while a save or removal is on its way (resources/views/components/wishlist/heart.blade.php) */
-.kh-heartbeat {
-    animation: kh-heartbeat 0.8s ease-in-out infinite;
-    transform-origin: center;
-}
-
-@keyframes kh-heartbeat {
-    0%, 100% { transform: scale(1); }
-    15% { transform: scale(1.3); }
-    30% { transform: scale(1); }
-    45% { transform: scale(1.18); }
-    60% { transform: scale(1); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .kh-heartbeat {
-        animation: none;
-        opacity: 0.6;
-    }
-}
-

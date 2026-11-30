@@ -32,7 +32,6 @@ class PurgeDemoDataCommand extends Command
     protected const TABLES = [
         // Children before the rows they point at, so the order is safe even with foreign keys enforced
         'support_ticket_reads', 'support_ticket_messages', 'support_tickets',
-        'catalog_import_entries', 'catalog_import_links', 'catalog_import_runs',
         'customer_refund_items', 'customer_refunds', 'return_request_items', 'return_requests', 'platform_losses',
         'courier_claims', 'rto_intake_reports', 'undelivered_items', 'shipment_events', 'shipment_items', 'shipments',
         'seller_ledger_entries', 'seller_payouts', 'seller_payout_batches', 'seller_order_settlements',

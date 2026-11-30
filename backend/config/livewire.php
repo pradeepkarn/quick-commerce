@@ -15,13 +15,13 @@ return [
     ],
 
     /*
-    | Temporary uploads accept up to the product video limit (docs/prompts/product-videos.md). Each field still
-    | checks its own type and size as soon as the file arrives (photos 10 MB, videos 100 MB).
+    | Temporary uploads accept up to the photo limit. Each field still checks its own type and size as soon as
+    | the file arrives (photos 10 MB).
     */
     'temporary_file_upload' => [
         'disk' => env('LIVEWIRE_TEMPORARY_FILE_UPLOAD_DISK'),
-        // A little above the video limit, so an oversized video gets the field's own clear message
-        'rules' => ['required', 'file', 'max:'.(((int) env('PRODUCT_VIDEO_MAX_MB', 100) + 10) * 1024)],
+        // A little above the photo limit, so an oversized photo gets the field's own clear message
+        'rules' => ['required', 'file', 'max:'.(12 * 1024)],
         'directory' => null,
         'middleware' => null,
         // Files a temporary preview link may show. No SVG: an SVG can carry scripts, and the preview is served
@@ -31,7 +31,7 @@ return [
             'mov', 'avi', 'wmv', 'mp3', 'm4a',
             'jpg', 'jpeg', 'mpga', 'webp', 'wma',
         ],
-        'max_upload_time' => 15, // minutes: a 100 MB video on a slow connection
+        'max_upload_time' => 5, // minutes
         'cleanup' => true,
     ],
 

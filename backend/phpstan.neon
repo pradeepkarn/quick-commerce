@@ -18,7 +18,4 @@ parameters:
         -
             identifier: trait.unused
             paths:
-                - app/SEO/Support/PicksShareImage.php
-                - app/Personalisation/EditsPersonalisationFields.php
                 - app/Catalog/Support/EditsDeclaration.php
-                - app/Catalog/Support/ManagesProductVideo.php

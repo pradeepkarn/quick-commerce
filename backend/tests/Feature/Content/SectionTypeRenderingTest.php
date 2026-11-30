@@ -388,22 +388,6 @@ test('rich_text renders markdown sanitized HTML content', function () {
         ->and($html)->toContain('max-w-5xl');
 });
 
-test('HTTP GET / renders the seeded storefront home page with sections and images', function () {
-    Artisan::call('db:seed', ['--class' => 'ContentSeeder']);
-
-    $response = $this->get('/');
-
-    $response->assertOk()
-        ->assertSee('data-section-type="hero_carousel"', false)
-        ->assertSee('Shop from verified sellers')
-        ->assertSee('Pay when it arrives')
-        ->assertSee('<picture>', false)
-        // The demo no longer seeds a fake countdown, invented discounts or brand tiles; live data covers those
-        ->assertDontSee('data-section-type="countdown"', false)
-        ->assertDontSee('data-section-type="promo_card_carousel"', false)
-        ->assertDontSee('data-section-type="brand_tiles"', false);
-});
-
 test('HTTP GET /pages/about-us renders seeded static page with markdown content', function () {
     Artisan::call('db:seed', ['--class' => 'ContentSeeder']);
 

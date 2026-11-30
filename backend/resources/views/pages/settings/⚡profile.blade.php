@@ -1,7 +1,6 @@
 <?php
 
 use App\Concerns\ProfileValidationRules;
-use App\Marketing\MarketingConsents;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
@@ -16,9 +15,6 @@ new #[Title('Profile settings')] class extends Component {
     public string $name = '';
     public string $email = '';
 
-    // Offers by email (docs/prompts/brevo.md)
-    public bool $marketingEmail = false;
-
     /**
      * Mount the component.
      */
@@ -26,22 +22,6 @@ new #[Title('Profile settings')] class extends Component {
     {
         $this->name = Auth::user()->name;
         $this->email = (string) Auth::user()->email;
-        $this->marketingEmail = (bool) Auth::user()->marketing_email;
-    }
-
-    /** The "Offers by email" switch saves at once. */
-    public function updatedMarketingEmail(bool $value, MarketingConsents $consents): void
-    {
-        $user = Auth::user();
-        if (blank($user->email)) {
-            $this->marketingEmail = false;
-            Flux::toast(variant: 'warning', text: __('Add your email address first.'));
-
-            return;
-        }
-
-        $consents->setForUser($user, $value, 'settings');
-        Flux::toast(variant: 'success', text: $value ? __('You will get offers by email.') : __('You will no longer get offers by email.'));
     }
 
     /**
@@ -57,27 +37,12 @@ new #[Title('Profile settings')] class extends Component {
 
         $user->fill($validated);
 
-        $oldEmail = $user->getOriginal('email');
         $emailChanged = $user->isDirty('email');
         if ($emailChanged) {
             $user->email_verified_at = null;
         }
 
         $user->save();
-
-        // Offers follow the new address: the old one is unsubscribed in Brevo, the new one added
-        if ($emailChanged && $user->marketing_email) {
-            $consents = app(MarketingConsents::class);
-            if (filled($oldEmail)) {
-                $consents->queueSync((string) $oldEmail);
-            }
-            if (filled($user->email)) {
-                $consents->queueSync((string) $user->email);
-            } else {
-                $consents->setForUser($user, false, 'settings');
-                $this->marketingEmail = false;
-            }
-        }
 
         Flux::toast(variant: 'success', text: __('Profile updated.'));
     }
@@ -150,9 +115,6 @@ new #[Title('Profile settings')] class extends Component {
                     </div>
                 @endif
             </div>
-
-            <flux:switch wire:model.live="marketingEmail" :label="__('Offers by email')"
-                         :description="__('Offers and new arrivals now and then. Order and delivery emails come either way.')" data-test="settings-marketing-email" />
 
             <div class="flex items-center gap-4">
                 <div class="flex items-center justify-end">

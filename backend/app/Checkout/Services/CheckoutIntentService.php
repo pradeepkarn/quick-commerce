@@ -13,7 +13,6 @@ use App\Enums\ProductImageStatus;
 use App\Enums\ProductQcStatus;
 use App\Enums\SellerStatus;
 use App\Enums\VariantQcStatus;
-use App\Insights\VisitorTracker;
 use App\Models\Listing;
 use App\Models\User;
 use DomainException;
@@ -45,11 +44,6 @@ class CheckoutIntentService
             }
         }
 
-        app(VisitorTracker::class)->record('checkout_started', meta: [
-            'source' => 'cart',
-            'listing_ids' => array_values(array_map(fn (array $line) => (int) ($line['listing_id'] ?? 0), $lines)),
-        ]);
-
         return CheckoutIntent::create([
             'user_id' => $user->id,
             'source' => 'cart',
@@ -60,12 +54,9 @@ class CheckoutIntentService
     }
 
     /**
-     * Create or reuse an idempotent Buy Now checkout intent for the user and listing. A made-to-order product carries
-     * the customer's personalisation on its line; buying it again with new details updates them.
-     *
-     * @param  array<string, mixed>|null  $personalisation  from PersonalisationService::capture(); checked again when the order is placed
+     * Create or reuse an idempotent Buy Now checkout intent for the user and listing.
      */
-    public function createOrReuseBuyNowIntent(User $user, int $listingId, int $qty = 1, ?array $personalisation = null): CheckoutIntent
+    public function createOrReuseBuyNowIntent(User $user, int $listingId, int $qty = 1): CheckoutIntent
     {
         $listing = Listing::with(['variant.product.images', 'sellerProfile'])->find($listingId);
 
@@ -98,21 +89,13 @@ class CheckoutIntentService
                 return isset($lines[0]['listing_id']) && (int) $lines[0]['listing_id'] === $listingId;
             });
 
-        app(VisitorTracker::class)->record('checkout_started', 'listing', $listing->id, ['source' => 'buy_now', 'product_id' => $listing->variant->product_id]);
-
         if ($existing) {
-            if ($personalisation !== null) {
-                $lines = $existing->lines;
-                $lines[0]['personalisation'] = $personalisation;
-                $existing->update(['lines' => $lines]);
-            }
-
             return $existing;
         }
 
         $stock = (int) $listing->stock;
         $effectiveQty = max(1, min($qty, min(self::MAX_QTY_PER_LINE, $stock > 0 ? $stock : 1)));
-        $line = $this->buildLineSnapshot($listing, $effectiveQty) + ['personalisation' => $personalisation];
+        $line = $this->buildLineSnapshot($listing, $effectiveQty);
 
         return CheckoutIntent::create([
             'user_id' => $user->id,
@@ -249,7 +232,6 @@ class CheckoutIntentService
                 'max_qty' => min(self::MAX_QTY_PER_LINE, $stock),
                 'subtotal' => $lineSubtotal,
                 'mrp_subtotal' => $lineMrpTotal,
-                'personalisation' => $line['personalisation'] ?? null,
             ];
 
             $sellingTotal += $lineSubtotal;

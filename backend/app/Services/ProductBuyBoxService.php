@@ -6,7 +6,6 @@ use App\Enums\ListingStatus;
 use App\Enums\ProductQcStatus;
 use App\Enums\SellerStatus;
 use App\Enums\VariantQcStatus;
-use App\Http\Controllers\SitemapController;
 use App\Models\Listing;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -110,7 +109,6 @@ class ProductBuyBoxService
             return;
         }
 
-        $previousBuyBoxListingId = $productModel->buy_box_listing_id;
         $buyBoxListing = $this->resolveForProduct($productModel);
 
         if ($buyBoxListing) {
@@ -140,11 +138,6 @@ class ProductBuyBoxService
 
         // Saved quietly above, so model events never see buy-box changes: reindex explicitly.
         app(SearchIndexerInterface::class)->queue($productModel->id);
-
-        // The sitemap lists products by their buy-box listing, so only a change of listing affects it.
-        if ((int) $productModel->buy_box_listing_id !== (int) $previousBuyBoxListingId) {
-            SitemapController::clearProductsCache();
-        }
     }
 
     /**

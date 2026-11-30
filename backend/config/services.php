@@ -35,23 +35,4 @@ return [
         ],
     ],
 
-    // "Continue with Google" for customers (Socialite). Off until both keys are set. The redirect URI to register in
-    // Google Cloud is {APP_URL}/auth/google/callback.
-    'google' => [
-        'client_id' => env('GOOGLE_CLIENT_ID'),
-        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
-        'redirect' => env('GOOGLE_REDIRECT_URI', '/auth/google/callback'),
-        // The "Sign in as ..." popup on store pages for signed-out visitors. Google Cloud must list the site's
-        // addresses (https://khilauna.com and https://www.khilauna.com) as Authorised JavaScript origins.
-        'one_tap' => (bool) env('GOOGLE_ONE_TAP', true),
-    ],
-
-    // Marketing email (docs/prompts/brevo.md). The API key is set on the server only; the webhook secret is part of the
-    // unsubscribe webhook address registered in Brevo.
-    'brevo' => [
-        'api_key' => env('BREVO_API_KEY'),
-        'webhook_secret' => env('BREVO_WEBHOOK_SECRET'),
-        'base_url' => env('BREVO_API_URL', 'https://api.brevo.com/v3'),
-    ],
-
 ];

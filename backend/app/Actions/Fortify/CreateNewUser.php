@@ -4,7 +4,6 @@ namespace App\Actions\Fortify;
 
 use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
-use App\Marketing\MarketingConsents;
 use App\Models\User;
 use App\Support\SignupGuard;
 use Illuminate\Support\Facades\Validator;
@@ -36,11 +35,6 @@ class CreateNewUser implements CreatesNewUsers
         ]);
 
         SignupGuard::recordSignup(request()->ip());
-
-        // Ticked "Email me offers" (docs/prompts/brevo.md). Unticked isn't recorded, so checkout asks once.
-        if (filter_var($input['marketing_email'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
-            app(MarketingConsents::class)->setForUser($user, true, 'signup');
-        }
 
         return $user;
     }

@@ -2,8 +2,6 @@
 
 namespace App\Pricing;
 
-use App\Shipping\DTOs\BoxShippingEstimateDto;
-
 /**
  * One price, read both ways (docs/prompts/settlement-pricing.md). Money in paise.
  *
@@ -29,6 +27,6 @@ final readonly class SettlementPrice
         public int $gstCreditPaise,
         /** TDS, claimable against income tax */
         public int $tdsCreditPaise,
-        public BoxShippingEstimateDto $box,
+        public ChargeableWeight $box,
     ) {}
 }

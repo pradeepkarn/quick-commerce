@@ -23,9 +23,6 @@ enum TicketCategory: string
     // Both
     case Other = 'other';
 
-    // Opened by the bulk and corporate enquiry form only (docs/prompts/bulk-orders.md), not offered in the support form
-    case BulkEnquiry = 'bulk_enquiry';
-
     public function label(): string
     {
         return match ($this) {
@@ -42,7 +39,6 @@ enum TicketCategory: string
             self::ListingCatalog => 'Listings & catalog',
             self::KycAccount => 'KYC, bank & store account',
             self::Other => 'Other',
-            self::BulkEnquiry => 'Bulk / corporate enquiry',
         };
     }
 

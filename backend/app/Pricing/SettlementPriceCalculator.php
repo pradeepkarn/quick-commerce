@@ -5,8 +5,6 @@ namespace App\Pricing;
 use App\Fees\Contracts\FeeCalculatorInterface;
 use App\Fees\DTOs\FeeBreakdownDto;
 use App\Fees\DTOs\FeeQuoteInput;
-use App\Shipping\Contracts\BoxShippingEstimatorInterface;
-use App\Shipping\DTOs\BoxShippingEstimateDto;
 
 /**
  * Settlement pricing (docs/prompts/settlement-pricing.md): the seller says what they want in the bank and the price
@@ -25,28 +23,27 @@ class SettlementPriceCalculator
 {
     public function __construct(
         private readonly FeeCalculatorInterface $fees,
-        private readonly BoxShippingEstimatorInterface $boxes,
     ) {}
 
-    public function box(int $lengthCm, int $widthCm, int $heightCm, int $weightGrams): BoxShippingEstimateDto
+    public function box(int $lengthCm, int $widthCm, int $heightCm, int $weightGrams): ChargeableWeight
     {
-        return $this->boxes->estimate($lengthCm, $widthCm, $heightCm, $weightGrams);
+        return new ChargeableWeight($lengthCm, $widthCm, $heightCm, $weightGrams);
     }
 
     /** Khilauna's flat shipping fee for this box, GST included (the seller claims the GST back). */
-    public function shippingFor(BoxShippingEstimateDto $box): int
+    public function shippingFor(ChargeableWeight $box): int
     {
         return $this->fees->shippingRateWithGst($box->chargeableGrams);
     }
 
     /** From the price the customer sees to what the seller gets. */
-    public function forCustomerPrice(int $customerPricePaise, BoxShippingEstimateDto $box, float $gstRate, ?int $verticalId = null, bool $hasPan = true): SettlementPrice
+    public function forCustomerPrice(int $customerPricePaise, ChargeableWeight $box, float $gstRate, ?int $verticalId = null, bool $hasPan = true): SettlementPrice
     {
         return $this->build(max(0, $customerPricePaise), $box, $gstRate, $verticalId, $hasPan);
     }
 
     /** From what the seller wants in the bank to the price the customer sees (whole rupees, the lowest that gives it). */
-    public function forSettlement(int $wantedPaise, BoxShippingEstimateDto $box, float $gstRate, ?int $verticalId = null, bool $hasPan = true): SettlementPrice
+    public function forSettlement(int $wantedPaise, ChargeableWeight $box, float $gstRate, ?int $verticalId = null, bool $hasPan = true): SettlementPrice
     {
         $wanted = max(100, $wantedPaise);
 
@@ -67,12 +64,12 @@ class SettlementPriceCalculator
         return $this->build($high * 100, $box, $gstRate, $verticalId, $hasPan);
     }
 
-    private function settlementAt(int $pricePaise, BoxShippingEstimateDto $box, float $gstRate, ?int $verticalId, bool $hasPan): int
+    private function settlementAt(int $pricePaise, ChargeableWeight $box, float $gstRate, ?int $verticalId, bool $hasPan): int
     {
         return (int) $this->worstFees($pricePaise, $box, $gstRate, $verticalId, $hasPan)->netPayout->getPaise();
     }
 
-    private function build(int $pricePaise, BoxShippingEstimateDto $box, float $gstRate, ?int $verticalId, bool $hasPan): SettlementPrice
+    private function build(int $pricePaise, ChargeableWeight $box, float $gstRate, ?int $verticalId, bool $hasPan): SettlementPrice
     {
         $f = $this->worstFees($pricePaise, $box, $gstRate, $verticalId, $hasPan);
         $fees = $f->commission->getPaise() + $f->closingFee->getPaise() + $f->collectionFee->getPaise();
@@ -92,7 +89,7 @@ class SettlementPriceCalculator
     }
 
     /** All the seller's fees on this price, shipping fee included: cash on delivery or online, whichever leaves less. */
-    private function worstFees(int $pricePaise, BoxShippingEstimateDto $box, float $gstRate, ?int $verticalId, bool $hasPan): FeeBreakdownDto
+    private function worstFees(int $pricePaise, ChargeableWeight $box, float $gstRate, ?int $verticalId, bool $hasPan): FeeBreakdownDto
     {
         $worst = null;
         foreach (['cash_on_delivery', 'online'] as $method) {

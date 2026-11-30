@@ -2,9 +2,7 @@
 
 namespace App\Livewire\Storefront;
 
-use App\Catalog\Models\ProductVideo;
 use App\Catalog\Services\DeclarationService;
-use App\Catalog\Services\ProductVideoService;
 use App\Catalog\Support\Countries;
 use App\Checkout\Services\CheckoutIntentService;
 use App\Enums\ListingStatus;
@@ -12,38 +10,21 @@ use App\Enums\ProductImageStatus;
 use App\Enums\ProductQcStatus;
 use App\Enums\SellerStatus;
 use App\Enums\VariantQcStatus;
-use App\Insights\VisitorTracker;
 use App\Models\Category;
 use App\Models\Listing;
 use App\Models\Product;
 use App\Models\ProductVariant;
-use App\SEO\Schema\BreadcrumbSchema;
-use App\SEO\Schema\ProductSchema;
-use App\SEO\Schema\VideoSchema;
-use App\SEO\Enums\SeoSubjectType;
-use App\SEO\SeoData;
-use App\SEO\Services\SeoDefaults;
-use App\SEO\Services\SeoResolver;
-use App\Personalisation\PersonalisationService;
+use App\Support\SeoData;
 use App\Services\CartService;
 use App\Services\ProductBuyBoxService;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
-use Livewire\WithFileUploads;
 
 new #[Layout('layouts.storefront')] class extends Component {
-    use WithFileUploads;
-
     public string $slug;
     public string $upid;
-
-    /** @var array<string, string> Made-to-order details typed by the customer, by field key */
-    public array $personalisationValues = [];
-
-    /** @var \Livewire\Features\SupportFileUploads\TemporaryUploadedFile|null The photo for a made-to-order product */
-    public $personalisationPhoto = null;
 
     public function mount(string $slug, string $upid)
     {
@@ -68,77 +49,6 @@ new #[Layout('layouts.storefront')] class extends Component {
         if (! $this->product || ! $this->currentVariant) {
             abort(404, 'Product or variant not found');
         }
-
-        // Visitor insights, when the visitor allowed it (docs/prompts/visitor-insights.md)
-        app(VisitorTracker::class)->record('product_view', 'product', $this->product->id, array_filter([
-            'variant_id' => $this->currentVariant->id,
-            'vertical_id' => $this->product->vertical_id,
-        ]));
-
-        // Already in the cart: start from the details given then
-        foreach (app(PersonalisationService::class)->answers($this->savedPersonalisation) as $field) {
-            if ($field['type'] !== 'photo') {
-                $this->personalisationValues[$field['key']] = $field['value'];
-            }
-        }
-    }
-
-    /**
-     * The details this product is made with (names, a date, a photo), or [] for a ready-made product.
-     *
-     * @return list<array{key: string, label: string, type: string, required?: bool, max?: int, help?: string}>
-     */
-    #[Computed]
-    public function personalisationFields(): array
-    {
-        return app(PersonalisationService::class)->fieldsFor($this->product);
-    }
-
-    /**
-     * The details on this product's cart line, when it is in the cart.
-     *
-     * @return array<string, mixed>|null
-     */
-    #[Computed]
-    public function savedPersonalisation(): ?array
-    {
-        $listing = $this->bestListing;
-
-        return $listing && $this->personalisationFields !== []
-            ? app(CartService::class)->personalisationFor($listing->id)
-            : null;
-    }
-
-    /**
-     * Check and store the customer's details; null with errors shown when something is missing.
-     *
-     * @return array{fields: list<array{key: string, label: string, type: string, value: string}>}|null
-     */
-    protected function capturePersonalisation(): ?array
-    {
-        if ($this->personalisationFields === []) {
-            return null;
-        }
-
-        $photoKey = collect($this->personalisationFields)->firstWhere('type', 'photo')['key'] ?? null;
-
-        try {
-            $details = app(PersonalisationService::class)->capture(
-                $this->product,
-                $this->personalisationValues,
-                $photoKey ? [$photoKey => $this->personalisationPhoto] : [],
-                $this->savedPersonalisation,
-            );
-        } catch (ValidationException $e) {
-            $this->setErrorBag($e->validator->errors());
-            session()->flash('cart_error', 'Please fill in your personalisation details.');
-
-            return null;
-        }
-
-        $this->resetErrorBag();
-
-        return $details;
     }
 
     #[Computed]
@@ -358,10 +268,10 @@ new #[Layout('layouts.storefront')] class extends Component {
     #[Computed]
     public function seo(): SeoData
     {
-        // Text an admin set in Admin → SEO wins over these (SeoResolver); the layout adds the site name.
-        $defaults = $this->product ? app(SeoDefaults::class)->product($this->product) : ['title' => 'Product', 'description' => null];
-        $title = $defaults['title'];
-        $desc = $defaults['description'];
+        // "Brand Title"; the layout adds the site name
+        $brand = $this->product?->brand?->name;
+        $title = $this->product ? trim(($brand && ! str_starts_with($this->product->title, $brand) ? $brand.' ' : '').$this->product->title) : 'Product';
+        $desc = $this->product ? Str::limit(strip_tags((string) $this->product->description), 155) : null;
 
         $canonical = ($this->product && $this->currentVariant)
             ? route('product.show', ['slug' => $this->product->slug, 'upid' => $this->currentVariant->upid])
@@ -379,21 +289,9 @@ new #[Layout('layouts.storefront')] class extends Component {
             ogType: 'product',
             ogImage: $img?->url(1280),
             ogImageAlt: $this->product?->title,
-            schema: ($this->product && $this->currentVariant) ? [
-                ProductSchema::build(
-                    $this->product,
-                    $this->currentVariant,
-                    $this->bestListing,
-                    $this->reviewSummary,
-                    $this->schemaReviews(),
-                    $canonical,
-                ),
-                BreadcrumbSchema::build($this->breadcrumbs),
-                ...array_filter([$this->galleryVideo ? VideoSchema::build($this->galleryVideo, $this->product) : null]),
-            ] : [],
         );
 
-        return $this->product ? app(SeoResolver::class)->apply(SeoSubjectType::Product, $this->product->id, $seo) : $seo;
+        return $seo;
     }
 
     /**
@@ -418,7 +316,7 @@ new #[Layout('layouts.storefront')] class extends Component {
 
             $crumbs[] = [
                 'name' => $vertical->name,
-                'url' => \App\Catalog\Support\CategoryLandings::verticalUrl($vertical->slug),
+                'url' => route('products.index', ['vertical' => $vertical->slug]),
             ];
 
             // The brand's products of this type ("Giftkidukan Wall Hangings"); not for unbranded products
@@ -460,15 +358,6 @@ new #[Layout('layouts.storefront')] class extends Component {
     }
 
     /**
-     * The product's approved video, shown after the main photo (docs/prompts/product-videos.md, V2).
-     */
-    #[Computed]
-    public function galleryVideo(): ?ProductVideo
-    {
-        return $this->product ? app(ProductVideoService::class)->shown($this->product) : null;
-    }
-
-    /**
      * Photos for the gallery: the chosen variant's own first, then the product's, primary first.
      *
      * @return \Illuminate\Support\Collection<int, \App\Models\ProductImage>
@@ -507,18 +396,8 @@ new #[Layout('layouts.storefront')] class extends Component {
             return;
         }
 
-        $personalisation = null;
-        if ($this->personalisationFields !== []) {
-            $personalisation = $this->capturePersonalisation();
-            if ($personalisation === null) {
-                return;
-            }
-        }
-
-        $res = $cartService->add($listing->id, 1, $personalisation);
+        $res = $cartService->add($listing->id, 1);
         if ($res['success']) {
-            $this->personalisationPhoto = null;
-            unset($this->savedPersonalisation);
             $this->dispatch('cart-updated');
             session()->flash('cart_success', 'Added to cart successfully.');
         } else {
@@ -539,19 +418,9 @@ new #[Layout('layouts.storefront')] class extends Component {
             return;
         }
 
-        $personalisation = null;
-        if ($this->personalisationFields !== []) {
-            $personalisation = $this->capturePersonalisation();
-            if ($personalisation === null) {
-                return;
-            }
-        }
-
         if (! auth()->check()) {
             session([
                 'pending_buy_now_listing_id' => $listing->id,
-                // Kept through sign-in, so the details reach the order
-                'pending_buy_now_personalisation' => $personalisation,
                 'url.intended' => route('checkout.resume-buy-now'),
             ]);
 
@@ -560,7 +429,7 @@ new #[Layout('layouts.storefront')] class extends Component {
         }
 
         try {
-            $intent = $checkoutService->createOrReuseBuyNowIntent(auth()->user(), $listing->id, 1, $personalisation);
+            $intent = $checkoutService->createOrReuseBuyNowIntent(auth()->user(), $listing->id, 1);
             $this->redirect(route('checkout.show', ['intent' => $intent->id]));
         } catch (\DomainException $e) {
             session()->flash('cart_error', $e->getMessage());
@@ -595,7 +464,7 @@ new #[Layout('layouts.storefront')] class extends Component {
 
     <div class="grid grid-cols-1 gap-10 md:grid-cols-2">
         <!-- Image Section -->
-        <x-product-gallery :images="$this->galleryImages" :title="$this->product->title" :video="$this->galleryVideo" />
+        <x-product-gallery :images="$this->galleryImages" :title="$this->product->title" />
 
         <!-- Details Section -->
         <div class="space-y-6">
@@ -606,12 +475,6 @@ new #[Layout('layouts.storefront')] class extends Component {
                 <h1 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white sm:text-3xl">
                     {{ $this->product->title }}
                 </h1>
-                @if ($this->product->isPersonalised())
-                    <a href="#personalise-heading" class="mt-1.5 inline-block"><x-personalise-badge variant="inline" /></a>
-                @endif
-                <p class="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400" data-test="bulk-link">
-                    Ordering 10 or more for a company or an event? <a href="{{ route('bulk-orders') }}" wire:navigate class="font-semibold text-amber-700 hover:underline dark:text-amber-400">Ask us for a bulk price</a>
-                </p>
                 @if ($this->currentVariant && count($this->currentVariant->variant_attributes ?? []) > 0)
                     <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                         {{ $this->currentVariant->displayTitle() }}
@@ -620,9 +483,7 @@ new #[Layout('layouts.storefront')] class extends Component {
                 <div class="mt-2">
                     <x-product-rating-pill :summary="$this->reviewSummary" />
                 </div>
-                {{-- Save and share (docs/prompts/wishlist-share.md) --}}
                 <div class="mt-3 flex flex-wrap items-center gap-2">
-                    <x-wishlist.heart :product-id="$this->product->id" variant="page" />
                     <x-product-share :url="route('product.show', ['slug' => $this->product->slug, 'upid' => $this->currentVariant->upid])" :title="$this->product->title" />
                 </div>
             </div>
@@ -667,7 +528,7 @@ new #[Layout('layouts.storefront')] class extends Component {
                     @if ($listing?->sellerProfile)
                         <span class="text-xs text-zinc-500">&middot;</span>
                         <span class="text-xs text-zinc-500 dark:text-zinc-400">
-                            Sold by <a href="{{ route('sellers.show', ['slug' => $listing->sellerProfile->store_slug]) }}" class="font-bold text-zinc-800 hover:underline dark:text-zinc-200">{{ $listing->sellerProfile->store_name }}</a>
+                            Sold by <span class="font-bold text-zinc-800 dark:text-zinc-200">{{ $listing->sellerProfile->store_name }}</span>
                         </span>
                     @endif
 
@@ -684,53 +545,6 @@ new #[Layout('layouts.storefront')] class extends Component {
                     @endif
                 </div>
 
-                {{-- Made to order: the customer's names, date or photo, sent to the seller with the order --}}
-                @if ($this->personalisationFields !== [] && $listing && $inStock && ! $this->isOwnListing)
-                    @php($savedPhoto = collect($this->savedPersonalisation['fields'] ?? [])->firstWhere('type', 'photo'))
-                    <section class="space-y-4 rounded-xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900/50 dark:bg-amber-950/20" aria-labelledby="personalise-heading" data-test="personalisation-form">
-                        <div>
-                            <h2 id="personalise-heading" class="text-sm font-bold text-zinc-900 dark:text-white">Personalise it</h2>
-                            <p class="text-xs text-zinc-600 dark:text-zinc-400">Made to order with your details. The seller makes it exactly as you write it, so check the spelling. <a href="{{ route('personalised-lamps') }}" class="font-semibold text-amber-700 hover:underline dark:text-amber-400">How it works</a></p>
-                        </div>
-
-                        @foreach ($this->personalisationFields as $field)
-                            @php($inputId = 'personalise-'.$field['key'])
-                            <div wire:key="personalise-{{ $field['key'] }}">
-                                <label for="{{ $inputId }}" class="block text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                                    {{ $field['label'] }}@if ($field['required'] ?? false) <span class="text-red-600">*</span>@else <span class="font-normal text-zinc-500">(optional)</span>@endif
-                                </label>
-
-                                @if ($field['type'] === 'photo')
-                                    <input id="{{ $inputId }}" type="file" wire:model="personalisationPhoto" accept="image/jpeg,image/png,image/webp"
-                                           class="mt-1 block w-full text-xs text-zinc-700 file:mr-3 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:text-xs file:font-semibold file:text-zinc-800 dark:text-zinc-300 dark:file:bg-zinc-800 dark:file:text-zinc-200" />
-                                    <div wire:loading wire:target="personalisationPhoto" class="mt-1 text-xs text-amber-700">Uploading photo…</div>
-                                    @if ($personalisationPhoto && ! $errors->has('personalisationPhoto'))
-                                        <p class="mt-1 text-xs text-emerald-700 dark:text-emerald-400">Photo ready: {{ $personalisationPhoto->getClientOriginalName() }}</p>
-                                    @elseif ($savedPhoto)
-                                        <p class="mt-1 text-xs text-emerald-700 dark:text-emerald-400">Your photo is saved. Choose another to replace it.</p>
-                                    @endif
-                                    <p class="mt-1 text-[11px] text-zinc-500">A clear, well-lit JPG, PNG or WebP, up to 8 MB.</p>
-                                @elseif ($field['type'] === 'date')
-                                    <input id="{{ $inputId }}" type="date" wire:model="personalisationValues.{{ $field['key'] }}"
-                                           class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden dark:border-zinc-700 dark:bg-zinc-900 dark:text-white" />
-                                @else
-                                    <input id="{{ $inputId }}" type="text" wire:model="personalisationValues.{{ $field['key'] }}"
-                                           maxlength="{{ min((int) ($field['max'] ?? 120), 120) }}" placeholder="{{ $field['placeholder'] ?? '' }}"
-                                           class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden dark:border-zinc-700 dark:bg-zinc-900 dark:text-white" />
-                                @endif
-
-                                @if (filled($field['help'] ?? null))
-                                    <p class="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">{{ $field['help'] }}</p>
-                                @endif
-                                @error('personalisation.'.$field['key']) <p class="mt-1 text-xs font-medium text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
-                            </div>
-                        @endforeach
-
-                        <p class="border-t border-amber-200 pt-3 text-[11px] text-zinc-600 dark:border-amber-900/50 dark:text-zinc-400" data-test="personalisation-safety-note">
-                            Write only what goes on the product. Never enter your phone number, email, address, ID, bank or card details here: Khilauna sends the seller your delivery details, and sellers never need the rest.
-                        </p>
-                    </section>
-                @endif
 
                 {{-- Call to Action Buttons --}}
                 <div class="pt-2 flex flex-col sm:flex-row gap-3">
@@ -744,16 +558,7 @@ new #[Layout('layouts.storefront')] class extends Component {
                         </button>
                     @else
                         <!-- Add to Cart / Go to Cart Button -->
-                        @if ($this->isInCart && $this->personalisationFields !== [])
-                            <button
-                                type="button"
-                                wire:click="addToCart"
-                                wire:loading.attr="disabled"
-                                class="flex-1 rounded-xl bg-amber-500 px-6 py-3.5 text-center text-sm font-bold text-zinc-900 shadow-sm hover:bg-amber-400 active:scale-[0.99] transition flex items-center justify-center gap-2"
-                            >
-                                UPDATE DETAILS IN CART
-                            </button>
-                        @elseif ($this->isInCart)
+                        @if ($this->isInCart)
                             <a
                                 href="{{ route('cart') }}"
                                 class="flex-1 rounded-xl bg-amber-500 px-6 py-3.5 text-center text-sm font-bold text-zinc-900 shadow-sm hover:bg-amber-400 transition flex items-center justify-center gap-2"
@@ -854,8 +659,4 @@ new #[Layout('layouts.storefront')] class extends Component {
 
     <!-- Reviews Section -->
     <livewire:product-reviews-section :product-id="$this->product->id" />
-
-    <div class="mt-12">
-        <livewire:recommendations spot="product" :product-ids="[$this->product->id]" lazy :key="'rec-'.$this->product->id" />
-    </div>
 </div>

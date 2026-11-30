@@ -1,6 +1,6 @@
 <?php
 
-use App\SEO\SeoData;
+use App\Support\SeoData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -22,8 +22,6 @@ test('SEO_INDEXING=false turns indexing off everywhere, even in production', fun
     $robots = $this->get('/robots.txt');
     $robots->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow');
     expect($robots->getContent())->toBe("User-agent: *\nDisallow: /\n");
-
-    $this->get(route('sitemap.index'))->assertHeader('X-Robots-Tag', 'noindex, nofollow');
 });
 
 test('SEO_INDEXING=true allows indexing outside production', function () {
@@ -35,7 +33,7 @@ test('SEO_INDEXING=true allows indexing outside production', function () {
         ->assertSee('<meta name="robots" content="index, follow, max-image-preview:large">', false)
         ->assertHeaderMissing('X-Robots-Tag');
 
-    $this->get('/robots.txt')->assertSee('Sitemap:')->assertDontSee("Disallow: /\n", false);
+    $this->get('/robots.txt')->assertSee('Disallow: /admin/')->assertDontSee("Disallow: /\n", false);
 });
 
 test('without SEO_INDEXING only production is indexed', function () {

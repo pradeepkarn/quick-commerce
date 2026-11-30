@@ -56,9 +56,6 @@
                         {{ $product->discount_percent }}% OFF
                     </span>
                 @endif
-                @if ($product->isPersonalised())
-                    <x-personalise-badge />
-                @endif
             </div>
         </div>
 
@@ -102,5 +99,4 @@
         </div>
     </a>
 
-    <x-wishlist.heart :product-id="$product->id" class="absolute right-2 top-2 z-10" />
 </div>

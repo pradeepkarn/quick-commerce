@@ -107,7 +107,7 @@ class SupportSignIn
 
     /**
      * Put this account (or nobody) on a guard without the sign-in and sign-out side steps: a support session must not
-     * merge the admin's guest cart or wishlist into the person's account, or sign anyone else out. The saved password
+     * merge the admin's guest cart into the person's account, or sign anyone else out. The saved password
      * check is reset, so the next request stores the new account's.
      */
     protected function switchTo(string $guard, ?User $account): void

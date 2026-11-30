@@ -14,7 +14,6 @@ use Illuminate\Support\Facades\Storage;
  * @property int $id
  * @property string $seller_order_id
  * @property int|null $listing_id
- * @property array<string, mixed>|null $personalisation the customer's details, see PersonalisationService
  * @property array<string, string|null>|null $declaration what the seller had declared when the order was placed, see DeclarationService
  * @property int|null $product_variant_id
  * @property string $title
@@ -66,7 +65,6 @@ class OrderItem extends Model
         'hsn_code',
         'gst_rate',
         'gst_amount',
-        'personalisation',
         'declaration',
     ];
 
@@ -77,7 +75,6 @@ class OrderItem extends Model
     {
         return [
             'unit_price' => 'integer',
-            'personalisation' => 'array',
             'declaration' => 'array',
             'mrp' => 'integer',
             'qty' => 'integer',

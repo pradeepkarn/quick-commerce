@@ -40,7 +40,6 @@ use App\Orders\Models\OrderItem;
 use App\Orders\Models\OrderStatusHistory;
 use App\Orders\Models\SellerOrder;
 use App\Payments\Contracts\PaymentMethodAvailabilityInterface;
-use App\Personalisation\PersonalisationService;
 use App\Services\ProductBuyBoxService;
 use DomainException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -78,13 +77,10 @@ class OrderService implements OrderRestockInterface
 
         // 3. Pre-load listings and validate availability & prices
         $lineQtys = [];
-        $linePersonalisation = [];
         foreach ($data->lines as $line) {
             $lid = (int) $line['listing_id'];
             $lineQtys[$lid] = (int) $line['qty'];
-            $linePersonalisation[$lid] = is_array($line['personalisation'] ?? null) ? $line['personalisation'] : null;
         }
-        $personalisation = app(PersonalisationService::class);
 
         $listings = Listing::with(['variant.product.vertical', 'variant.product.images', 'sellerProfile'])
             ->whereIn('id', array_keys($lineQtys))
@@ -115,12 +111,6 @@ class OrderService implements OrderRestockInterface
                 throw new DomainException("Item '{$title}' is out of stock or does not have enough quantity.");
             }
 
-            // A made-to-order item cannot reach the seller without the customer's details
-            $product = $listing->variant->product;
-            if ($personalisation->requires($product) && ! $personalisation->isComplete($product, $linePersonalisation[$listingId] ?? null)) {
-                throw new DomainException("Add your personalisation details for '{$product->title}' before ordering.");
-            }
-
             $unitPrice = (int) $listing->selling_price;
             $mrp = (int) max($listing->mrp, $unitPrice);
             $lineTotal = $unitPrice * $qty;
@@ -148,7 +138,6 @@ class OrderService implements OrderRestockInterface
                 'unit_price' => $unitPrice,
                 'mrp' => $mrp,
                 'line_total' => $lineTotal,
-                'personalisation' => $personalisation->requires($product) ? ($linePersonalisation[$listingId] ?? null) : null,
             ];
             $sellerGroups[$sellerId]['subtotal'] += $lineTotal;
             $sellerGroups[$sellerId]['mrp_total'] += $lineMrpTotal;
@@ -386,7 +375,6 @@ class OrderService implements OrderRestockInterface
                         'hsn_code' => $hsnCode,
                         'gst_rate' => $gstRate,
                         'gst_amount' => $gstAmount,
-                        'personalisation' => $itemData['personalisation'],
                         'declaration' => app(DeclarationService::class)->snapshot($seller, $product),
                     ]);
                 }

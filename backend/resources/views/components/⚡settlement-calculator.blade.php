@@ -2,8 +2,8 @@
 
 use App\Models\Vertical;
 use App\Pricing\SettlementPrice;
+use App\Pricing\ChargeableWeight;
 use App\Pricing\SettlementPriceCalculator;
-use App\Shipping\DTOs\BoxShippingEstimateDto;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 
@@ -62,7 +62,7 @@ new class extends Component {
     }
 
     #[Computed]
-    public function box(): ?BoxShippingEstimateDto
+    public function box(): ?ChargeableWeight
     {
         $l = (int) $this->length;
         $w = (int) $this->width;
@@ -82,7 +82,7 @@ new class extends Component {
         return $this->box === null ? null : $this->rateFor($this->box);
     }
 
-    private function rateFor(BoxShippingEstimateDto $box): ?int
+    private function rateFor(ChargeableWeight $box): ?int
     {
         try {
             return app(SettlementPriceCalculator::class)->shippingFor($box);
@@ -207,18 +207,6 @@ new class extends Component {
                         · <span class="font-semibold text-amber-700 dark:text-amber-400" data-test="calc-size-decides">{{ $this->t('the box size decides it, not the weight', 'यह डिब्बे के नाप से तय हो रहा है, वज़न से नहीं') }}</span>
                     @endif
                 </p>
-                @if ($mode === 'admin')
-                    {{-- Internal: what the couriers charge Khilauna; never shown to sellers or artisans --}}
-                    <p class="mt-3 text-xs font-semibold text-zinc-500" data-test="calc-courier-costs">Courier cost to Khilauna (internal): <span data-test="calc-range">{{ $money($box->minPaise()) }}{{ $box->maxPaise() !== $box->minPaise() ? ' – '.$money($box->maxPaise()) : '' }}</span></p>
-                    <table class="mt-1 w-full text-xs">
-                        <thead class="text-zinc-400"><tr><th class="py-1 text-left font-semibold">Customer in</th><th class="py-1 text-right font-semibold">Paid online</th><th class="py-1 text-right font-semibold">Cash on delivery</th></tr></thead>
-                        <tbody class="text-zinc-700 dark:text-zinc-300">
-                            @foreach ($box->zones as $row)
-                                <tr class="border-t border-zinc-100 dark:border-zinc-800"><td class="py-1">{{ $row['label'] }}</td><td class="py-1 text-right">{{ $money($row['prepaid']) }}</td><td class="py-1 text-right">{{ $money($row['cod']) }}</td></tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                @endif
                 @if ($tip = $this->thinnerTip)
                     <p class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" data-test="calc-tip">
                         {{ $this->t('Tip: a box only '.$tip['height'].' cm deep would cost about '.$money($tip['paise']).'.', 'सुझाव: सिर्फ़ '.$tip['height'].' सेमी गहरा डिब्बा लगभग '.$money($tip['paise']).' का पड़ेगा।') }}

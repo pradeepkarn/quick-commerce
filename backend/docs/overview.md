@@ -57,8 +57,8 @@ services, models and tests. A module is like a department: Orders knows about or
 | Helpdesk | Support tickets between customers, sellers and staff | coming |
 | Reviews | Product ratings and reviews | coming |
 | Search | Product search and the `/products` filters | coming |
-| SEO, Content | Page titles, sitemaps, share images; the home page and content pages built from editable sections | coming |
-| Branding, PhoneAuth, Personalisation, CatalogImport | Logo and name; mobile-number login; made-to-order fields; importing a catalogue | coming |
+| Content | Content pages built from editable sections | coming |
+| Branding, PhoneAuth | Logo and name; mobile-number login | coming |
 
 Some shared code sits outside modules, mostly from before modules were introduced:
 
@@ -92,7 +92,6 @@ flowchart TB
     Returns --> Orders
     Returns --> Shipping
     Returns --> Settlements
-    SEO --> Content
     Content --> Catalog
 ```
 

@@ -362,32 +362,8 @@ new #[Layout('layouts.admin')] #[Title('Customer Details')] class extends Compon
                         </dd>
                     </div>
 
-                    {{-- Offers by email (docs/prompts/brevo.md) --}}
-                    <div class="rounded-lg border border-zinc-100 bg-zinc-50/50 p-4 dark:border-zinc-800/80 dark:bg-zinc-800/30" data-test="customer-marketing-email">
-                        <dt class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Offers by email</dt>
-                        <dd class="mt-1 text-sm font-semibold {{ $user->marketing_email ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-900 dark:text-white' }}">
-                            {{ $user->marketing_email ? 'Yes' : ($user->marketing_email_at ? 'No' : 'Not asked yet') }}
-                            @if ($user->marketing_email_at)
-                                <span class="block text-[11px] font-normal text-zinc-500">since @datetime($user->marketing_email_at)</span>
-                            @endif
-                        </dd>
-                    </div>
                 </dl>
 
-                @php
-                    $consentLog = $user->email ? \App\Marketing\Models\MarketingConsent::where('email', mb_strtolower($user->email))->latest('id')->limit(10)->get() : collect();
-                @endphp
-                @if ($consentLog->isNotEmpty())
-                    <h3 class="mt-8 text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Email consent history</h3>
-                    <ul class="mt-3 divide-y divide-zinc-100 text-xs dark:divide-zinc-800" data-test="customer-consent-log">
-                        @foreach ($consentLog as $consent)
-                            <li class="flex flex-wrap justify-between gap-2 py-2 text-zinc-600 dark:text-zinc-300">
-                                <span class="font-semibold">{{ ['opt_in' => 'Agreed', 'opt_out' => 'Withdrew', 'pending' => 'Asked to confirm', 'confirm' => 'Confirmed by email'][$consent->action] ?? $consent->action }} · {{ ucfirst($consent->source) }}</span>
-                                <span>@datetime($consent->created_at){{ $consent->ip ? ' · '.$consent->ip : '' }}</span>
-                            </li>
-                        @endforeach
-                    </ul>
-                @endif
             </div>
         @elseif ($tab === 'orders')
             <div class="p-6 space-y-6" data-test="customer-orders-tab-content">

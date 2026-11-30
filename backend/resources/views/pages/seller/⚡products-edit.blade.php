@@ -2,7 +2,6 @@
 
 use App\Catalog\Services\DeclarationService;
 use App\Catalog\Support\EditsDeclaration;
-use App\Catalog\Support\ManagesProductVideo;
 use App\Enums\BrandStatus;
 use App\Enums\ListingStatus;
 use App\Enums\NetQuantityUnit;
@@ -13,7 +12,6 @@ use App\Models\Listing;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\SellerProfile;
-use App\Personalisation\EditsPersonalisationFields;
 use App\Services\VariantOfferValidator;
 use App\Services\VariantSyncService;
 use Illuminate\Support\Facades\Auth;
@@ -27,8 +25,6 @@ use Livewire\WithFileUploads;
 
 new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component {
     use EditsDeclaration;
-    use EditsPersonalisationFields;
-    use ManagesProductVideo;
     use WithFileUploads;
 
     public Product $product;
@@ -55,14 +51,6 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
 
     // Image upload
     public array $newImages = [];
-
-    /**
-     * Catalogue content, like the photos, is changed only by the seller who created the product.
-     */
-    protected function videoProduct(): ?Product
-    {
-        return $this->isCreator ? $this->product : null;
-    }
 
     public function mount(Product $product): void
     {
@@ -100,7 +88,6 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
         $this->generic_name = (string) ($pending['generic_name'] ?? $product->generic_name ?? '');
         $this->net_quantity = $netQuantity !== null ? rtrim(rtrim(number_format((float) $netQuantity, 3, '.', ''), '0'), '.') : '';
         $this->net_quantity_unit = (string) ($pending['net_quantity_unit'] ?? $product->net_quantity_unit->value ?? 'count');
-        $this->fillPersonalisation(array_key_exists('personalisation', $pending) ? $pending['personalisation'] : $product->personalisation);
 
         $this->fillDeclaration($product);
 
@@ -352,7 +339,6 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
             'generic_name' => trim($this->generic_name),
             'net_quantity' => $this->net_quantity,
             'net_quantity_unit' => $this->net_quantity_unit,
-            'personalisation' => $this->personalisationToSave(),
         ];
 
         $cleanHighlights = array_values(array_filter($this->highlights, fn ($h) => trim($h) !== ''));
@@ -560,7 +546,6 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
         <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-xs text-blue-800 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-300">
             <strong>Shared Catalog Product:</strong> You are editing your selling offers (price, stock, SKU) for this product. Universal catalog details are managed by the original creator.
         </div>
-        <x-personalisation-fields-summary :personalisation="$product->personalisation" title="Made to order: customers give you" />
     @endif
 
     @if (config('pricing.enabled'))
@@ -845,10 +830,6 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
                         <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                     @endforeach
                 </div>
-
-                <x-seller.product-video-field :video="$this->productVideo" :live="$this->liveProductVideo" />
-
-                <x-personalisation-editor :fields="$personalisationFields" :on="$madeToOrder" />
 
                 <div class="flex justify-end pt-3">
                     <button type="submit" data-test="save-catalog-btn" class="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition shadow-xs">

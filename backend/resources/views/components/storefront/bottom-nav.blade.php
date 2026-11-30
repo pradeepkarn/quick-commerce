@@ -6,7 +6,7 @@
     $pill = fn (bool $active) => 'flex h-7 w-12 items-center justify-center rounded-full '.($active ? 'bg-amber-100 dark:bg-amber-900/40' : '');
     $home = request()->routeIs('home');
     $browse = request()->routeIs('products.index', 'product.show');
-    $account = request()->routeIs('dashboard', 'orders.*', 'addresses.*', 'profile.*', 'security.*', 'appearance.*', 'support.*', 'wishlist', 'login', 'register');
+    $account = request()->routeIs('dashboard', 'orders.*', 'addresses.*', 'profile.*', 'security.*', 'appearance.*', 'support.*', 'login', 'register');
 @endphp
 <nav class="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200 bg-white/95 backdrop-blur-md md:hidden dark:border-zinc-800 dark:bg-zinc-900/95"
      style="padding-bottom: env(safe-area-inset-bottom)" aria-label="Shop menu" data-test="shop-tabs">

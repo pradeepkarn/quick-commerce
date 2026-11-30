@@ -1,6 +1,5 @@
 <?php
 
-use App\Catalog\Support\CategoryLandings;
 use App\Enums\BrandStatus;
 use App\Enums\ListingStatus;
 use App\Enums\ProductQcStatus;
@@ -67,10 +66,6 @@ test('inside a deep category, the whole branch opens down to its product types',
 test('choosing a product type opens the branch it belongs to', function () {
     $this->get(route('products.index', ['vertical' => 'acrylic-plastic-stickers']))->assertOk()
         ->assertSeeInOrder(['Stickers &amp; Wallpapers', 'Stickers', 'Mirror Sticker Stickers', 'Acrylic Plastic Stickers'], false);
-
-    // Table Lamps has a landing address (CategoryLandings); the tree opens the same way there
-    $this->get(CategoryLandings::verticalUrl('table-lamps'))->assertOk()
-        ->assertSeeInOrder(['Home Decor', 'Lights and Lamps', 'Table Lamps'], false);
 });
 
 test('the tree follows admin: a new sub-category and type show at once', function () {

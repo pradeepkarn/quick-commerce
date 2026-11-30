@@ -1,5 +1,5 @@
 {{--
-    Share a product (docs/prompts/wishlist-share.md). Phones and browsers that support it open the device's own share
+    Share a product. Phones and browsers that support it open the device's own share
     sheet; otherwise a small menu. Each link carries utm_source=share&utm_medium=<where> for visitor insights.
 --}}
 @props(['url', 'title'])

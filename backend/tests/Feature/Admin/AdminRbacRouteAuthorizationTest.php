@@ -217,7 +217,6 @@ dataset('admin_protected_routes', [
     ['admin.refunds.index', AdminPermissions::RETURNS_VIEW],
     ['admin.returns.request-photo', AdminPermissions::RETURNS_VIEW],
     ['admin.settings.branding', AdminPermissions::BRANDING_VIEW],
-    ['admin.seo.settings', AdminPermissions::SEO_VIEW],
     ['admin.support.index', AdminPermissions::SUPPORT_VIEW],
     ['admin.support.show', AdminPermissions::SUPPORT_VIEW],
     ['admin.support.settings', AdminPermissions::SUPPORT_SETTINGS],

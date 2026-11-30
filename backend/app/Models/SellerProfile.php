@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Enums\SellerStatus;
 use App\Exceptions\InvalidSellerStatusTransitionException;
-use App\Http\Controllers\SitemapController;
 use App\Orders\Enums\SellerOrderStatus;
 use App\Orders\Models\SellerOrder;
 use App\Sellers\Models\SellerProfileChange;
@@ -55,8 +54,6 @@ use Illuminate\Support\Str;
  * @property int|null $details_edit_allowed_by Admin who allowed it
  * @property string|null $legal_name Registered business name shown to customers
  * @property CarbonImmutable|null $declaration_accepted_at When the seller declared their details true
- * @property bool $ai_enabled Admin switch for AI help writing this seller's products
- * @property int|null $ai_daily_limit AI writes a day for this seller; null uses the site default
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read User $user
@@ -104,8 +101,6 @@ class SellerProfile extends Model
         'bank_updated_at',
         'legal_name',
         'declaration_accepted_at',
-        'ai_enabled',
-        'ai_daily_limit',
         'details_edit_until',
         'details_edit_allowed_by',
         'bank_verified_at',
@@ -129,7 +124,6 @@ class SellerProfile extends Model
             'reviewed_at' => 'datetime',
             'bank_updated_at' => 'datetime',
             'declaration_accepted_at' => 'datetime',
-            'ai_enabled' => 'boolean',
             'ai_daily_limit' => 'integer',
             'details_edit_until' => 'datetime',
             'details_edit_allowed_by' => 'integer',
@@ -399,11 +393,6 @@ class SellerProfile extends Model
             $profile->deleteFiles();
         });
 
-        static::deleted(function () {
-            SitemapController::clearSellersCache();
-            SitemapController::clearProductsCache();
-        });
-
         static::saved(function (SellerProfile $seller) {
             if ($seller->wasChanged('status')) {
                 $productIds = DB::table('listings')
@@ -416,11 +405,6 @@ class SellerProfile extends Model
                 foreach ($productIds as $pId) {
                     $service->refresh($pId);
                 }
-            }
-
-            if ($seller->wasChanged(['status', 'store_slug'])) {
-                SitemapController::clearSellersCache();
-                SitemapController::clearProductsCache();
             }
         });
     }

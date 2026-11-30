@@ -5,7 +5,7 @@ namespace App\Orders\DTOs;
 readonly class PlaceOrderData
 {
     /**
-     * @param  array<int, array{listing_id: int, qty: int, personalisation?: array<string, mixed>|null}>  $lines
+     * @param  array<int, array{listing_id: int, qty: int}>  $lines
      */
     public function __construct(
         public int $userId,

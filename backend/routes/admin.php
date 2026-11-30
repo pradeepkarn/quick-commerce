@@ -4,7 +4,6 @@ use App\Content\Http\Controllers\PageExportController;
 use App\Content\Models\ContentPage;
 use App\Content\Models\ContentPageVersion;
 use App\Content\Services\PageResolver;
-use App\Enquiries\Http\EnquiryFileController;
 use App\Helpdesk\Http\Controllers\TicketAttachmentController;
 use App\Http\Controllers\Admin\AdminSellerDocumentController;
 use App\Http\Controllers\Admin\SupportSessionController;
@@ -49,7 +48,6 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     Route::livewire('catalog/verticals/{vertical}/attributes', 'pages::admin.catalog.vertical-attributes')->name('catalog.vertical-attributes')->middleware('can:catalog.attributes');
     Route::livewire('catalog/brands', 'pages::admin.catalog.brands')->name('catalog.brands')->middleware('can:catalog.brands.manage');
     Route::livewire('catalog/products', 'pages::admin.catalog.products')->name('catalog.products')->middleware('can:catalog.products.view');
-    Route::livewire('catalog/products/videos', 'pages::admin.catalog.video-engagement')->name('catalog.products.videos')->middleware('can:catalog.qc');
 
     // Reviews & Moderation
     Route::livewire('reviews', 'pages::admin.reviews-index')->name('reviews.index')->middleware('can:reviews.view');
@@ -93,9 +91,6 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     // Customer Support
     Route::livewire('support', 'pages::admin.support-index')->name('support.index')->middleware('can:support.view');
     // Fixed paths before support/{ticket} so they are not read as ticket numbers
-    Route::livewire('support/enquiries', 'pages::admin.enquiries')->name('enquiries.index')->middleware('can:support.view');
-    Route::livewire('support/enquiries/{enquiry}', 'pages::admin.enquiry-show')->name('enquiries.show')->middleware('can:support.view');
-    Route::get('support/enquiries/{enquiry}/files/{index}', EnquiryFileController::class)->whereNumber('index')->name('enquiries.file')->middleware('can:support.view');
     Route::livewire('support/settings', 'pages::admin.support-settings')->name('support.settings')->middleware('can:support.settings');
     Route::livewire('support/report', 'pages::admin.support-report')->name('support.report')->middleware('can:support.view');
     Route::livewire('support/{ticket}', 'pages::admin.support-show')->name('support.show')->middleware('can:support.view');
@@ -109,22 +104,10 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     // Branding & Settings
     Route::livewire('settings/branding', 'pages::admin.settings.branding')->name('settings.branding')->middleware('can:branding.view');
     Route::livewire('settings/email', 'pages::admin.settings.email')->name('settings.email')->middleware('can:branding.view');
-    Route::livewire('seo', 'pages::admin.seo.settings')->name('seo.settings')->middleware('can:seo.view');
-    Route::livewire('seo/redirects', 'pages::admin.seo.redirects')->name('seo.redirects')->middleware('can:seo.view');
-
-    // Marketing email with Brevo (docs/prompts/brevo.md)
-    Route::livewire('marketing/email', 'pages::admin.marketing.email')->name('marketing.email')->middleware('can:marketing.view');
-
-    // Visitor insights (docs/prompts/visitor-insights.md)
-    Route::livewire('insights', 'pages::admin.insights.dashboard')->name('insights.dashboard')->middleware('can:insights.view');
-    Route::livewire('insights/settings', 'pages::admin.insights.settings')->name('insights.settings')->middleware('can:insights.view');
-    Route::livewire('insights/visitors/{visitor}', 'pages::admin.insights.visitor')->name('insights.visitor')->middleware('can:insights.view');
-    Route::livewire('insights/segments', 'pages::admin.insights.segments')->name('insights.segments')->middleware('can:insights.view');
 
     // Content & Pages
     Route::livewire('pages', 'pages::admin.content.pages-index')->name('pages.index')->middleware('can:pages.view');
     Route::livewire('pages/{page}/builder', 'pages::admin.content.page-builder')->name('pages.builder')->middleware('can:pages.manage');
-    Route::livewire('pages/personalised-lamps', 'pages::admin.content.personalised-page')->name('pages.personalised')->middleware('can:pages.manage');
     Route::get('pages/{page}/export', [PageExportController::class, 'export'])->name('pages.export')->middleware('can:pages.manage');
     Route::get('pages/{page}/preview', function (ContentPage $page, Request $request, PageResolver $resolver) {
         if (! $request->hasValidSignature()) {

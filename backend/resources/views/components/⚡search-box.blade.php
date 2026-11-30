@@ -192,9 +192,6 @@ new class extends Component {
                             >
                                 <img src="{{ $product['image_url'] }}" alt="" class="h-10 w-10 shrink-0 rounded-md bg-zinc-100 object-cover dark:bg-zinc-800" loading="lazy" />
                                 <span class="min-w-0 flex-1 truncate text-zinc-800 dark:text-zinc-200">{{ $product['title'] }}</span>
-                                @if ($product['personalised'] ?? false)
-                                    <x-personalise-badge variant="inline" />
-                                @endif
                                 @if ($product['price_paise'] !== null)
                                     <span class="shrink-0 font-semibold text-zinc-900 dark:text-white">₹{{ number_format($product['price_paise'] / 100) }}</span>
                                 @endif

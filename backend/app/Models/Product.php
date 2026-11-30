@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Catalog\Models\ProductVideo;
 use App\Catalog\Models\SellerProductDeclaration;
 use App\Enums\BrandStatus;
 use App\Enums\FoodMark;
@@ -10,8 +9,6 @@ use App\Enums\ListingStatus;
 use App\Enums\NetQuantityUnit;
 use App\Enums\ProductImageStatus;
 use App\Enums\ProductQcStatus;
-use App\Http\Controllers\SitemapController;
-use App\Personalisation\PersonalisationRules;
 use App\Search\Contracts\SearchIndexerInterface;
 use App\Services\ProductBuyBoxService;
 use Database\Factories\ProductFactory;
@@ -38,7 +35,6 @@ use Illuminate\Support\Str;
  * @property string $description
  * @property array<int, string>|null $highlights
  * @property array<string, mixed>|null $specs
- * @property array<string, mixed>|null $personalisation {fields: [{key, label, type, required?, max?, help?, placeholder?}]}, read through PersonalisationService
  * @property string|null $generic_name
  * @property string|null $net_quantity
  * @property NetQuantityUnit|null $net_quantity_unit
@@ -72,7 +68,7 @@ class Product extends Model
     /**
      * Catalog content that a creator's edit to an approved product parks in pending_changes until QC approves it.
      */
-    public const PENDING_CHANGE_FIELDS = ['title', 'description', 'highlights', 'specs', 'brand_id', 'generic_name', 'net_quantity', 'net_quantity_unit', 'personalisation'];
+    public const PENDING_CHANGE_FIELDS = ['title', 'description', 'highlights', 'specs', 'brand_id', 'generic_name', 'net_quantity', 'net_quantity_unit'];
 
     protected $fillable = [
         'vertical_id',
@@ -86,7 +82,6 @@ class Product extends Model
         'net_quantity',
         'net_quantity_unit',
         'food_mark',
-        'personalisation',
         'created_by',
         'qc_status',
         'qc_notes',
@@ -109,7 +104,6 @@ class Product extends Model
         return [
             'highlights' => 'array',
             'specs' => 'array',
-            'personalisation' => 'array',
             'net_quantity' => 'decimal:3',
             'net_quantity_unit' => NetQuantityUnit::class,
             'food_mark' => FoodMark::class,
@@ -134,21 +128,15 @@ class Product extends Model
 
         static::saved(function (Product $product) {
             if ($product->wasChanged('qc_status')) {
-                // Also reindexes search and clears sitemap cache.
+                // Also reindexes search.
                 app(ProductBuyBoxService::class)->refresh($product);
             } elseif ($product->wasChanged(['title', 'slug', 'highlights', 'specs', 'brand_id', 'vertical_id'])) {
                 app(SearchIndexerInterface::class)->queue($product->id);
-            }
-
-            // Buy-box changes are saved quietly and clear the sitemap from ProductBuyBoxService instead.
-            if ($product->wasChanged(['qc_status', 'slug', 'title'])) {
-                SitemapController::clearProductsCache();
             }
         });
 
         static::deleted(function (Product $product) {
             app(SearchIndexerInterface::class)->queue($product->id);
-            SitemapController::clearProductsCache();
         });
     }
 
@@ -209,16 +197,6 @@ class Product extends Model
     }
 
     /**
-     * Product videos (docs/prompts/product-videos.md), newest first. One per product for now.
-     *
-     * @return HasMany<ProductVideo, $this>
-     */
-    public function videos(): HasMany
-    {
-        return $this->hasMany(ProductVideo::class)->latest('id');
-    }
-
-    /**
      * @return HasManyThrough<Listing, ProductVariant, $this>
      */
     public function listings(): HasManyThrough
@@ -243,14 +221,6 @@ class Product extends Model
     {
         $query->where(fn (Builder $q) => $q->where('qc_status', ProductQcStatus::QcPending)
             ->orWhere(fn (Builder $live) => $live->where('qc_status', ProductQcStatus::Approved)->where('edit_pending', true)));
-    }
-
-    /**
-     * Made to order with the customer's names, date or photo (it asks for at least one detail).
-     */
-    public function isPersonalised(): bool
-    {
-        return ! empty($this->personalisation['fields'] ?? null);
     }
 
     public function isAwaitingReview(): bool
@@ -572,12 +542,6 @@ class Product extends Model
     {
         if ($this->brand && $this->brand->status !== BrandStatus::Approved) {
             throw new DomainException('Cannot approve product while associated brand is pending review.');
-        }
-
-        $rules = app(PersonalisationRules::class);
-        $personalisation = array_key_exists('personalisation', (array) $this->pending_changes) ? $this->pending_changes['personalisation'] : $this->personalisation;
-        if (! $rules->passes(is_array($personalisation) ? $personalisation : null)) {
-            throw new DomainException('Cannot approve: the personalisation details it asks customers for break the rules. Ask the seller to fix them.');
         }
 
         $dataToUpdate = [

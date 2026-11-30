@@ -14,10 +14,8 @@ use App\PhoneAuth\Contracts\SmsSender;
 use App\PhoneAuth\Drivers\LogSmsSender;
 use App\PhoneAuth\Drivers\Msg91SmsSender;
 use App\PhoneAuth\Drivers\TwoFactorSmsSender;
-use App\SEO\SeoData;
-use App\SEO\Services\SeoOverrideService;
-use App\SEO\Services\SeoSettingsService;
 use App\Services\CartService;
+use App\Support\SeoData;
 use Carbon\CarbonImmutable;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Blade;
@@ -44,8 +42,6 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->scoped(CartService::class);
         // One per request, so the overrides a page looked up are not queried again
-        $this->app->scoped(SeoOverrideService::class);
-        $this->app->scoped(SeoSettingsService::class);
 
         // Login OTP delivery (config/sms.php). A provider without its keys falls back to the log, which keeps
         // mobile-number login hidden on production rather than failing at the first code.

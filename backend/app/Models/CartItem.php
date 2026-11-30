@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $cart_id
  * @property int $listing_id
- * @property array<string, mixed>|null $personalisation the customer's details, see PersonalisationService
  * @property int $product_id
  * @property int|null $product_variant_id
  * @property int $seller_profile_id
@@ -44,7 +43,6 @@ class CartItem extends Model
     {
         return [
             'qty' => 'integer',
-            'personalisation' => 'array',
             'unit_price' => 'integer',
             'mrp' => 'integer',
             'prev_unit_price' => 'integer',

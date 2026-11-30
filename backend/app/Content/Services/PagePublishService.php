@@ -8,7 +8,6 @@ use App\Content\Models\ContentPage;
 use App\Content\Models\ContentPageVersion;
 use App\Content\Models\ContentSection;
 use App\Content\Models\ContentSectionItem;
-use App\Http\Controllers\SitemapController;
 use App\Services\AdminActivityLogger;
 use DomainException;
 use Illuminate\Support\Facades\Cache;
@@ -180,7 +179,6 @@ class PagePublishService
     public function clearCache(string $slug): void
     {
         Cache::forget(PageResolver::cacheKey($slug));
-        SitemapController::clearPagesCache();
     }
 
     /**

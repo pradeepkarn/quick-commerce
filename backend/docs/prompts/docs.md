@@ -98,7 +98,7 @@ From the dependency map (who imports whom):
 | 13 | Reviews | `app/Reviews` | |
 | 14 | Search | `app/Search` | |
 | 15 | SEO and Content (CMS pages) | `app/SEO`, `app/Content` | Catalog, Reviews |
-| 16 | Smaller modules: Branding, PhoneAuth, Personalisation, CatalogImport | | |
+| 16 | Smaller modules: Branding, PhoneAuth, Personalisation | | |
 | 17 | Admin panel and permissions | `routes/admin.php`, `app/Support/AdminPermissions.php` | |
 
 Done in chunks of one or two pages; each chunk is reviewed before the next.

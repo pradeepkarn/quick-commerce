@@ -41,8 +41,6 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
- * @property bool $marketing_email Agreed to offers by email (docs/prompts/brevo.md)
- * @property Carbon|null $marketing_email_at When they last answered; null = never asked
  * @property Carbon|null $support_allowed_at A Super Admin put the account on the support allow-list; null = not on it
  * @property int|null $support_allowed_by_admin_id
  * @property Carbon|null $support_access_at When they allowed support to sign in (needed as well as the allow-list); null = not
@@ -70,8 +68,6 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'password' => 'hashed',
             'must_change_password' => 'boolean',
             'is_active' => 'boolean',
-            'marketing_email' => 'boolean',
-            'marketing_email_at' => 'datetime',
             'support_allowed_at' => 'datetime',
             'support_access_at' => 'datetime',
             'last_support_signin_at' => 'datetime',

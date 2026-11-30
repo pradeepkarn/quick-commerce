@@ -15,7 +15,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
-new #[Layout('layouts.app', ['seo' => new \App\SEO\SeoData(title: 'Order Details', robots: 'noindex, follow')])] class extends Component {
+new #[Layout('layouts.app', ['seo' => new \App\Support\SeoData(title: 'Order Details', robots: 'noindex, follow')])] class extends Component {
     use WithFileUploads;
 
     public string $orderNumber;
@@ -382,11 +382,7 @@ new #[Layout('layouts.app', ['seo' => new \App\SEO\SeoData(title: 'Order Details
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-zinc-100 pb-4 dark:border-zinc-800">
                         <div>
                             <span class="text-xs font-bold uppercase tracking-wider text-zinc-400">Package from</span>
-                            @if ($sellerOrder->sellerProfile?->store_slug)
-                                <a href="{{ route('sellers.show', ['slug' => $sellerOrder->sellerProfile->store_slug]) }}" class="ml-1 text-sm font-bold text-zinc-900 hover:underline dark:text-white">{{ $sellerOrder->seller_store_name }}</a>
-                            @else
                                 <span class="ml-1 text-sm font-bold text-zinc-900 dark:text-white">{{ $sellerOrder->seller_store_name }}</span>
-                            @endif
                             @if ($sellerOrder->seller_pickup_state)
                                 <span class="text-xs text-zinc-400">({{ $sellerOrder->seller_pickup_state }})</span>
                             @endif
@@ -531,7 +527,6 @@ new #[Layout('layouts.app', ['seo' => new \App\SEO\SeoData(title: 'Order Details
                                             {{ $item->variant_title }}
                                         </p>
                                     @endif
-                                    <x-personalisation-details :personalisation="$item->personalisation" compact class="mt-1" />
                                     <p class="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
                                         Qty: <strong>{{ $item->qty }}</strong> &middot; Price: <strong>₹{{ number_format($item->unit_price / 100) }}</strong>
                                     </p>

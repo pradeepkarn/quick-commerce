@@ -6,6 +6,7 @@ use App\Models\SellerProfile;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 
@@ -67,8 +68,9 @@ test('a Super Admin signs in as a seller who allowed it, with full access, a red
 
     // The bar is on every page; a change made is logged as the admin acting for the seller
     $this->get(route('seller.dashboard'))->assertOk()->assertSee('data-test="support-session-bar"', false);
-    $this->post(route('newsletter.subscribe'), ['email' => 'someone@example.com']);
-    expect(AdminActivityLog::where('action', 'support_session.action')->sole()->properties['page'])->toBe('/newsletter');
+    Route::middleware('web')->post('support-test-action', fn () => 'ok');
+    $this->post('/support-test-action')->assertOk();
+    expect(AdminActivityLog::where('action', 'support_session.action')->sole()->properties['page'])->toBe('/support-test-action');
 
     // End session: back to the admin page, still signed in as admin, not as the seller
     $this->post(route('support-session.end'))->assertRedirect(route('admin.customers.show', $seller));

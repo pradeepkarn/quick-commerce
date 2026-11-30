@@ -1,15 +1,7 @@
 <?php
 
-use App\Ai\AiAccess;
-use App\Ai\Exceptions\AiRequestFailed;
-use App\Ai\Services\CategorySuggester;
-use App\Ai\Jobs\WriteProductCopyJob;
-use App\Ai\Support\AiBackground;
-use App\Ai\Models\AiRequest;
-use App\Ai\Support\ProductCopyResult;
 use App\Catalog\Models\SellerProductDeclaration;
 use App\Catalog\Services\DeclarationService;
-use App\Catalog\Support\ManagesProductVideo;
 use App\Catalog\Support\Countries;
 use App\Catalog\Support\EditsDeclaration;
 use App\Enums\AttributeType;
@@ -28,8 +20,6 @@ use App\Models\ProductVariant;
 use App\Models\SellerProfile;
 use App\Models\Vertical;
 use App\Models\VerticalAttribute;
-use App\Personalisation\EditsPersonalisationFields;
-use App\Personalisation\PersonalisationRules;
 use App\Services\ProductBuyBoxService;
 use App\Services\UpidGenerator;
 use App\Services\VariantKeyNormalizer;
@@ -49,8 +39,6 @@ use Livewire\WithFileUploads;
 
 new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component {
     use EditsDeclaration;
-    use ManagesProductVideo;
-    use EditsPersonalisationFields;
     use WithFileUploads;
 
     // Title autosave gives a draft saved before the details step
@@ -92,11 +80,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
     public ?int $vertical_id = null;
     public string $vertical_search = '';
 
-    // "Not sure? Let AI suggest": a photo and/or a few words, and the verticals AI suggested
-    public bool $showAiCategory = false;
-    public mixed $aiCategoryPhoto = null;
-    public string $aiCategoryWords = '';
-    public array $aiSuggestedVerticalIds = [];
 
     // Step 3: Brand
     public ?int $brand_id = null;
@@ -105,15 +88,10 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
     public string $new_brand_name = '';
     public mixed $new_brand_logo = null;
 
-    // Step 2: Photos (required before details, so every product has them and AI can read them)
+    // Step 2: Photos (required before details, so every product has them)
     public array $uploadedImages = []; // Temporarily uploaded Livewire files
 
     // Step 3: Details
-    // "Write with AI" running in the background: the answer's token, and when it started (unix seconds)
-    public ?string $aiJobToken = null;
-    /** An optional note to AI about the photos (App\Ai\Support\SellerNote) */
-    public string $aiNote = '';
-    public ?int $aiJobStartedAt = null;
 
     public string $title = '';
     public string $description = '';
@@ -222,7 +200,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         $this->food_mark = $draft->food_mark->value ?? '';
         $this->net_quantity = $draft->net_quantity !== null ? rtrim(rtrim((string) $draft->net_quantity, '0'), '.') : '';
         $this->net_quantity_unit = $draft->net_quantity_unit->value ?? 'count';
-        $this->fillPersonalisation($draft->personalisation);
         $this->fillDeclaration($draft, startFromLast: true);
 
         // Load variants if existing
@@ -268,8 +245,8 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         $this->reset([
             'draftProductId', 'vertical_id', 'title', 'description',
             'highlights', 'specs', 'selectedVariantOptions', 'variantRows',
-            'generic_name', 'food_mark', 'net_quantity', 'net_quantity_unit', 'madeToOrder', 'personalisationFields', 'declaration',
-            'uploadedImages', 'showAiCategory', 'aiCategoryPhoto', 'aiCategoryWords', 'aiSuggestedVerticalIds',
+            'generic_name', 'food_mark', 'net_quantity', 'net_quantity_unit', 'declaration',
+            'uploadedImages',
         ]);
         $this->highlights = [''];
         $this->startDeclarationFromLast();
@@ -687,207 +664,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         $image->update(['is_primary' => true]);
     }
 
-    // --- AI help (config/ai.php; switched on per seller by an admin) ---
-
-    public function getAiAvailableProperty(): bool
-    {
-        return app(AiAccess::class)->availableTo(Auth::user()->sellerProfile);
-    }
-
-    public function getAiRemainingProperty(): int
-    {
-        $seller = Auth::user()->sellerProfile;
-
-        return $seller ? app(AiAccess::class)->remainingToday($seller) : 0;
-    }
-
-    /**
-     * Fill the title, description and highlights from the product's photos, plus any blank specs AI can see. The
-     * seller checks it all before continuing.
-     */
-    public function writeWithAi(): void
-    {
-        $this->resetErrorBag(['ai', 'aiNote']);
-
-        // Already writing: one request at a time
-        if ($this->aiJobToken !== null) {
-            return;
-        }
-
-        $this->autosaveDraft();
-
-        $draft = $this->draftProductId ? Product::find($this->draftProductId) : null;
-        if (! $draft || ! $this->draftHasPhotos()) {
-            $this->addError('ai', 'Add a photo of the product first.');
-
-            return;
-        }
-
-        $note = \App\Ai\Support\SellerNote::clean($this->aiNote);
-        if ($problem = \App\Ai\Support\SellerNote::problem($note)) {
-            $this->addError('aiNote', $problem);
-
-            return;
-        }
-
-        $seller = Auth::user()->sellerProfile;
-        if ($reason = app(AiAccess::class)->refusal($seller, AiRequest::FEATURE_PRODUCT_COPY, $draft->id)) {
-            $this->addError('ai', $reason);
-
-            return;
-        }
-
-        $token = (string) Str::uuid();
-        ProductCopyResult::start($token);
-        $this->aiJobToken = $token;
-        $this->aiJobStartedAt = now()->getTimestamp();
-
-        // On the server the writing runs in the background and the page checks for it (checkAiCopy); without a
-        // queue for it (a PC, tests) it runs at once, as it always did
-        if (AiBackground::queued()) {
-            AiBackground::dispatch(new WriteProductCopyJob($token, $seller->id, $draft->id, true, $note !== '' ? $note : null));
-        } else {
-            WriteProductCopyJob::dispatchSync($token, $seller->id, $draft->id, false, $note !== '' ? $note : null);
-        }
-
-        $this->checkAiCopy();
-    }
-
-    /**
-     * How long the page keeps waiting before giving up on a background answer.
-     */
-    public function aiWaitSeconds(): int
-    {
-        return WriteProductCopyJob::pageWaitSeconds();
-    }
-
-    /**
-     * Polled every few seconds while AI is writing: fills the form once the answer is in.
-     */
-    public function checkAiCopy(): void
-    {
-        if ($this->aiJobToken === null) {
-            return;
-        }
-
-        $result = ProductCopyResult::get($this->aiJobToken);
-        $status = $result['status'] ?? null;
-
-        if ($status === null || $status === ProductCopyResult::PENDING) {
-            if (now()->getTimestamp() - (int) $this->aiJobStartedAt > $this->aiWaitSeconds()) {
-                $this->stopAiJob();
-                $this->addError('ai', 'AI is taking too long right now. Please try again in a few minutes, or write it yourself.');
-            }
-
-            return;
-        }
-
-        $copy = $result['copy'] ?? null;
-        $error = $result['error'] ?? null;
-        $this->stopAiJob();
-
-        if ($status === ProductCopyResult::FAILED || ! is_array($copy)) {
-            $this->addError('ai', $error ?: 'AI could not write this product. Please try again, or write it yourself.');
-
-            return;
-        }
-
-        $this->applyAiCopy($copy);
-    }
-
-    protected function stopAiJob(): void
-    {
-        if ($this->aiJobToken !== null) {
-            ProductCopyResult::forget($this->aiJobToken);
-        }
-
-        $this->aiJobToken = null;
-        $this->aiJobStartedAt = null;
-    }
-
-    /**
-     * @param  array{title: string, description: string, highlights: list<string>, generic_name: string, specs: array<string, string>}  $copy
-     */
-    protected function applyAiCopy(array $copy): void
-    {
-        if ($copy['title'] === '' && $copy['description'] === '') {
-            $this->addError('ai', 'AI could not describe this product from its photos. Please write it yourself.');
-
-            return;
-        }
-
-        $this->title = $copy['title'] ?: $this->title;
-        $this->description = $copy['description'] ?: $this->description;
-        $this->highlights = $copy['highlights'] ?: $this->highlights;
-
-        // The generic name starts as the category's name; AI's reading of the photo is usually closer
-        $verticalName = (string) Vertical::whereKey($this->vertical_id)->value('name');
-        if ($copy['generic_name'] !== '' && (trim($this->generic_name) === '' || $this->generic_name === $verticalName)) {
-            $this->generic_name = $copy['generic_name'];
-        }
-
-        // Specs the seller already chose are never overwritten
-        foreach ($copy['specs'] as $code => $value) {
-            if (blank($this->specs[$code] ?? null)) {
-                $this->specs[$code] = $value;
-            }
-        }
-
-        session()->flash('ai_status', 'AI filled this in from your photos. Check every line before you continue, and add anything only you know (age range, safety marks, what is in the box).');
-    }
-
-    /**
-     * Suggest up to three of the site's verticals from a photo and/or a few words. The photo is kept for the
-     * photos step, so the seller does not upload it twice.
-     */
-    public function suggestCategory(CategorySuggester $suggester): void
-    {
-        $this->resetErrorBag(['ai', 'aiCategoryPhoto']);
-        $this->aiSuggestedVerticalIds = [];
-
-        if ($this->aiCategoryPhoto) {
-            $this->validate(
-                ['aiCategoryPhoto' => ProductImage::UPLOAD_RULES],
-                collect(ProductImage::UPLOAD_MESSAGES)->mapWithKeys(fn ($message, $rule) => ["aiCategoryPhoto.{$rule}" => $message])->all(),
-            );
-        }
-
-        try {
-            $suggested = $suggester->suggest(
-                Auth::user()->sellerProfile,
-                $this->aiCategoryPhoto?->getRealPath() ?: null,
-                $this->aiCategoryWords,
-            );
-        } catch (AiRequestFailed $e) {
-            $this->addError('ai', $e->getMessage());
-
-            return;
-        }
-
-        if ($suggested->isEmpty()) {
-            $this->addError('ai', 'AI could not match this to a category. Please search for it instead.');
-
-            return;
-        }
-
-        $this->aiSuggestedVerticalIds = $suggested->pluck('id')->all();
-
-        if ($this->aiCategoryPhoto && empty($this->uploadedImages)) {
-            $this->uploadedImages = [$this->aiCategoryPhoto];
-        }
-    }
-
-    public function getAiSuggestedVerticalsProperty()
-    {
-        if ($this->aiSuggestedVerticalIds === []) {
-            return collect();
-        }
-
-        $byId = Vertical::with('category')->whereIn('id', $this->aiSuggestedVerticalIds)->where('is_active', true)->get()->keyBy('id');
-
-        return collect($this->aiSuggestedVerticalIds)->map(fn ($id) => $byId->get($id))->filter()->values();
-    }
-
     public function saveDetails(): void
     {
         if (! $this->draftHasPhotos()) {
@@ -906,8 +682,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
             'net_quantity' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'net_quantity_unit' => ['required', Rule::enum(NetQuantityUnit::class)],
         ]);
-        $this->personalisationToSave();
-
         $this->highlights = array_values(array_filter($this->highlights, fn ($h) => trim($h) !== ''));
         if (empty($this->highlights)) {
             $this->highlights = [''];
@@ -1268,22 +1042,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         );
     }
 
-    /**
-     * The draft this seller is building; saved first if needed, so a video can attach to it.
-     */
-    protected function videoProduct(): ?Product
-    {
-        if (! $this->draftProductId) {
-            $this->autosaveDraft();
-        }
-
-        $sellerId = Auth::user()?->sellerProfile?->id;
-
-        return $this->draftProductId && $sellerId
-            ? Product::where('created_by', $sellerId)->find($this->draftProductId)
-            : null;
-    }
-
     public function autosaveDraft(): void
     {
         /** @var SellerProfile $seller */
@@ -1307,10 +1065,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
             'created_by' => $seller->id,
             'qc_status' => ProductQcStatus::Draft,
         ];
-        // Rows that break the rules are not saved yet; saveDetails() shows the seller why
-        if (($personalisation = $this->personalisationToAutosave()) !== false) {
-            $productData['personalisation'] = $personalisation;
-        }
 
         if ($this->draftProductId) {
             $draft = Product::find($this->draftProductId);
@@ -1393,13 +1147,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
 
         if ($missing = $draft->missingDeclarations()) {
             session()->flash('qc_error', 'Add the product\'s '.implode(' and ', $missing).' before submitting.');
-            $this->currentStep = 3;
-
-            return;
-        }
-
-        if (($this->madeToOrder && $this->personalisationToAutosave() === false) || ! app(PersonalisationRules::class)->passes($draft->personalisation)) {
-            session()->flash('qc_error', 'Fix the made-to-order details before submitting: customers can only be asked for what goes on the product.');
             $this->currentStep = 3;
 
             return;
@@ -1775,52 +1522,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                         <p class="text-xs text-zinc-500">Choose the specific product category to load the correct tax rates and spec attributes.</p>
                     </div>
 
-                    @if ($this->aiAvailable)
-                        <div class="rounded-lg border border-violet-200 bg-violet-50/60 p-4 dark:border-violet-900/50 dark:bg-violet-950/20" data-test="ai-category-panel">
-                            @if (! $showAiCategory)
-                                <button type="button" wire:click="$set('showAiCategory', true)" data-test="ai-category-open" class="text-xs font-semibold text-violet-700 hover:underline dark:text-violet-300">
-                                    Not sure which category? Let AI suggest →
-                                </button>
-                            @else
-                                <div class="space-y-3">
-                                    <p class="text-xs text-zinc-600 dark:text-zinc-300">Add a photo of the product, a few words about it, or both. AI suggests categories from our list; you choose.</p>
-                                    <div class="grid gap-3 sm:grid-cols-2">
-                                        <div>
-                                            <input wire:model="aiCategoryPhoto" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Product photo"
-                                                   class="block w-full text-xs text-zinc-500 file:mr-3 file:rounded-md file:border-0 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-zinc-700 dark:file:bg-zinc-800 dark:file:text-zinc-300" />
-                                            <div wire:loading wire:target="aiCategoryPhoto" class="mt-1 text-xs text-zinc-500">Uploading photo...</div>
-                                            @error('aiCategoryPhoto') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
-                                        </div>
-                                        <input wire:model="aiCategoryWords" type="text" maxlength="300" placeholder="e.g. wooden stacking rings for babies" aria-label="Describe the product"
-                                               class="block w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
-                                    </div>
-                                    <div class="flex items-center gap-3">
-                                        <button type="button" data-own-loading wire:click="suggestCategory" wire:loading.attr="disabled" wire:target="suggestCategory,aiCategoryPhoto" data-test="ai-category-btn"
-                                                class="rounded-lg bg-violet-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-violet-800 disabled:opacity-50">
-                                            <span wire:loading.remove wire:target="suggestCategory">Suggest categories</span>
-                                            <span wire:loading wire:target="suggestCategory">Looking...</span>
-                                        </button>
-                                        <span class="text-[11px] text-zinc-500">{{ $this->aiRemaining }} AI uses left today</span>
-                                    </div>
-                                    @error('ai') <p class="text-xs text-red-600 dark:text-red-400" data-test="ai-error">{{ $message }}</p> @enderror
-
-                                    @if ($this->aiSuggestedVerticals->isNotEmpty())
-                                        <div class="space-y-2" data-test="ai-category-suggestions">
-                                            <p class="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Suggestions, best match first. Tap one to use it:</p>
-                                            @foreach ($this->aiSuggestedVerticals as $i => $sv)
-                                                <button type="button" wire:click="selectVertical({{ $sv->id }})" wire:key="ai-v-{{ $sv->id }}"
-                                                        class="flex w-full flex-col rounded-lg border border-violet-200 bg-white p-3 text-left hover:border-violet-400 dark:border-violet-900 dark:bg-zinc-900">
-                                                    <span class="text-sm font-semibold text-zinc-900 dark:text-white">{{ $sv->name }} @if ($i === 0)<span class="ml-1 text-[10px] font-bold uppercase text-violet-700 dark:text-violet-300">Best match</span>@endif</span>
-                                                    <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ $sv->breadcrumbString() }}</span>
-                                                </button>
-                                            @endforeach
-                                            <p class="text-[11px] text-zinc-500">None right? Search the full list below.</p>
-                                        </div>
-                                    @endif
-                                </div>
-                            @endif
-                        </div>
-                    @endif
 
                     <div class="relative max-w-sm">
                         <input wire:model.live.debounce.200ms="vertical_search" type="text" placeholder="Search verticals (e.g. T-Shirt, Mobile)..."
@@ -1904,10 +1605,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                         @error('uploadedImages') <p class="mt-1 text-xs text-red-600 dark:text-red-400" data-test="photos-error">{{ $message }}</p> @enderror
                     </div>
 
-                    <div class="border-t border-zinc-100 pt-4 dark:border-zinc-800">
-                        <x-seller.product-video-field :video="$this->productVideo" :live="$this->liveProductVideo" />
-                    </div>
-
                     <div class="max-md:sticky max-md:z-20 max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-md:-mx-6 max-md:bg-white/95 max-md:px-6 max-md:pb-3 max-md:backdrop-blur max-md:dark:bg-zinc-900/95 flex items-center justify-between gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-800" data-test="step-actions">
                         <button type="button" wire:click="$set('currentStep', 1)" class="rounded-lg border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 transition max-md:py-3 max-md:text-sm">
                             ← Back to Product Type
@@ -1929,54 +1626,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                         </p>
                     </div>
 
-                    @if (session('ai_status'))
-                        <div class="rounded-lg border border-violet-200 bg-violet-50 p-3 text-xs text-violet-900 dark:border-violet-900/50 dark:bg-violet-950/30 dark:text-violet-200" data-test="ai-status">
-                            {{ session('ai_status') }}
-                        </div>
-                    @endif
 
-                    @if ($this->aiAvailable)
-                        <div class="flex flex-wrap items-center gap-3 rounded-lg border border-violet-200 bg-violet-50/60 p-3 dark:border-violet-900/50 dark:bg-violet-950/20">
-                            @if ($aiJobToken)
-                                {{-- Writing in the background: the bar creeps towards 95% over about a minute; the form fills in when the answer arrives --}}
-                                <div class="w-full space-y-1.5" wire:poll.2s="checkAiCopy" data-test="ai-progress"
-                                     x-data="{ started: {{ (int) $aiJobStartedAt }}, now: Math.floor(Date.now() / 1000), timer: null }"
-                                     x-init="timer = setInterval(() => now = Math.floor(Date.now() / 1000), 500)"
-                                     x-on:remove="clearInterval(timer)">
-                                    <div class="flex items-center justify-between text-xs font-semibold text-violet-900 dark:text-violet-200">
-                                        <span>AI is writing from your photos…</span>
-                                        <span x-text="Math.max(0, now - started) + 's'"></span>
-                                    </div>
-                                    <div class="h-2 w-full overflow-hidden rounded-full bg-violet-100 dark:bg-violet-950">
-                                        <div class="h-full rounded-full bg-violet-600 transition-all duration-500"
-                                             x-bind:style="'width: ' + Math.min(95, Math.round(100 * (1 - Math.exp(-Math.max(0, now - started) / 25)))) + '%'"></div>
-                                    </div>
-                                    <p class="text-[11px] text-zinc-600 dark:text-zinc-400">This usually takes 10 to 60 seconds. Keep this page open; the form fills in by itself.</p>
-                                </div>
-                            @else
-                                {{-- Optional note to AI about the photos: checked for links, contact details and attempts to give AI orders --}}
-                                <div class="w-full" x-data="{ n: @entangle('aiNote') }">
-                                    <label for="ai-note" class="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300">Tell AI about your photos (optional)</label>
-                                    <textarea id="ai-note" x-model="n" rows="2" maxlength="{{ \App\Ai\Support\SellerNote::MAX_LENGTH }}" data-test="ai-note"
-                                              placeholder="e.g. Wooden base, warm white light, about 15 cm tall. The second photo shows it switched on."
-                                              class="mt-1 block w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-violet-500 focus:outline-hidden focus:ring-1 focus:ring-violet-500 dark:border-violet-900/60 dark:bg-zinc-900 dark:text-white"></textarea>
-                                    <p class="mt-0.5 text-[10px] text-zinc-500 dark:text-zinc-400">
-                                        Size, material, what is included or which photo shows what. No links or contact details.
-                                        <span x-text="(n || '').length + '/{{ \App\Ai\Support\SellerNote::MAX_LENGTH }}'"></span>
-                                    </p>
-                                    @error('aiNote') <p class="mt-0.5 text-xs text-red-600 dark:text-red-400" data-test="ai-note-error">{{ $message }}</p> @enderror
-                                </div>
-                                <button type="button" data-own-loading wire:click="writeWithAi" wire:loading.attr="disabled" wire:target="writeWithAi" data-test="ai-write-btn"
-                                        @if (filled($title) || filled($description)) wire:confirm="Replace the title, description and highlights with AI's version from your photos?" @endif
-                                        class="rounded-lg bg-violet-700 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-800 disabled:opacity-50">
-                                    <span wire:loading.remove wire:target="writeWithAi">Write with AI from my photos</span>
-                                    <span wire:loading wire:target="writeWithAi">Starting…</span>
-                                </button>
-                                <span class="text-[11px] text-zinc-600 dark:text-zinc-400">{{ $this->aiRemaining }} AI uses left today. You can edit everything it writes.</span>
-                            @endif
-                            @error('ai') <p class="w-full text-xs text-red-600 dark:text-red-400" data-test="ai-error">{{ $message }}</p> @enderror
-                        </div>
-                    @endif
 
                     <form wire:submit="saveDetails" class="space-y-5">
                         <div>
@@ -2163,8 +1813,6 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                                 @endforeach
                             </div>
                         @endif
-
-                        <x-personalisation-editor :fields="$personalisationFields" :on="$madeToOrder" />
 
                         <div class="max-md:sticky max-md:z-20 max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-md:-mx-6 max-md:bg-white/95 max-md:px-6 max-md:pb-3 max-md:backdrop-blur max-md:dark:bg-zinc-900/95 flex items-center justify-between gap-2 pt-4 border-t border-zinc-100 dark:border-zinc-800" data-test="step-actions">
                             <button type="button" wire:click="$set('currentStep', 2)" class="rounded-lg border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 transition max-md:py-3 max-md:text-sm">

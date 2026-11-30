@@ -273,15 +273,6 @@ new #[Layout('layouts.admin')] #[Title('Manage Verticals')] class extends Compon
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
                                         </svg>
                                     </a>
-@can('seo.manage')
-                                        <button type="button" title="SEO" data-test="seo-button"
-                                                wire:click="$dispatch('open-seo-editor', { type: 'vertical', key: {{ $v->id }} })"
-                                                class="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white">
-                                            <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"/>
-                                            </svg>
-                                        </button>
-                                    @endcan
                                     <button wire:click="openEditModal({{ $v->id }})" type="button" title="Edit vertical"
                                             class="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white">
                                         <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -423,8 +414,5 @@ new #[Layout('layouts.admin')] #[Title('Manage Verticals')] class extends Compon
         </div>
     @endif
 
-    @can('seo.manage')
-        <livewire:admin.seo-editor />
-    @endcan
 </div>
 

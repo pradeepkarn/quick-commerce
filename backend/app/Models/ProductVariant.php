@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Enums\NetQuantityUnit;
 use App\Enums\VariantQcStatus;
-use App\Http\Controllers\SitemapController;
 use App\Services\ProductBuyBoxService;
 use App\Services\UpidGenerator;
 use App\Services\VariantKeyNormalizer;
@@ -93,27 +92,18 @@ class ProductVariant extends Model
             if ($variant->product_id && $variant->wasChanged('qc_status')) {
                 app(ProductBuyBoxService::class)->refresh($variant->product_id);
             }
-
-            // The sitemap lists approved variants by upid, even when the product's buy box stays the same.
-            if ($variant->wasRecentlyCreated || $variant->wasChanged(['qc_status', 'upid'])) {
-                SitemapController::clearProductsCache();
-            }
         });
 
         static::deleted(function (ProductVariant $variant) {
             if ($variant->product_id) {
                 app(ProductBuyBoxService::class)->refresh($variant->product_id);
             }
-
-            SitemapController::clearProductsCache();
         });
 
         static::restored(function (ProductVariant $variant) {
             if ($variant->product_id) {
                 app(ProductBuyBoxService::class)->refresh($variant->product_id);
             }
-
-            SitemapController::clearProductsCache();
         });
     }
 
@@ -176,7 +166,7 @@ class ProductVariant extends Model
     }
 
     /**
-     * Check if variant has order/cart/wishlist history.
+     * Check if variant has order/cart history.
      */
     public function hasHistory(): bool
     {
@@ -185,10 +175,6 @@ class ProductVariant extends Model
         }
 
         if (Schema::hasTable('cart_items') && DB::table('cart_items')->where('product_variant_id', $this->id)->exists()) {
-            return true;
-        }
-
-        if (Schema::hasTable('wishlist_items') && DB::table('wishlist_items')->where('product_variant_id', $this->id)->exists()) {
             return true;
         }
 

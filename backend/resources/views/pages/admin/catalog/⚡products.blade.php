@@ -1,10 +1,6 @@
 <?php
 
-use App\Catalog\Enums\ProductVideoReview;
-use App\Catalog\Models\ProductVideo;
-use App\Catalog\Services\ProductVideoService;
 use App\Catalog\Support\Countries;
-use App\Catalog\Support\VideoProcessingException;
 use App\Enums\ListingStatus;
 use App\Enums\FoodMark;
 use App\Enums\NetQuantityUnit;
@@ -13,7 +9,6 @@ use App\Enums\VariantQcStatus;
 use App\Models\Admin;
 use App\Models\Product;
 use App\Models\Vertical;
-use App\Personalisation\PersonalisationRules;
 use App\Services\AdminActivityLogger;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
@@ -35,7 +30,6 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
     public ?int $selectedProductId = null;
     public string $review_notes = '';
     public string $rejection_reason = '';
-    public string $video_rejection_reason = '';
 
     public function updatedSearch(): void
     {
@@ -58,8 +52,6 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
 
         $this->selectedProductId = $id;
         $this->review_notes = '';
-        $this->video_rejection_reason = '';
-        $this->resetErrorBag('video_rejection_reason');
         $this->showReviewModal = true;
     }
 
@@ -108,12 +100,6 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
             return;
         }
 
-        if (! $this->personalisationPasses($product)) {
-            session()->flash('review_error', 'Cannot approve: the made-to-order details ask customers for something not allowed. Reject with a note asking the seller to fix them.');
-
-            return;
-        }
-
         $product->approve($admin, $this->review_notes ?: null);
 
         // Approve all variants and activate listings
@@ -135,17 +121,6 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
         ]);
 
         session()->flash('status', "Product [{$product->title}] and its variants have been successfully approved.");
-    }
-
-    /**
-     * The made-to-order fields that approval would put live (pending ones first) follow PersonalisationRules.
-     */
-    public function personalisationPasses(Product $product): bool
-    {
-        $pending = (array) $product->pending_changes;
-        $personalisation = array_key_exists('personalisation', $pending) ? $pending['personalisation'] : $product->personalisation;
-
-        return app(PersonalisationRules::class)->passes(is_array($personalisation) ? $personalisation : null);
     }
 
     public function confirmReject(): void
@@ -202,53 +177,6 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
         session()->flash('status', "Product [{$product->title}] has been rejected.");
     }
 
-    /**
-     * Approve a product video (docs/prompts/product-videos.md, V2). Its own decision, apart from the product's QC.
-     */
-    public function approveVideo(int $videoId, ProductVideoService $videos): void
-    {
-        $this->authorize('catalog.qc');
-
-        /** @var Admin $admin */
-        $admin = Auth::user();
-        $video = ProductVideo::findOrFail($videoId);
-
-        try {
-            $videos->approve($video, $admin);
-        } catch (VideoProcessingException $e) {
-            session()->flash('video_status', $e->getMessage());
-
-            return;
-        }
-
-        AdminActivityLogger::log('product.video_approved', $video->product, ['video_id' => $video->id], $admin);
-        session()->flash('video_status', 'Video approved. Customers now see it on the product page.');
-    }
-
-    public function rejectVideo(int $videoId, ProductVideoService $videos): void
-    {
-        $this->authorize('catalog.qc');
-
-        $this->validate(
-            ['video_rejection_reason' => ['required', 'string', 'min:5', 'max:500']],
-            ['video_rejection_reason.required' => 'Tell the seller why the video is rejected.'],
-        );
-
-        /** @var Admin $admin */
-        $admin = Auth::user();
-        $video = ProductVideo::findOrFail($videoId);
-
-        $videos->reject($video, $admin, $this->video_rejection_reason);
-
-        AdminActivityLogger::log('product.video_rejected', $video->product, [
-            'video_id' => $video->id,
-            'reason' => $video->review_reason,
-        ], $admin);
-
-        $this->video_rejection_reason = '';
-        session()->flash('video_status', 'Video rejected. The seller sees your reason.');
-    }
-
     public function getProductsProperty(): LengthAwarePaginator
     {
         return Product::with([
@@ -258,11 +186,9 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
             'variants.listings',
             'images',
             'reviewer',
-            'videos',
         ])
             ->when($this->status_filter === 'qc_pending', fn ($q) => $q->awaitingReview())
-            ->when($this->status_filter === 'videos', fn ($q) => $q->whereHas('videos', fn ($v) => $v->awaitingReview()))
-            ->when(! in_array($this->status_filter, ['all', 'qc_pending', 'videos'], true), fn ($q) => $q->where('qc_status', $this->status_filter))
+            ->when(! in_array($this->status_filter, ['all', 'qc_pending'], true), fn ($q) => $q->where('qc_status', $this->status_filter))
             ->when($this->vertical_filter !== '', fn ($q) => $q->where('vertical_id', (int) $this->vertical_filter))
             ->when($this->search !== '', function ($q) {
                 $term = trim($this->search);
@@ -281,11 +207,6 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
     public function getPendingCountProperty(): int
     {
         return Product::awaitingReview()->count();
-    }
-
-    public function getVideoReviewCountProperty(): int
-    {
-        return Product::whereHas('videos', fn ($v) => $v->awaitingReview())->count();
     }
 
     public function getApprovedCountProperty(): int
@@ -322,7 +243,6 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
             'variants.images',
             'images',
             'reviewer',
-            'videos.reviewer',
         ])->find($this->selectedProductId);
     }
 }; ?>
@@ -379,22 +299,10 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
                     <span class="rounded-full bg-zinc-300 px-1.5 py-0.2 text-[10px] font-bold text-zinc-800 dark:bg-zinc-700 dark:text-zinc-300">{{ $this->draftCount }}</span>
                 </button>
 
-                <button type="button" wire:click="$set('status_filter', 'videos')" data-test="videos-tab"
-                        class="rounded-lg px-3 py-1.5 transition flex items-center gap-1.5 {{ $status_filter === 'videos' ? 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200 font-bold' : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800' }}">
-                    <span>Videos to review</span>
-                    <span class="rounded-full bg-sky-200 px-1.5 py-0.2 text-[10px] font-bold text-sky-900 dark:bg-sky-900 dark:text-sky-200" data-test="videos-count">{{ $this->videoReviewCount }}</span>
-                </button>
-
                 <button type="button" wire:click="$set('status_filter', 'all')"
                         class="rounded-lg px-3 py-1.5 transition {{ $status_filter === 'all' ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 font-bold' : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800' }}">
                     <span>All Products</span>
                 </button>
-                @can('catalog.qc')
-                    <a href="{{ route('admin.catalog.products.videos') }}" wire:navigate data-test="video-engagement-link"
-                       class="rounded-lg px-3 py-1.5 font-semibold text-sky-700 transition hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-950">
-                        Video engagement →
-                    </a>
-                @endcan
             </nav>
 
             <div class="flex flex-wrap items-center gap-3">
@@ -462,9 +370,6 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
                                         <div class="mt-1 text-xs text-zinc-500">
                                             Added @date($prod->created_at, 'M j, Y')
                                         </div>
-                                        @if ($prod->videos->contains(fn ($v) => $v->isReady() && $v->review_status === ProductVideoReview::Pending))
-                                            <span class="mt-1 inline-flex rounded-md bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800 dark:bg-sky-950 dark:text-sky-200">Video to review</span>
-                                        @endif
                                     </div>
                                 </div>
                             </td>
@@ -548,13 +453,6 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
                             <!-- Actions -->
                             <td class="px-6 py-4 text-right">
                                 <div class="flex items-center justify-end gap-2">
-                                    @can('seo.manage')
-                                        <button type="button" data-test="seo-button"
-                                                wire:click="$dispatch('open-seo-editor', { type: 'product', key: {{ $prod->id }} })"
-                                                class="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 transition shadow-2xs">
-                                            SEO
-                                        </button>
-                                    @endcan
                                     <button type="button" wire:click="openReviewModal({{ $prod->id }})"
                                             class="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 transition shadow-2xs">
                                         Inspect & Review
@@ -624,13 +522,6 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
                             @endif
                         </div>
                         <p class="text-xs text-zinc-500 font-mono mt-0.5">Slug: /{{ $prod->slug }} &bull; Brand: {{ $prod->brand?->name }} &bull; Vertical: {{ $prod->vertical?->name }}</p>
-                        @can('seo.manage')
-                            <button type="button"
-                                    wire:click="$dispatch('open-seo-editor', { type: 'product', key: {{ $prod->id }} })"
-                                    class="mt-2 text-xs font-semibold text-sky-700 hover:text-sky-800 dark:text-sky-400">
-                                Edit search result title &amp; description
-                            </button>
-                        @endcan
                     </div>
                     <button type="button" wire:click="closeReviewModal" class="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200">
                         <svg class="size-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -686,59 +577,6 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
                         @endforelse
                     </div>
                 </div>
-
-                <!-- Product video (V2 QC) -->
-                @if ($prod->videos->isNotEmpty())
-                    <div data-test="video-review">
-                        <h4 class="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-2">Product Video</h4>
-                        @if (session('video_status'))
-                            <p class="mb-2 rounded-lg border border-sky-200 bg-sky-50 p-2 text-xs text-sky-800 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200" data-test="video-status">{{ session('video_status') }}</p>
-                        @endif
-                        <div class="space-y-3">
-                            @foreach ($prod->videos as $vid)
-                                <div class="flex flex-wrap items-start gap-4 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700" wire:key="vid-{{ $vid->id }}">
-                                    @if ($vid->isReady())
-                                        <video src="{{ $vid->url() }}" poster="{{ $vid->posterUrl() }}" controls muted playsinline preload="none"
-                                               class="h-56 max-w-full rounded-md bg-black"></video>
-                                    @endif
-                                    <div class="min-w-56 flex-1 space-y-2 text-xs text-zinc-600 dark:text-zinc-300">
-                                        <p>
-                                            <span class="font-semibold">{{ $vid->isReady() ? $vid->review_status->label() : $vid->status->label() }}</span>
-                                            @if ($vid->isReady())
-                                                &middot; {{ $vid->durationLabel() }} &middot; {{ $vid->width }}&times;{{ $vid->height }} &middot; {{ number_format(($vid->size_bytes ?? 0) / 1048576, 1) }} MB
-                                            @endif
-                                        </p>
-                                        @if ($vid->review_status === ProductVideoReview::Rejected && $vid->review_reason)
-                                            <p class="text-red-600 dark:text-red-400">Reason: {{ $vid->review_reason }}</p>
-                                        @endif
-                                        @if ($vid->reviewer)
-                                            <p class="text-[10px] text-zinc-400">Reviewed by {{ $vid->reviewer->name }} on @datetime($vid->reviewed_at)</p>
-                                        @endif
-
-                                        @if ($vid->isReady() && $vid->review_status === ProductVideoReview::Pending)
-                                            <p class="text-zinc-500">Approving the product does not approve its video. Decide on it here.</p>
-                                            <div class="flex flex-wrap items-start gap-2">
-                                                <button type="button" wire:click="approveVideo({{ $vid->id }})" data-test="approve-video"
-                                                        class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition shadow-2xs">
-                                                    Approve video
-                                                </button>
-                                                <div class="flex-1 min-w-48">
-                                                    <input type="text" wire:model="video_rejection_reason" placeholder="Reason, shown to the seller"
-                                                           class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
-                                                    @error('video_rejection_reason') <p class="mt-1 text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
-                                                </div>
-                                                <button type="button" wire:click="rejectVideo({{ $vid->id }})" data-test="reject-video"
-                                                        class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 dark:border-red-900/50 dark:bg-red-950/50 dark:text-red-300 transition">
-                                                    Reject video
-                                                </button>
-                                            </div>
-                                        @endif
-                                    </div>
-                                </div>
-                            @endforeach
-                        </div>
-                    </div>
-                @endif
 
                 <!-- Description & Highlights -->
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -863,31 +701,6 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
                     @endif
                 </div>
 
-                <!-- Made to order: what customers are asked for -->
-                @php
-                    $livePersonalisation = $prod->personalisation;
-                    $pendingPersonalisation = array_key_exists('personalisation', $pendingChanges) && $pendingChanges['personalisation'] !== $livePersonalisation ? $pendingChanges['personalisation'] : false;
-                    $personalisationOk = $this->personalisationPasses($prod);
-                @endphp
-                @if ($livePersonalisation || $pendingPersonalisation !== false)
-                    <div class="rounded-xl border p-4 text-xs space-y-2 {{ $personalisationOk ? 'border-zinc-200 dark:border-zinc-800' : 'border-red-300 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30' }}" data-test="qc-personalisation">
-                        <h4 class="font-bold text-zinc-900 dark:text-white uppercase tracking-wider">Made to order</h4>
-                        @if ($pendingPersonalisation !== false)
-                            @if ($pendingPersonalisation)
-                                <x-personalisation-fields-summary :personalisation="$pendingPersonalisation" title="Pending: customers will be asked" />
-                            @else
-                                <p class="rounded bg-amber-100 px-2 py-1 text-amber-800 dark:bg-amber-950 dark:text-amber-300">Pending: no longer made to order</p>
-                            @endif
-                            <x-personalisation-fields-summary :personalisation="$livePersonalisation" title="Live now" class="opacity-70" />
-                        @else
-                            <x-personalisation-fields-summary :personalisation="$livePersonalisation" />
-                        @endif
-                        @unless ($personalisationOk)
-                            <p class="font-medium text-red-700 dark:text-red-300">These fields break the personalisation rules (sensitive details, more than {{ PersonalisationRules::MAX_FIELDS }} fields or more than one photo): approval is blocked.</p>
-                        @endunless
-                    </div>
-                @endif
-
                 <!-- Variants & Listings Table -->
                 <div>
                     <h4 class="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-2">
@@ -994,7 +807,7 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
                                     class="rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 dark:border-red-900 dark:bg-red-950 dark:text-red-300 transition">
                                 {{ $prod->hasPendingEdit() ? 'Reject Changes' : 'Reject Product' }}
                             </button>
-                            @if (empty($qcIssues) && empty($missingDeclarations) && $personalisationOk)
+                            @if (empty($qcIssues) && empty($missingDeclarations))
                                 <button type="button" wire:click="approveProduct({{ $prod->id }})"
                                         class="rounded-lg bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition shadow-xs">
                                     Approve Product & Listings
@@ -1054,8 +867,5 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
         </div>
     @endif
 
-    @can('seo.manage')
-        <livewire:admin.seo-editor />
-    @endcan
 </div>
 

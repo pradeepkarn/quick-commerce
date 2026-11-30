@@ -929,7 +929,6 @@ new #[Layout('layouts.seller')] #[Title('Order Details')] class extends Componen
                                             {{ $item->variant_title }}
                                         </p>
                                     @endif
-                                    <x-personalisation-details :personalisation="$item->personalisation" class="mt-2" />
                                     <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                                         SKU: <code class="text-zinc-700 dark:text-zinc-300">{{ $item->sku }}</code> &middot; UPID: <code class="text-zinc-700 dark:text-zinc-300">{{ $item->upid }}</code>
                                     </p>

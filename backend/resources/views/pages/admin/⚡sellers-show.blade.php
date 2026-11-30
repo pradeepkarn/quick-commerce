@@ -1,7 +1,5 @@
 <?php
 
-use App\Ai\AiAccess;
-use App\Ai\Models\AiRequest;
 use App\Enums\ProductQcStatus;
 use App\Enums\SellerStatus;
 use App\Mail\SellerApplicationApproved;
@@ -53,16 +51,9 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
     #[Url]
     public ?string $ordersDateTo = null;
 
-    // AI help writing products: off until an admin switches it on; blank limit uses the site default
-    public bool $aiEnabled = false;
-
-    public string $aiDailyLimit = '';
-
     public function mount(SellerProfile $sellerProfile): void
     {
         $this->sellerProfile = $sellerProfile->load(['user', 'documents', 'reviewer']);
-        $this->aiEnabled = (bool) $sellerProfile->ai_enabled;
-        $this->aiDailyLimit = $sellerProfile->ai_daily_limit !== null ? (string) $sellerProfile->ai_daily_limit : '';
 
         if ($this->tab === 'orders' && ! $this->canViewOrders()) {
             abort(403);
@@ -304,60 +295,6 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
         session()->flash('status', "Application for [{$this->sellerProfile->store_name}] has been rejected.");
     }
 
-    public function saveAiSettings(): void
-    {
-        $this->authorize(AdminPermissions::SELLERS_MANAGE);
-
-        $this->validate(['aiDailyLimit' => ['nullable', 'integer', 'min:0', 'max:1000']], [], ['aiDailyLimit' => 'daily limit']);
-
-        $before = ['ai_enabled' => $this->sellerProfile->ai_enabled, 'ai_daily_limit' => $this->sellerProfile->ai_daily_limit];
-        $this->sellerProfile->update([
-            'ai_enabled' => $this->aiEnabled,
-            'ai_daily_limit' => $this->aiDailyLimit === '' ? null : (int) $this->aiDailyLimit,
-        ]);
-
-        AdminActivityLogger::log('seller.ai_settings', $this->sellerProfile, [
-            'before' => $before,
-            'after' => ['ai_enabled' => $this->sellerProfile->ai_enabled, 'ai_daily_limit' => $this->sellerProfile->ai_daily_limit],
-        ]);
-
-        session()->flash('ai_saved', $this->aiEnabled ? 'AI help is on for this seller.' : 'AI help is off for this seller.');
-    }
-
-    /**
-     * What this seller does with AI, to help choose their limit.
-     *
-     * @return array{configured: bool, today: int, limit: int, used30: int, failed30: int, submitted30: int, approved: int, rejected: int}
-     */
-    #[Computed]
-    public function aiUsage(): array
-    {
-        $access = app(AiAccess::class);
-        $since = now()->subDays(30);
-        $requests = AiRequest::where('seller_profile_id', $this->sellerProfile->id)->where('created_at', '>=', $since);
-        $aiProductIds = AiRequest::where('seller_profile_id', $this->sellerProfile->id)
-            ->where('feature', AiRequest::FEATURE_PRODUCT_COPY)
-            ->where('status', AiRequest::SUCCEEDED)
-            ->whereNotNull('product_id')
-            ->distinct()
-            ->pluck('product_id');
-        $outcomes = Product::whereIn('id', $aiProductIds)->toBase()->selectRaw('qc_status, count(*) as total')->groupBy('qc_status')->pluck('total', 'qc_status');
-
-        return [
-            'configured' => $access->configured(),
-            'today' => $access->usedToday($this->sellerProfile),
-            'limit' => $access->dailyLimit($this->sellerProfile),
-            'used30' => (clone $requests)->where('status', AiRequest::SUCCEEDED)->count(),
-            'failed30' => (clone $requests)->where('status', AiRequest::FAILED)->count(),
-            'submitted30' => Product::where('created_by', $this->sellerProfile->id)
-                ->where('qc_status', '!=', ProductQcStatus::Draft->value)
-                ->where('created_at', '>=', $since)
-                ->count(),
-            'approved' => (int) ($outcomes[ProductQcStatus::Approved->value] ?? 0),
-            'rejected' => (int) ($outcomes[ProductQcStatus::Rejected->value] ?? 0),
-        ];
-    }
-
     public function suspendSeller(): void
     {
         $this->authorize(AdminPermissions::SELLERS_MANAGE);
@@ -494,13 +431,6 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
 
         <div class="flex flex-wrap items-center gap-3">
             @if (! $sellerProfile->isAnonymized() && $sellerProfile->store_slug)
-                @can('seo.manage')
-                    <button type="button" data-test="seo-button"
-                            wire:click="$dispatch('open-seo-editor', { type: 'seller', key: {{ $sellerProfile->id }} })"
-                            class="btn-secondary">
-                        Store page SEO
-                    </button>
-                @endcan
             @endif
             @if (! $sellerProfile->isAnonymized())
                 @if ($sellerProfile->status === SellerStatus::Pending)
@@ -630,53 +560,6 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
                     @endif
                 </dl>
             </div>
-        </div>
-
-        <!-- AI help writing products -->
-        <div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900" data-test="seller-ai-card">
-            @php $ai = $this->aiUsage; @endphp
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h3 class="text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">AI Product Writing</h3>
-                    <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Lets this seller have AI suggest a category and write titles and descriptions from product photos. Off by default.</p>
-                </div>
-                <span class="rounded-full px-2.5 py-1 text-[11px] font-bold {{ $sellerProfile->ai_enabled ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' }}">
-                    {{ $sellerProfile->ai_enabled ? 'On' : 'Off' }}
-                </span>
-            </div>
-
-            @unless ($ai['configured'])
-                <p class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-                    AI is not set up on this site yet (AI_PROVIDER and AI_API_KEY in .env). The seller will not see AI buttons until it is.
-                </p>
-            @endunless
-
-            <dl class="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-                <div><dt class="text-zinc-500">Used today</dt><dd class="font-semibold text-zinc-900 dark:text-white" data-test="ai-used-today">{{ $ai['today'] }} of {{ $ai['limit'] }}</dd></div>
-                <div><dt class="text-zinc-500">AI writes, last 30 days</dt><dd class="font-semibold text-zinc-900 dark:text-white">{{ $ai['used30'] }} @if ($ai['failed30'])<span class="font-normal text-zinc-500">(+{{ $ai['failed30'] }} failed)</span>@endif</dd></div>
-                <div><dt class="text-zinc-500">Products submitted, last 30 days</dt><dd class="font-semibold text-zinc-900 dark:text-white">{{ $ai['submitted30'] }}</dd></div>
-                <div><dt class="text-zinc-500">AI-written products in QC</dt><dd class="font-semibold text-zinc-900 dark:text-white">{{ $ai['approved'] }} approved &middot; {{ $ai['rejected'] }} rejected</dd></div>
-            </dl>
-
-            @can(\App\Support\AdminPermissions::SELLERS_MANAGE)
-                <form wire:submit="saveAiSettings" class="mt-4 flex flex-wrap items-end gap-4 border-t border-zinc-100 pt-4 dark:border-zinc-800">
-                    <label class="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                        <input type="checkbox" wire:model="aiEnabled" data-test="ai-enabled" class="size-4 rounded border-zinc-300 text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800" />
-                        AI help on for this seller
-                    </label>
-                    <div>
-                        <label for="ai-daily-limit" class="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Daily limit</label>
-                        <input wire:model="aiDailyLimit" id="ai-daily-limit" type="number" min="0" max="1000" placeholder="Default ({{ config('ai.daily_limit_default') }})" data-test="ai-daily-limit"
-                               class="mt-1 w-36 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
-                        @error('aiDailyLimit') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
-                    </div>
-                    <button type="submit" data-test="ai-save-btn" class="rounded-lg bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900">Save</button>
-                    @if (session('ai_saved'))
-                        <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400">{{ session('ai_saved') }}</span>
-                    @endif
-                </form>
-                <p class="mt-2 text-[11px] text-zinc-500">Leave the limit blank for the site default. Rough guide: 1.5 × the products they add a day; switch off if QC keeps rejecting AI-written products.</p>
-            @endcan
         </div>
 
         <!-- Business details editing and its history -->
@@ -1006,7 +889,4 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
         </div>
     @endif
 
-    @can('seo.manage')
-        <livewire:admin.seo-editor />
-    @endcan
 </div>

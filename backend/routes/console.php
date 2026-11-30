@@ -49,9 +49,6 @@ Schedule::command('pricing:refresh-prices')
     ->timezone((string) config('app.display_timezone', 'Asia/Kolkata'))
     ->withoutOverlapping();
 
-// Files of bulk enquiries that visitors never sent (docs/prompts/bulk-orders.md)
-Schedule::command('enquiries:prune-drafts')->dailyAt('04:10')->withoutOverlapping();
-
 // Accounts never verified and never used for a week (what sign-up bots leave behind)
 Schedule::command('users:prune-unverified')->dailyAt('03:30')->withoutOverlapping();
 
@@ -98,12 +95,6 @@ Schedule::command('helpdesk:resolve-unanswered')
 Schedule::command('helpdesk:close-resolved')
     ->dailyAt('03:00')
     ->timezone($displayTimezone);
-
-// Visitor insights older than the retention set in Admin → Insights (docs/prompts/visitor-insights.md)
-Schedule::command('insights:prune')
-    ->dailyAt('04:00')
-    ->timezone($displayTimezone)
-    ->withoutOverlapping();
 
 // Export files are kept for exports.retention_days; also fails exports whose job was killed mid-build
 Schedule::command('exports:prune')

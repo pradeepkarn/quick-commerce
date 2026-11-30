@@ -10,8 +10,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /**
- * The two businesses that sold on originitems.com, as approved sellers here, ready for
- * `php artisan catalog-import:run originitems` (ORIGINITEMS_SELLER_1=origin-items, ORIGINITEMS_SELLER_4=giftkidukan).
+ * Seed the two approved demo sellers.
  *
  * Names, phones and the Faridabad address come from originitems.com's vendors table. Its records have no KYC,
  * so PAN, GSTIN, bank details, the login email and the PIN code are DEMO values: an admin must replace them
@@ -32,7 +31,7 @@ class OriginItemsSellersSeeder extends Seeder
             [
                 'store_slug' => 'giftkidukan',
                 'store_name' => 'Giftkidukan',
-                'description' => 'LED table lamps, personalised name plates and desk accessories.',
+                'description' => 'Groceries, daily essentials and home goods.',
                 'phone' => '7011015205',
                 'email' => 'giftkidukan@seller.invalid',
             ],

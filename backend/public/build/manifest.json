@@ -16,7 +16,7 @@
     "src": "_instrument-sans-600-normal-B7fBEWYG.woff2"
   },
   "resources/css/app.css": {
-    "file": "assets/app-U9mOD_dD.css",
+    "file": "assets/app-DWio3ch_.css",
     "name": "app",
     "names": [
       "app.css"
@@ -87,7 +87,7 @@
     "src": "resources/fonts/nunito/nunito-latin-ext-800-normal.woff2"
   },
   "resources/js/app.js": {
-    "file": "assets/app--qggdSFG.js",
+    "file": "assets/app-Clx-1Zhz.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true

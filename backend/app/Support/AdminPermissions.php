@@ -74,18 +74,6 @@ class AdminPermissions
 
     public const PAGES_PUBLISH = 'pages.publish';
 
-    public const SEO_VIEW = 'seo.view';
-
-    public const SEO_MANAGE = 'seo.manage';
-
-    public const INSIGHTS_VIEW = 'insights.view';
-
-    public const INSIGHTS_MANAGE = 'insights.manage';
-
-    public const MARKETING_VIEW = 'marketing.view';
-
-    public const MARKETING_MANAGE = 'marketing.manage';
-
     public const COUPONS_VIEW = 'coupons.view';
 
     public const COUPONS_MANAGE = 'coupons.manage';
@@ -286,36 +274,6 @@ class AdminPermissions
                 self::PAGES_PUBLISH => [
                     'label' => 'Publish Pages',
                     'description' => 'Publish pages, schedule publication, and rollback versions.',
-                ],
-            ],
-            'SEO' => [
-                self::SEO_VIEW => [
-                    'label' => 'View SEO',
-                    'description' => 'View SEO settings and the search engine verification codes.',
-                ],
-                self::SEO_MANAGE => [
-                    'label' => 'Manage SEO',
-                    'description' => 'Set search result titles and descriptions, hide pages from search engines, and edit verification codes.',
-                ],
-            ],
-            'Visitor Insights' => [
-                self::INSIGHTS_VIEW => [
-                    'label' => 'View Visitor Insights',
-                    'description' => 'See what visitors look at and search for, and the insights settings.',
-                ],
-                self::INSIGHTS_MANAGE => [
-                    'label' => 'Manage Visitor Insights',
-                    'description' => 'Switch tracking on or off, set how long data is kept, and delete a person\'s data on request.',
-                ],
-            ],
-            'Email Marketing' => [
-                self::MARKETING_VIEW => [
-                    'label' => 'View Email Marketing',
-                    'description' => 'See the Brevo connection, how many people agreed to offers by email, and sync errors.',
-                ],
-                self::MARKETING_MANAGE => [
-                    'label' => 'Manage Email Marketing',
-                    'description' => 'Switch the Brevo sync on or off, choose the lists, prepare Brevo and resend pending contacts.',
                 ],
             ],
             'Promotions & Coupons' => [

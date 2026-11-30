@@ -256,9 +256,6 @@ new #[Layout('layouts.admin')] #[Title('Pages Management')] class extends Compon
 
         @can('pages.manage')
             <div class="flex items-center gap-3">
-                <a href="{{ route('admin.pages.personalised') }}" wire:navigate data-test="personalised-page-link" class="btn-secondary inline-flex items-center gap-1.5">
-                    Personalised lamps page
-                </a>
                 <button
                     type="button"
                     wire:click="openImportModal"

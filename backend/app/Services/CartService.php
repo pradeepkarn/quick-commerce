@@ -8,14 +8,11 @@ use App\Enums\ProductImageStatus;
 use App\Enums\ProductQcStatus;
 use App\Enums\SellerStatus;
 use App\Enums\VariantQcStatus;
-use App\Insights\VisitorTracker;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Listing;
 use App\Models\Product;
-use App\Models\ProductVariant;
 use App\Models\User;
-use App\Personalisation\PersonalisationService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cookie;
@@ -53,23 +50,16 @@ class CartService
     // ───────────────────────── Mutations ─────────────────────────
 
     /**
-     * Add a listing. A made-to-order product needs the customer's personalisation (PersonalisationService::capture);
-     * adding it again replaces those details rather than the quantity.
+     * Add a listing.
      *
-     * @param  array<string, mixed>|null  $personalisation
      * @return array<string, mixed>
      */
-    public function add(int $listingId, int $qty = 1, ?array $personalisation = null): array
+    public function add(int $listingId, int $qty = 1): array
     {
         $qty = max(1, $qty);
         $listing = $this->listings([$listingId])->get($listingId);
         if (! $listing) {
             return $this->result(false, 'This item is not available.');
-        }
-
-        $personalised = app(PersonalisationService::class)->requires($listing->variant->product);
-        if ($personalised && $personalisation === null) {
-            return $this->result(false, 'Add your personalisation details first.');
         }
 
         // A seller cannot add their own listings to their cart
@@ -85,19 +75,13 @@ class CartService
 
         $cart = $this->currentCart(true);
 
-        [$ok, $msg] = DB::transaction(function () use ($cart, $listing, $qty, $personalised, $personalisation) {
+        [$ok, $msg] = DB::transaction(function () use ($cart, $listing, $qty) {
             $cart = Cart::whereKey($cart->id)->lockForUpdate()->first();
             if (! $cart) {
                 return [false, 'Cart not found.'];
             }
 
             $item = $cart->items()->where('listing_id', $listing->id)->first();
-
-            if ($item && $personalised) {
-                $item->update(['personalisation' => $personalisation]);
-
-                return [true, 'Your personalisation is updated.'];
-            }
 
             if (! $item && $cart->items()->count() >= self::MAX_LINES) {
                 return [false, 'Your cart is full.'];
@@ -118,21 +102,13 @@ class CartService
                 // Price the user sees now is the live one; clear any stale "price changed" marker.
                 $item->update($fields + ['prev_unit_price' => null]);
             } else {
-                $cart->items()->create($fields + ['listing_id' => $listing->id, 'personalisation' => $personalised ? $personalisation : null]);
+                $cart->items()->create($fields + ['listing_id' => $listing->id]);
             }
 
             $cart->forceFill(['last_activity_at' => now()])->save();
 
             return [true, $newQty < $wanted ? "Only {$newQty} available, quantity adjusted." : 'Added to cart.'];
         }, self::TX_ATTEMPTS);
-
-        if ($ok) {
-            app(VisitorTracker::class)->record('add_to_cart', 'listing', $listing->id, [
-                'product_id' => $listing->variant->product_id,
-                'qty' => $qty,
-                'price' => (float) $listing->selling_price,
-            ]);
-        }
 
         return $this->result($ok, $msg);
     }
@@ -220,10 +196,6 @@ class CartService
 
             return $item?->listing_id;
         }, self::TX_ATTEMPTS);
-
-        if ($listingId !== null) {
-            app(VisitorTracker::class)->record('remove_from_cart', 'listing', (int) $listingId);
-        }
 
         return $this->result(true, 'Item removed.');
     }
@@ -323,8 +295,7 @@ class CartService
                     $wanted = $mine->qty + $gItem->qty;
                     $newQty = min($wanted, $cap);
                     if ($newQty > 0) {
-                        // The details given most recently (as a guest) win
-                        $mine->update(['qty' => $newQty, 'personalisation' => $gItem->personalisation ?? $mine->personalisation]);
+                        $mine->update(['qty' => $newQty]);
                     }
                 } elseif ($lines < self::MAX_LINES) {
                     $newQty = min($gItem->qty, $cap);
@@ -367,16 +338,6 @@ class CartService
     }
 
     /**
-     * The personalisation on this listing's cart line, if it is in the cart.
-     *
-     * @return array<string, mixed>|null
-     */
-    public function personalisationFor(int $listingId): ?array
-    {
-        return $this->currentCart()?->items()->where('listing_id', $listingId)->first()?->personalisation;
-    }
-
-    /**
      * Full cart grouped by seller. Re-syncs prices/stock from live listings when the
      * snapshot is older than STALE_AFTER_SECONDS (or always when $force, e.g. before checkout).
      *
@@ -404,10 +365,6 @@ class CartService
         $subtotal = $mrpTotal = $units = 0;
         $issues = 0;
 
-        // Made-to-order products need the customer's details before checkout
-        $personalisation = app(PersonalisationService::class);
-        $products = Product::query()->whereIn('id', $items->pluck('product_id')->unique())->get(['id', 'slug', 'personalisation', 'generic_name'])->keyBy('id');
-
         foreach ($items->groupBy('seller_profile_id') as $sellerProfileId => $rows) {
             $sSub = $sMrp = $sUnits = 0;
             $lines = [];
@@ -424,12 +381,6 @@ class CartService
                     $issues++;
                 }
                 if ($it->prev_unit_price !== null) {
-                    $issues++;
-                }
-
-                $product = $products->get($it->product_id);
-                $needsDetails = $product && $personalisation->requires($product) && ! $personalisation->isComplete($product, $it->personalisation);
-                if ($needsDetails) {
                     $issues++;
                 }
 
@@ -451,12 +402,6 @@ class CartService
                     'prev_unit_price' => $it->prev_unit_price,
                     'availability' => $it->availability,   // ok | insufficient | out_of_stock | unavailable
                     'available_qty' => $it->available_qty,
-                    'personalisation' => $it->personalisation,
-                    'personalisation_missing' => $needsDetails,
-                    // Where to add them: the product page
-                    'personalisation_url' => $needsDetails && ($upid = ProductVariant::whereKey($it->product_variant_id)->value('upid'))
-                        ? route('product.show', ['slug' => $product->slug, 'upid' => $upid])
-                        : null,
                 ];
             }
 

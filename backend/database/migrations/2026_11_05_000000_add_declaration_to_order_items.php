@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('order_items', function (Blueprint $table) {
-            $table->json('declaration')->nullable()->after('personalisation');
+            $table->json('declaration')->nullable();
         });
     }
 

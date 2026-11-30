@@ -10,7 +10,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
-new #[Layout('layouts.storefront', ['seo' => new \App\SEO\SeoData(title: 'Pay for your order', robots: 'noindex, nofollow')])] class extends Component {
+new #[Layout('layouts.storefront', ['seo' => new \App\Support\SeoData(title: 'Pay for your order', robots: 'noindex, nofollow')])] class extends Component {
     public string $orderNumber;
 
     public ?string $errorMessage = null;

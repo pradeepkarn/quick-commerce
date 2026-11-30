@@ -8,10 +8,8 @@ use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserIsApprovedSeller;
 use App\Http\Middleware\EnsureUserPasswordChanged;
 use App\Http\Middleware\ResolveCustomerApiToken;
-use App\Insights\Http\RecordVisit;
 use App\Orders\Models\Order;
 use App\Orders\Models\SellerOrder;
-use App\SEO\Redirects\RedirectResolver;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -42,7 +40,6 @@ return Application::configure(basePath: dirname(__DIR__))
             AuthenticateAdminSession::class,
             CheckSupportSession::class,
             AddRobotsHeader::class,
-            RecordVisit::class,
         ]);
         $middleware->alias([
             'ensure.seller' => EnsureUserIsApprovedSeller::class,
@@ -53,7 +50,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->validateCsrfTokens(except: [
             'webhooks/shipping/*',
             'webhooks/payments/*',
-            'webhooks/brevo/*',
         ]);
 
         $middleware->redirectGuestsTo(function (Request $request) {
@@ -93,7 +89,4 @@ return Application::configure(basePath: dirname(__DIR__))
 
             return null;
         });
-
-        // Old addresses go to their new page instead of a 404; the rest are logged (docs/prompts/redirects.md)
-        $exceptions->render(fn (NotFoundHttpException $e, Request $request) => app(RedirectResolver::class)->handle($request));
     })->create();

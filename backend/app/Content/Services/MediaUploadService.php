@@ -5,7 +5,6 @@ namespace App\Content\Services;
 use App\Content\Models\ContentMedia;
 use App\Content\Models\ContentPageVersion;
 use App\Content\Models\ContentSectionItem;
-use App\SEO\Services\SeoOverrideService;
 use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -108,11 +107,6 @@ class MediaUploadService
                     $usages[] = $usageName;
                 }
             }
-        }
-
-        // 3. Share images set in Admin → SEO
-        foreach (app(SeoOverrideService::class)->mediaUsages($mediaId) as $usage) {
-            $usages[] = $usage;
         }
 
         return $usages;

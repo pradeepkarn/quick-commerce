@@ -316,17 +316,13 @@ test('starting a new product does not carry over the last draft\'s details', fun
     $user = declaringSeller();
     $draft = Product::factory()->draft()->create([
         'created_by' => $user->sellerProfile->id,
-        'personalisation' => ['fields' => [['key' => 'names', 'label' => 'Names', 'type' => 'text', 'required' => true]]],
     ]);
     SellerProductDeclaration::factory()->create(['seller_profile_id' => $user->sellerProfile->id, 'product_id' => $draft->id]);
 
     Livewire::actingAs($user)
         ->test('pages::seller.products-create')
-        ->assertSet('madeToOrder', true)
         ->assertSet('declaration.manufacturer_name', 'Toy Works Pvt Ltd')
         ->call('startNewProduct')
-        ->assertSet('madeToOrder', false)
-        ->assertSet('personalisationFields', [])
         ->assertSet('declaration.manufacturer_name', '');
 });
 

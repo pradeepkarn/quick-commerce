@@ -84,21 +84,6 @@ return [
             ]) : [],
         ],
 
-        // Read-only source for the originitems.com catalog import (config/catalog_import/originitems.php)
-        'originitems' => [
-            'driver' => 'mysql',
-            'host' => env('ORIGINITEMS_DB_HOST', '127.0.0.1'),
-            'port' => env('ORIGINITEMS_DB_PORT', '3306'),
-            'database' => env('ORIGINITEMS_DB_DATABASE', 'originitems'),
-            'username' => env('ORIGINITEMS_DB_USERNAME', 'root'),
-            'password' => env('ORIGINITEMS_DB_PASSWORD', ''),
-            'charset' => 'utf8mb4',
-            'collation' => 'utf8mb4_unicode_ci',
-            'prefix' => '',
-            'strict' => false,
-            'engine' => null,
-        ],
-
         'pgsql' => [
             'driver' => 'pgsql',
             'url' => env('DB_URL'),

@@ -8,7 +8,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
 /*
-| Fixes from the 2026-11-11 SEO audit: smaller banner and tile images for phones, and /llms.txt.
+| Fixes from the 2026-11-11 SEO audit: smaller banner and tile images for phones.
 */
 
 test('an uploaded banner gets smaller WebP copies and a srcset', function () {
@@ -59,15 +59,4 @@ test('the image asks for a smaller copy only when given sizes', function () {
     // Without sizes nothing changes: the full WebP only
     $plain = view('components.content.sections.media-image', ['media' => $dto])->render();
     expect($plain)->not->toContain('480w');
-});
-
-test('llms.txt describes the shop and links its pages', function () {
-    config(['seo.indexing' => true]);
-
-    $this->get('/llms.txt')->assertOk()
-        ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
-        ->assertSee('# Khilauna', false)
-        ->assertSee('acrylic LED table lamps', false)
-        ->assertSee(route('products.index'), false)
-        ->assertSee(route('grievance-officer'), false);
 });

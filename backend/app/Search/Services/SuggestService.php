@@ -2,7 +2,6 @@
 
 namespace App\Search\Services;
 
-use App\Catalog\Support\CategoryLandings;
 use App\Enums\ProductImageStatus;
 use App\Models\Category;
 use App\Models\Product;
@@ -129,7 +128,7 @@ class SuggestService implements SearchSuggestionsInterface
             ->map(fn (Vertical $vertical) => [
                 'label' => $vertical->name,
                 'context' => $vertical->category?->name,
-                'url' => CategoryLandings::verticalUrl($vertical->slug),
+                'url' => route('products.index', ['vertical' => $vertical->slug]),
             ]);
 
         return $categories->concat($verticals)->take($limit)->values()->all();
@@ -137,7 +136,7 @@ class SuggestService implements SearchSuggestionsInterface
 
     /**
      * @param  array<int, int>  $productIds
-     * @return array<int, array{id: int, title: string, price_paise: ?int, image_url: string, url: string, personalised: bool}>
+     * @return array<int, array{id: int, title: string, price_paise: ?int, image_url: string, url: string}>
      */
     protected function products(array $productIds): array
     {
@@ -167,7 +166,6 @@ class SuggestService implements SearchSuggestionsInterface
                     'price_paise' => $product->min_price !== null ? (int) $product->min_price : null,
                     'image_url' => $image?->url(320) ?? asset('storage/products/placeholder.svg'),
                     'url' => route('product.show', ['slug' => $product->slug, 'upid' => $product->buyBoxListing->variant->upid]),
-                    'personalised' => $product->isPersonalised(),
                 ];
             })
             ->values()

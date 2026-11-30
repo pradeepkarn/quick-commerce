@@ -152,6 +152,9 @@ test('what the seller wants in the bank becomes the lowest whole-rupee customer 
     pricingSchedule();
     $calc = app(SettlementPriceCalculator::class);
     $box = $calc->box(20, 20, 5, 400);
+    expect($box->actualGrams)->toBe(400)->and($box->chargeableGrams)->toBe(400);
+    $largeBox = $calc->box(55, 70, 7, 1200);
+    expect($largeBox->volumetricGrams)->toBe(5390)->and($largeBox->chargeableGrams)->toBe(5390)->and($largeBox->sizeDecides())->toBeTrue();
 
     // Khilauna's flat shipping fee: ₹90 + 18% GST = ₹106.20 for this box, the seller claims the GST back
     expect($calc->shippingFor($box))->toBe(10620)
@@ -170,22 +173,16 @@ test('what the seller wants in the bank becomes the lowest whole-rupee customer 
     expect($calc->forCustomerPrice(66200, $box, 18.0)->settlementPaise)->toBe($price->settlementPaise);
 });
 
-test('the calculator shows the customer price, the shipping range and a packing tip', function () {
+test('the calculator shows the customer price, the shipping charge and a packing tip', function () {
     pricingSchedule();
 
     Livewire::test('settlement-calculator', ['mode' => 'seller'])
         ->set('amount', '450')->set('length', '20')->set('width', '20')->set('height', '5')->set('weight', '400')
         ->assertSeeHtml('data-test="calc-customer-price"')->assertSee('₹662')->assertSee('₹106.20')
-        // Sellers never see what couriers charge Khilauna
-        ->assertDontSeeHtml('data-test="calc-courier-costs"')->assertDontSee('₹33.04')
         ->set('from', 'price')->set('amount', '662')->assertSee('₹662')
         ->set('length', '55')->set('width', '70')->set('height', '7')->set('weight', '1200')
         ->assertSeeHtml('data-test="calc-size-decides"')->assertSeeHtml('data-test="calc-tip"');
 
-    // The owner sees the couriers' own costs too
-    Livewire::test('settlement-calculator', ['mode' => 'admin'])
-        ->set('length', '20')->set('width', '20')->set('height', '5')->set('weight', '400')
-        ->assertSeeHtml('data-test="calc-courier-costs"')->assertSee('₹33.04 – ₹106.20');
 });
 
 test('sellers see the calculator only once it is switched on; the owner can try it first', function () {

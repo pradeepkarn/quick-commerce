@@ -18,7 +18,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
-new #[Layout('layouts.storefront', ['seo' => new \App\SEO\SeoData(title: 'Checkout', robots: 'noindex, follow')])] class extends Component {
+new #[Layout('layouts.storefront', ['seo' => new \App\Support\SeoData(title: 'Checkout', robots: 'noindex, follow')])] class extends Component {
     public const STATES = CustomerAddressRules::STATES;
 
     public string $intentId;
@@ -53,9 +53,6 @@ new #[Layout('layouts.storefront', ['seo' => new \App\SEO\SeoData(title: 'Checko
     public bool $addressIsDefault = false;
 
     public string $couponInput = '';
-
-    // Offers by email, asked once if the customer never answered (docs/prompts/brevo.md)
-    public bool $marketingEmail = false;
 
     public string $paymentMethod = '';
 
@@ -375,14 +372,6 @@ new #[Layout('layouts.storefront', ['seo' => new \App\SEO\SeoData(title: 'Checko
         }
     }
 
-    /** Shown only to customers with an email who were never asked. */
-    public function askMarketingEmail(): bool
-    {
-        $user = auth()->user();
-
-        return $user !== null && filled($user->email) && $user->marketing_email_at === null;
-    }
-
     public function confirmOrder(OrderService $orderService): void
     {
         if (! $this->selectedAddressId || CustomerAddress::where('id', $this->selectedAddressId)->doesntExist()) {
@@ -419,7 +408,6 @@ new #[Layout('layouts.storefront', ['seo' => new \App\SEO\SeoData(title: 'Checko
         $linesData = array_map(fn ($line) => [
             'listing_id' => (int) $line['listing_id'],
             'qty' => (int) $line['qty'],
-            'personalisation' => $line['personalisation'] ?? null,
         ], $activeLines);
 
         $placeData = new PlaceOrderData(
@@ -438,10 +426,6 @@ new #[Layout('layouts.storefront', ['seo' => new \App\SEO\SeoData(title: 'Checko
 
             // Mark checkout intent completed
             $this->intent->update(['status' => 'completed']);
-
-            if ($this->askMarketingEmail()) {
-                app(\App\Marketing\MarketingConsents::class)->setForUser(auth()->user(), $this->marketingEmail, 'checkout');
-            }
 
             // Online orders are held for payment; the pay page opens the gateway's checkout
             $this->redirect($order->status === \App\Orders\Enums\OrderStatus::PendingPayment
@@ -728,7 +712,6 @@ new #[Layout('layouts.storefront', ['seo' => new \App\SEO\SeoData(title: 'Checko
                                 <h3 class="font-semibold text-zinc-900 dark:text-white text-sm">
                                     {{ $line['name'] }}
                                 </h3>
-                                <x-personalisation-details :personalisation="$line['personalisation'] ?? null" compact />
                                 @if (! empty($line['seller_name']))
                                     <p class="text-xs text-zinc-500 dark:text-zinc-400">
                                         Sold by <strong class="text-zinc-700 dark:text-zinc-300">{{ $line['seller_name'] }}</strong>
@@ -854,12 +837,6 @@ new #[Layout('layouts.storefront', ['seo' => new \App\SEO\SeoData(title: 'Checko
                 </div>
 
                 @if ($selectedPayment)
-                    @if ($this->askMarketingEmail())
-                        <label class="mt-6 flex items-start gap-2 text-xs text-zinc-600 dark:text-zinc-300" data-test="checkout-marketing-email">
-                            <input type="checkbox" wire:model="marketingEmail" class="mt-0.5 size-4 rounded border-zinc-300" />
-                            <span>Email me offers and new arrivals from {{ brand_name() }}. Unsubscribe anytime.</span>
-                        </label>
-                    @endif
                     <div class="mt-6">
                         <button
                             type="button"

@@ -502,11 +502,6 @@ new #[Layout('layouts.seller')] #[Title('My Products')] class extends Component 
                                         Declarations missing
                                     </span>
                                 @endif
-                                @if (! empty($prod->personalisation['fields']))
-                                    <span class="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300" data-test="made-to-order-badge">
-                                        Made to order
-                                    </span>
-                                @endif
                             </div>
 
                             <h3 class="mt-1 text-base font-bold text-zinc-900 dark:text-white line-clamp-1 max-md:line-clamp-2">
@@ -697,7 +692,6 @@ new #[Layout('layouts.seller')] #[Title('My Products')] class extends Component 
                             </span>
                         </div>
                         <p class="text-xs text-zinc-400 mt-0.5">Brand: {{ $prod->brand?->name }} &bull; Vertical: {{ $prod->vertical?->name }}</p>
-                        <x-personalisation-fields-summary :personalisation="$prod->personalisation" title="Made to order: customers give you" class="mt-2" />
                     </div>
                     <button type="button" wire:click="closeDetailModal" class="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200">
                         <svg class="size-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">

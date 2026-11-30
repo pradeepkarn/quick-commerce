@@ -9,7 +9,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-new #[Layout('layouts.app', ['seo' => new \App\SEO\SeoData(title: 'My Orders', robots: 'noindex, follow')])] class extends Component {
+new #[Layout('layouts.app', ['seo' => new \App\Support\SeoData(title: 'My Orders', robots: 'noindex, follow')])] class extends Component {
     use WithPagination;
 
     #[Computed]
@@ -94,11 +94,7 @@ new #[Layout('layouts.app', ['seo' => new \App\SEO\SeoData(title: 'My Orders', r
                                         </h4>
                                         <p class="text-xs text-zinc-500 dark:text-zinc-400">
                                             Qty: {{ $item->qty }} &middot; ₹{{ number_format($item->unit_price / 100) }} each &middot; Sold by
-                                            @if ($sellerOrder->sellerProfile?->store_slug)
-                                                <a href="{{ route('sellers.show', ['slug' => $sellerOrder->sellerProfile->store_slug]) }}" class="hover:underline" wire:navigate>{{ $sellerOrder->seller_store_name }}</a>
-                                            @else
                                                 {{ $sellerOrder->seller_store_name }}
-                                            @endif
                                         </p>
                                     </div>
                                 </div>

@@ -8,7 +8,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
-new #[Layout('layouts.storefront', ['seo' => new \App\SEO\SeoData(title: 'My Cart', robots: 'noindex, follow')])] class extends Component {
+new #[Layout('layouts.storefront', ['seo' => new \App\Support\SeoData(title: 'My Cart', robots: 'noindex, follow')])] class extends Component {
     #[Computed]
     public function cartView(): array
     {
@@ -49,14 +49,6 @@ new #[Layout('layouts.storefront', ['seo' => new \App\SEO\SeoData(title: 'My Car
     public function placeOrder(CheckoutIntentService $checkoutService): void
     {
         $view = $this->cartView;
-
-        // Made-to-order items need the customer's details before checkout (said first: it is the fix they need)
-        $missing = collect($view['sellers'] ?? [])->flatMap(fn ($seller) => $seller['items'])->firstWhere('personalisation_missing', true);
-        if ($missing) {
-            session()->flash('cart_error', "Add your personalisation details for \"{$missing['name']}\" first: open the product and fill them in.");
-
-            return;
-        }
 
         if (! ($view['can_checkout'] ?? false)) {
             session()->flash('cart_error', 'Please resolve any price changes or out-of-stock items before placing your order.');
@@ -161,19 +153,12 @@ new #[Layout('layouts.storefront', ['seo' => new \App\SEO\SeoData(title: 'My Car
                     </div>
                 @endif
 
-                @php
-                    $sellerSlugs = \App\Models\SellerProfile::query()->whereIn('id', array_column($view['sellers'], 'seller_profile_id'))->pluck('store_slug', 'id');
-                @endphp
                 @foreach ($view['sellers'] as $seller)
                     <div class="rounded-2xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900 overflow-hidden">
                         <!-- Seller Header -->
                         <div class="border-b border-zinc-100 bg-zinc-50/50 px-6 py-3 text-xs font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/30 dark:text-zinc-400">
                             Sold by
-                            @if ($slug = $sellerSlugs[$seller['seller_profile_id']] ?? null)
-                                <a href="{{ route('sellers.show', ['slug' => $slug]) }}" class="font-bold text-zinc-900 hover:underline dark:text-white">{{ $seller['seller_name'] }}</a>
-                            @else
                                 <strong class="text-zinc-900 dark:text-white">{{ $seller['seller_name'] }}</strong>
-                            @endif
                         </div>
 
                         <!-- Seller Item Lines -->
@@ -216,16 +201,6 @@ new #[Layout('layouts.storefront', ['seo' => new \App\SEO\SeoData(title: 'My Car
                                             @endif
                                         </div>
 
-                                        @if ($item['personalisation_missing'] ?? false)
-                                            <div class="text-xs font-semibold text-red-600 dark:text-red-400">
-                                                Personalisation details needed.
-                                                @if ($item['personalisation_url'])
-                                                    <a href="{{ $item['personalisation_url'] }}" class="underline" wire:navigate>Add them</a>
-                                                @endif
-                                            </div>
-                                        @else
-                                            <x-personalisation-details :personalisation="$item['personalisation'] ?? null" compact />
-                                        @endif
 
                                         <!-- Price Change Notice -->
                                         @if ($item['price_changed'])
@@ -386,10 +361,5 @@ new #[Layout('layouts.storefront', ['seo' => new \App\SEO\SeoData(title: 'My Car
         </div>
     @endif
 
-    @if ($hasItems)
-        <div class="mt-12">
-            <livewire:recommendations spot="cart" :product-ids="collect($view['sellers'] ?? [])->flatMap(fn ($seller) => $seller['items'])->pluck('product_id')->map(fn ($id) => (int) $id)->unique()->values()->all()" lazy />
-        </div>
-    @endif
 </div>
 

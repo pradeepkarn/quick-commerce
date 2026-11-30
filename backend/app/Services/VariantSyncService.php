@@ -216,7 +216,7 @@ class VariantSyncService
     /**
      * Remove or archive a specific variant for a seller.
      * Enforces rules:
-     * - No history (no orders, cart/wishlist, no other seller listing, never QC approved): soft-delete variant & listing
+     * - No history (no orders, cart, no other seller listing, never QC approved): soft-delete variant & listing
      * - Other seller has listing: archive only this seller's listing; keep variant
      * - Has history or was QC approved: archive listing (inactive, hidden from storefront); keep variant
      * - Block removal of last valid active variant on approved product
