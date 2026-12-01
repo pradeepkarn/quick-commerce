@@ -91,7 +91,7 @@ class OnlinePaymentService
             try {
                 // Hold, then capture (docs/prompts/hold-capture.md): the payment waits, authorised, until the order is packed
                 $holdMinutes = $settings->holdEnabled ? $settings->holdGatewayExpiryMinutes : null;
-                $gatewayOrder = $gateway->createOrder($order, (int) $order->grand_total, $settings->mode, $holdMinutes);
+                $gatewayOrder = $gateway->createOrder($order->order_number, ['order_id' => (string) $order->id, 'order_number' => $order->order_number], (int) $order->grand_total, $settings->mode, $holdMinutes);
             } catch (Throwable $e) {
                 Log::warning("Payment start failed for order {$order->order_number}: {$e->getMessage()}");
 
@@ -189,7 +189,10 @@ class OnlinePaymentService
 
         if ($event->refund !== null) {
             try {
-                app(CustomerRefundServiceInterface::class)->applyGatewayRefund($gatewayCode, $event->refund);
+                // App orders first (customer_orders); otherwise the older web orders
+                if (! app(AppOrderPaymentService::class)->applyGatewayRefund($gatewayCode, $event->refund)) {
+                    app(CustomerRefundServiceInterface::class)->applyGatewayRefund($gatewayCode, $event->refund);
+                }
             } catch (Throwable $e) {
                 $webhook->update(['error' => mb_substr($e->getMessage(), 0, 500)]);
                 report($e);
@@ -217,7 +220,15 @@ class OnlinePaymentService
             ->first();
 
         if (! $payment) {
-            $webhook->update(['processed_at' => now(), 'error' => 'No payment for this gateway order']);
+            try {
+                $handled = app(AppOrderPaymentService::class)->applyGatewayPayment($gatewayCode, $gatewayPayment);
+            } catch (Throwable $e) {
+                $webhook->update(['error' => mb_substr($e->getMessage(), 0, 500)]);
+                report($e);
+
+                return 500;
+            }
+            $webhook->update(['processed_at' => now(), 'error' => $handled ? null : 'No payment for this gateway order']);
 
             return 200;
         }

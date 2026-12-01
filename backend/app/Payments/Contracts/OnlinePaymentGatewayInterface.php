@@ -16,12 +16,18 @@ use Illuminate\Http\Request;
 interface OnlinePaymentGatewayInterface extends PaymentGatewayInterface
 {
     /**
-     * Create the gateway's order for this amount; the customer pays against it.
-     */
-    /**
+     * Create the gateway's order for this amount; the customer pays against it. The receipt is our order number and the
+     * notes are shown in the gateway's dashboard (never secrets).
+     *
+     * @param  array<string, string>  $notes
      * @param  int|null  $holdMinutes  hold the payment instead of capturing it, for this long at most (docs/prompts/hold-capture.md)
      */
-    public function createOrder(Order $order, int $amountPaise, PaymentMode $mode, ?int $holdMinutes = null): GatewayOrderDto;
+    public function createOrder(string $receipt, array $notes, int $amountPaise, PaymentMode $mode, ?int $holdMinutes = null): GatewayOrderDto;
+
+    /**
+     * The public key the customer's checkout (the app's SDK or the browser script) opens with. Never the secret.
+     */
+    public function publicKey(PaymentMode $mode): ?string;
 
     /**
      * Options the gateway's checkout script needs in the browser (public key, gateway order id, ...). Never secrets.

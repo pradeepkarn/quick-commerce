@@ -6,7 +6,26 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
+/**
+ * An order placed in the customer app.
+ *
+ * @property string $id
+ * @property string $order_number
+ * @property int $user_id
+ * @property string $store_id
+ * @property string $status
+ * @property string $payment_method
+ * @property string $payment_status
+ * @property int $grand_total
+ * @property int $item_count
+ * @property array<string, mixed> $bill_snapshot
+ * @property array<string, mixed> $address_snapshot
+ * @property list<array<string, mixed>> $timeline
+ * @property string|null $razorpay_order_id
+ * @property string|null $cancel_reason_code
+ */
 class CustomerOrder extends Model
 {
     use HasUlids;
@@ -42,8 +61,8 @@ class CustomerOrder extends Model
         return $this->hasMany(CustomerOrderTransaction::class, 'customer_order_id');
     }
 
-    /** @return \Illuminate\Database\Eloquent\Relations\HasOne<CustomerOrderDelivery, $this> */
-    public function delivery(): \Illuminate\Database\Eloquent\Relations\HasOne
+    /** @return HasOne<CustomerOrderDelivery, $this> */
+    public function delivery(): HasOne
     {
         return $this->hasOne(CustomerOrderDelivery::class, 'customer_order_id');
     }

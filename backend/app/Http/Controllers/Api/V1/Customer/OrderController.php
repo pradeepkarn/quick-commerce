@@ -13,6 +13,8 @@ use App\Models\Listing;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Orders\Services\AppOrderCharges;
+use App\Payments\Services\AppOrderPaymentService;
+use DomainException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,7 +39,10 @@ class OrderController
         'refunded' => 'Refunded',
     ];
 
-    public function __construct(private readonly CartController $carts) {}
+    public function __construct(
+        private readonly CartController $carts,
+        private readonly AppOrderPaymentService $payments,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -116,10 +121,26 @@ class OrderController
         $instructions = $notes !== [] ? implode('. ', $notes) : null;
 
         $paymentMethod = (string) $request->input('paymentMethod');
+        $isCod = $paymentMethod === 'cod';
         $cart = $this->carts->resolveCart($request);
+        $orderId = (string) Str::ulid();
+        $orderNumber = 'SP-'.random_int(48000, 99999).strtoupper(Str::random(2));
+
+        // Online: our server creates the gateway order for the cart's total, so the app can't change the amount. It is
+        // checked again inside the transaction, against the locked cart.
+        $charge = null;
+        $chargedTotal = null;
+        if (! $isCod) {
+            $chargedTotal = (int) $this->carts->serializeCart($cart)['bill']['grandTotal'];
+            try {
+                $charge = $this->payments->openCharge($orderId, $orderNumber, $chargedTotal);
+            } catch (DomainException $e) {
+                return $this->error(503, 'payment_unavailable', $e->getMessage());
+            }
+        }
 
         try {
-            $order = DB::transaction(function () use ($request, $user, $address, $paymentMethod, $instructions, $cart): CustomerOrder {
+            $order = DB::transaction(function () use ($request, $user, $address, $paymentMethod, $instructions, $cart, $isCod, $orderId, $orderNumber, $charge, $chargedTotal): CustomerOrder {
                 /** @var CustomerCart $lockedCart */
                 $lockedCart = CustomerCart::query()->whereKey($cart->id)->lockForUpdate()->firstOrFail();
 
@@ -133,6 +154,9 @@ class OrderController
                 }
                 if ($cartPayload['unavailableItems'] !== []) {
                     throw new HttpResponseException($this->error(409, 'out_of_stock', 'Some items are no longer available.'));
+                }
+                if ($chargedTotal !== null && (int) $cartPayload['bill']['grandTotal'] !== $chargedTotal) {
+                    throw new HttpResponseException($this->error(409, 'cart_changed', 'Your cart changed. Please check it again.'));
                 }
 
                 // Resolve and sort by listing_id ascending so concurrent multi-item checkouts acquire locks in a consistent order (deadlock-free).
@@ -187,8 +211,6 @@ class OrderController
                     ];
                 }
 
-                $isCod = $paymentMethod === 'cod';
-                $razorpayOrderId = $isCod ? null : 'order_'.Str::lower(Str::random(14));
                 $nowIso = now()->toIso8601String();
                 $initialStatus = $isCod ? 'accepted' : 'placed';
                 $timeline = [['status' => 'placed', 'label' => self::STATUS_LABELS['placed'], 'at' => $nowIso]];
@@ -197,7 +219,8 @@ class OrderController
                 }
 
                 $order = CustomerOrder::query()->create([
-                    'order_number' => 'SP-'.random_int(48000, 99999).strtoupper(Str::random(2)),
+                    'id' => $orderId,
+                    'order_number' => $orderNumber,
                     'user_id' => $user->id,
                     'store_id' => $lockedCart->store_id,
                     'status' => $initialStatus,
@@ -210,22 +233,22 @@ class OrderController
                     'timeline' => $timeline,
                     'delivery_otp' => (string) random_int(1000, 9999),
                     'delivery_instructions' => $instructions,
-                    'razorpay_order_id' => $razorpayOrderId,
+                    'razorpay_order_id' => $charge['gatewayOrderId'] ?? null,
                 ]);
 
                 foreach ($orderItemsData as $itemData) {
                     $order->items()->create($itemData);
                 }
 
-                CustomerOrderTransaction::query()->create([
-                    'customer_order_id' => $order->id,
-                    'type' => $isCod ? 'cod_due' : 'charge',
-                    'gateway' => $isCod ? 'cod' : 'razorpay',
-                    'status' => 'pending',
-                    'amount' => (int) $order->grand_total,
-                    'gateway_order_id' => $razorpayOrderId,
-                    'meta' => ['payment_method' => $paymentMethod],
-                ]);
+                CustomerOrderTransaction::query()->create(['customer_order_id' => $order->id] + ($charge !== null
+                    ? $this->payments->chargeAttributes($charge, (int) $order->grand_total, $paymentMethod)
+                    : [
+                        'type' => 'cod_due',
+                        'gateway' => 'cod',
+                        'status' => 'pending',
+                        'amount' => (int) $order->grand_total,
+                        'meta' => ['payment_method' => $paymentMethod],
+                    ]));
 
                 $lockedCart->items()->delete();
                 $lockedCart->coupon_code = null;
@@ -242,7 +265,7 @@ class OrderController
         return response()->json([
             'data' => [
                 'order' => $this->serializeOrder($order),
-                'razorpay' => $order->payment_method === 'cod' ? null : $this->razorpayPayload($order, $user),
+                'razorpay' => $isCod ? null : $this->payments->start($order, $user),
             ],
         ], 201);
     }
@@ -264,36 +287,18 @@ class OrderController
             return $this->invalid($validator->errors()->toArray());
         }
 
-        $updated = DB::transaction(function () use ($request, $order): CustomerOrder {
-            /** @var CustomerOrder $locked */
-            $locked = CustomerOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+        $verified = $this->payments->verify(
+            $order,
+            $request->string('razorpayOrderId')->toString(),
+            $request->string('razorpayPaymentId')->toString(),
+            $request->string('razorpaySignature')->toString(),
+        );
+        if (! $verified) {
+            return $this->error(422, 'payment_not_verified', 'We could not confirm this payment. If money was taken, it will be confirmed or returned automatically.');
+        }
 
-            if ($locked->payment_status !== 'paid') {
-                $locked->payment_status = 'paid';
-                if ($locked->status === 'placed') {
-                    $locked->status = 'accepted';
-                    $timeline = $locked->timeline ?? [];
-                    $timeline[] = [
-                        'status' => 'accepted',
-                        'label' => self::STATUS_LABELS['accepted'],
-                        'at' => now()->toIso8601String(),
-                    ];
-                    $locked->timeline = $timeline;
-                }
-                $locked->save();
-
-                CustomerOrderTransaction::query()
-                    ->where('customer_order_id', $locked->id)
-                    ->where('type', 'charge')
-                    ->update([
-                        'status' => 'captured',
-                        'gateway_payment_id' => $request->string('razorpayPaymentId')->toString(),
-                        'meta' => ['razorpay_signature' => $request->string('razorpaySignature')->toString()],
-                    ]);
-            }
-
-            return $locked->load('items');
-        });
+        /** @var CustomerOrder $updated */
+        $updated = CustomerOrder::query()->with('items')->findOrFail($order->id);
 
         return response()->json(['data' => $this->serializeOrder($updated)]);
     }
@@ -304,17 +309,23 @@ class OrderController
         if (! $order) {
             return $this->notFound();
         }
-        if ($order->payment_method === 'cod' || $order->payment_status === 'paid') {
+        if ($order->payment_method === 'cod' || $order->payment_status === 'paid' || $order->status === 'cancelled') {
             return $this->error(409, 'payment_not_pending', 'This order does not have a pending online payment.');
         }
 
         /** @var User $user */
         $user = $request->user();
 
+        try {
+            $razorpay = $this->payments->start($order, $user);
+        } catch (DomainException $e) {
+            return $this->error(503, 'payment_unavailable', $e->getMessage());
+        }
+
         return response()->json([
             'data' => [
-                'order' => $this->serializeOrder($order),
-                'razorpay' => $this->razorpayPayload($order, $user),
+                'order' => $this->serializeOrder($order->fresh() ?? $order),
+                'razorpay' => $razorpay,
             ],
         ]);
     }
@@ -371,14 +382,10 @@ class OrderController
                 Listing::query()->whereKey($item->listing_id)->increment('stock', $item->qty);
             }
 
-            $wasPaid = $locked->payment_status === 'paid';
             $locked->status = 'cancelled';
             $locked->cancelled_at = now();
             $locked->cancel_reason_code = $request->string('reasonCode')->toString();
             $locked->cancel_note = $request->input('note');
-            if ($wasPaid) {
-                $locked->payment_status = 'refunded';
-            }
 
             $timeline = $locked->timeline ?? [];
             $timeline[] = [
@@ -389,18 +396,6 @@ class OrderController
             $locked->timeline = $timeline;
             $locked->save();
 
-            if ($wasPaid) {
-                CustomerOrderTransaction::query()->create([
-                    'customer_order_id' => $locked->id,
-                    'type' => 'refund',
-                    'gateway' => 'razorpay',
-                    'status' => 'refunded',
-                    'amount' => (int) $locked->grand_total,
-                    'gateway_order_id' => $locked->razorpay_order_id,
-                    'meta' => ['reason' => $locked->cancel_reason_code],
-                ]);
-            }
-
             return ['order' => $locked];
         });
 
@@ -408,7 +403,15 @@ class OrderController
             return $result['error'];
         }
 
-        return response()->json(['data' => $this->serializeOrder($result['order'])]);
+        // Paid online: the money goes back through the gateway. If the gateway is down, the order stays cancelled and
+        // the charge stays captured, so the team can see the refund is still owed
+        try {
+            $this->payments->refund($result['order'], (string) $result['order']->cancel_reason_code);
+        } catch (DomainException $e) {
+            report($e);
+        }
+
+        return response()->json(['data' => $this->serializeOrder($result['order']->fresh(['items']) ?? $result['order'])]);
     }
 
     public function reorder(Request $request, string $id): JsonResponse
@@ -552,21 +555,6 @@ class OrderController
             'refund' => $order->payment_status === 'refunded'
                 ? ['amount' => (int) $order->grand_total, 'status' => 'done', 'toMethod' => strtoupper($order->payment_method)]
                 : null,
-        ];
-    }
-
-    private function razorpayPayload(CustomerOrder $order, User $user): array
-    {
-        return [
-            'keyId' => (string) (config('services.razorpay.key_id') ?: 'rzp_test_local'),
-            'razorpayOrderId' => (string) $order->razorpay_order_id,
-            'amount' => (int) $order->grand_total,
-            'currency' => 'INR',
-            'prefill' => [
-                'name' => $user->name ?: null,
-                'contact' => (string) ($user->phone ?? ''),
-                'email' => $user->email ?: null,
-            ],
         ];
     }
 

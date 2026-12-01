@@ -61,6 +61,7 @@ return new class extends Migration
             $table->unsignedBigInteger('amount');
             $table->string('gateway_order_id', 64)->nullable();
             $table->string('gateway_payment_id', 64)->nullable();
+            $table->string('gateway_refund_id', 64)->nullable()->index();
             $table->json('meta')->nullable();
             $table->timestamps();
 

@@ -57,13 +57,13 @@ class RazorpayGateway implements OnlinePaymentGatewayInterface
         return filled($this->keyId($mode)) && filled($this->keySecret($mode)) && filled($this->webhookSecret());
     }
 
-    public function createOrder(Order $order, int $amountPaise, PaymentMode $mode, ?int $holdMinutes = null): GatewayOrderDto
+    public function createOrder(string $receipt, array $notes, int $amountPaise, PaymentMode $mode, ?int $holdMinutes = null): GatewayOrderDto
     {
         $body = [
             'amount' => $amountPaise,
             'currency' => 'INR',
-            'receipt' => $order->order_number,
-            'notes' => ['order_id' => $order->id, 'order_number' => $order->order_number],
+            'receipt' => mb_substr($receipt, 0, 40),
+            'notes' => $notes,
         ];
         if ($holdMinutes !== null) {
             // Hold, then capture: Razorpay keeps the payment authorised (no fee) until we capture it, and gives it back
@@ -95,6 +95,11 @@ class RazorpayGateway implements OnlinePaymentGatewayInterface
             'notes' => ['order_number' => $order->order_number],
             'theme' => ['color' => '#ea580c'],
         ];
+    }
+
+    public function publicKey(PaymentMode $mode): ?string
+    {
+        return $this->keyId($mode);
     }
 
     public function checkoutScriptUrl(): string
