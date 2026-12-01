@@ -11,7 +11,7 @@ return new class extends Migration
         Schema::table('support_tickets', function (Blueprint $table) {
             $table->foreignId('seller_profile_id')->nullable()->after('user_id')->constrained('seller_profiles')->nullOnDelete();
             // The seller's package within order_id; no foreign key, Helpdesk does not own orders
-            $table->ulid('seller_order_id')->nullable()->after('order_number')->index();
+            $table->string('seller_order_id', 64)->nullable()->after('order_number')->index();
 
             $table->index(['requester_type', 'status']);
         });

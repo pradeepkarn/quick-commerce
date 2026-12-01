@@ -6,7 +6,6 @@ use App\Mail\SellerBusinessDetailsChangedMail;
 use App\Models\Admin;
 use App\Models\SellerProfile;
 use App\Models\User;
-use App\Orders\Enums\SellerOrderStatus;
 use App\Sellers\Data\SellerBusinessDetails;
 use App\Sellers\Models\SellerProfileChange;
 use App\Sellers\Support\SellerBusinessRules;
@@ -52,12 +51,12 @@ class SellerBusinessDetailsService
     }
 
     /**
-     * Packages not yet with a courier: they still go from the address saved on each order.
+     * Orders not yet picked up by a rider: they still go from the address saved on each order.
      */
     public function unshippedOrderCount(SellerProfile $seller): int
     {
         return $seller->sellerOrders()
-            ->whereIn('status', [SellerOrderStatus::Placed, SellerOrderStatus::Confirmed, SellerOrderStatus::Packed])
+            ->whereIn('status', ['placed', 'accepted', 'picking', 'packed'])
             ->count();
     }
 

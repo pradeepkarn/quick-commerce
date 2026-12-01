@@ -33,6 +33,12 @@ class CustomerOrderItem extends Model
         ];
     }
 
+    /** @return BelongsTo<Listing, $this> */
+    public function listing(): BelongsTo
+    {
+        return $this->belongsTo(Listing::class);
+    }
+
     /** @return BelongsTo<CustomerOrder, $this> */
     public function order(): BelongsTo
     {

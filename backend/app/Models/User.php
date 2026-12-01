@@ -4,8 +4,6 @@ namespace App\Models;
 
 use App\Enums\ListingStatus;
 use App\Enums\SellerStatus;
-use App\Orders\Enums\OrderStatus;
-use App\Orders\Models\Order;
 use App\Services\ProductBuyBoxService;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -131,11 +129,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
-     * @return HasMany<Order, $this>
+     * @return HasMany<CustomerOrder, $this>
      */
     public function orders(): HasMany
     {
-        return $this->hasMany(Order::class);
+        return $this->hasMany(CustomerOrder::class);
     }
 
     /**
@@ -144,7 +142,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function hasOpenOrders(): bool
     {
         return $this->orders()
-            ->whereNotIn('status', [OrderStatus::Completed->value, OrderStatus::Cancelled->value])
+            ->whereNotIn('status', ['delivered', 'cancelled'])
             ->exists();
     }
 

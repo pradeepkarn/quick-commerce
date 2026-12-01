@@ -5,33 +5,16 @@ use App\Helpdesk\Enums\TicketStatus;
 use App\Helpdesk\Models\SupportTicket;
 use App\Helpdesk\Services\HelpdeskService;
 use App\Models\Admin;
+use App\Models\CustomerOrder;
 use App\Models\User;
-use App\Orders\Enums\OrderStatus;
-use App\Orders\Enums\PaymentMethod;
-use App\Orders\Enums\PaymentStatus;
-use App\Orders\Models\Order;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
-function helpdeskOrderFor(User $user, string $number = 'KH-ORD-HELP1'): Order
+function helpdeskOrderFor(User $user, string $number = 'KH-ORD-HELP1'): CustomerOrder
 {
-    return Order::create([
-        'order_number' => $number,
-        'user_id' => $user->id,
-        'checkout_intent_id' => 'intent-'.$number,
-        'status' => OrderStatus::Placed,
-        'delivery_address' => [],
-        'delivery_state' => 'Karnataka',
-        'payment_method' => PaymentMethod::CashOnDelivery,
-        'payment_status' => PaymentStatus::Pending,
-        'items_mrp_total' => 50000,
-        'discount_total' => 0,
-        'delivery_fee' => 0,
-        'grand_total' => 50000,
-        'placed_at' => now(),
-    ]);
+    return appTestOrder($user, number: $number);
 }
 
 function openHelpdeskTicket(User $user, array $overrides = []): SupportTicket

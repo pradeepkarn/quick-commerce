@@ -11,6 +11,7 @@ use App\Exports\Models\Export;
 use App\Exports\Services\ExportService;
 use App\Models\Brand;
 use App\Models\Category;
+use App\Models\CustomerOrder;
 use App\Models\Listing;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -203,4 +204,50 @@ function wizardPhoto(string $name = 'photo.jpg'): UploadedFile
     Storage::fake('public');
 
     return UploadedFile::fake()->image($name, 800, 800);
+}
+
+/*
+|--------------------------------------------------------------------------
+| App orders (customer_orders) for tests that need an order to point at
+|--------------------------------------------------------------------------
+*/
+
+/**
+ * An app order of one item from $seller (a listing is made for it). $status 'delivered' also sets delivered_at.
+ */
+function appTestOrder(User $customer, ?SellerProfile $seller = null, string $status = 'placed', ?string $number = null, ?int $variantId = null, int $price = 50000): CustomerOrder
+{
+    $seller ??= SellerProfile::factory()->create(['status' => SellerStatus::Approved]);
+    if ($variantId === null) {
+        $product = makeSearchableProduct(['title' => 'Test item '.Str::random(4), 'selling_price' => $price, 'mrp' => $price]);
+        $variantId = (int) $product->variants()->firstOrFail()->id;
+    }
+    $variant = ProductVariant::query()->with('product')->findOrFail($variantId);
+    $listing = Listing::query()->where('product_variant_id', $variantId)->where('seller_profile_id', $seller->id)->first()
+        ?? Listing::create([
+            'seller_profile_id' => $seller->id, 'product_variant_id' => $variantId, 'sku' => 'SKU-'.Str::upper(Str::random(8)),
+            'mrp' => $price, 'selling_price' => $price, 'stock' => 10, 'status' => ListingStatus::Active,
+        ]);
+
+    $order = CustomerOrder::create([
+        'order_number' => $number ?? 'SP-'.Str::upper(Str::random(8)),
+        'user_id' => $customer->id,
+        'store_id' => 'store-1',
+        'status' => $status,
+        'payment_method' => 'cod',
+        'payment_status' => $status === 'delivered' ? 'paid' : 'pending',
+        'grand_total' => $price,
+        'item_count' => 1,
+        'bill_snapshot' => ['lines' => [['code' => 'items', 'label' => 'Items total', 'amount' => $price]], 'grandTotal' => $price],
+        'address_snapshot' => ['receiverName' => 'Asha', 'city' => 'Bengaluru', 'state' => 'Karnataka', 'postalCode' => '560001'],
+        'timeline' => [],
+        'delivered_at' => $status === 'delivered' ? now()->subDay() : null,
+    ]);
+    $order->items()->create([
+        'product_id' => $variant->product_id, 'product_variant_id' => $variantId, 'listing_id' => $listing->id, 'qty' => 1,
+        'unit_price' => $price, 'unit_mrp' => $price, 'line_total' => $price, 'line_mrp' => $price,
+        'product_snapshot' => ['id' => (string) $variant->product_id, 'name' => $variant->product->title], 'variant_snapshot' => ['id' => (string) $variantId, 'label' => '1 piece'],
+    ]);
+
+    return $order->load('items');
 }

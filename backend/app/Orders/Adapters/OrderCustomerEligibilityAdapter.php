@@ -4,27 +4,21 @@ namespace App\Orders\Adapters;
 
 use App\Coupons\Contracts\CustomerEligibilityInterface;
 use App\Models\CustomerOrder;
-use App\Orders\Enums\OrderStatus;
-use App\Orders\Models\Order;
 
+/**
+ * "First order only" coupons: a customer (by user id) with no app order that wasn't cancelled.
+ */
 class OrderCustomerEligibilityAdapter implements CustomerEligibilityInterface
 {
     public function isFirstOrder(string $customerReference): bool
     {
-        if ($customerReference === '' || ! is_numeric($customerReference)) {
+        if ($customerReference === '' || ! ctype_digit($customerReference)) {
             return false;
         }
 
-        $userId = (int) $customerReference;
-
-        // A customer has no prior orders if there are no non-cancelled orders for their user ID, on the web or in the app
-        return ! Order::query()
-            ->where('user_id', $userId)
-            ->whereNotIn('status', [OrderStatus::Cancelled])
-            ->exists()
-            && ! CustomerOrder::query()
-                ->where('user_id', $userId)
-                ->where('status', '!=', 'cancelled')
-                ->exists();
+        return ! CustomerOrder::query()
+            ->where('user_id', (int) $customerReference)
+            ->where('status', '!=', 'cancelled')
+            ->exists();
     }
 }

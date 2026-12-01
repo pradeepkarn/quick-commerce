@@ -4,12 +4,11 @@ namespace App\Models;
 
 use App\Enums\SellerStatus;
 use App\Exceptions\InvalidSellerStatusTransitionException;
-use App\Orders\Enums\SellerOrderStatus;
-use App\Orders\Models\SellerOrder;
 use App\Sellers\Models\SellerProfileChange;
 use App\Services\ProductBuyBoxService;
 use Carbon\CarbonImmutable;
 use Database\Factories\SellerProfileFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -354,11 +353,13 @@ class SellerProfile extends Model
     }
 
     /**
-     * @return HasMany<SellerOrder, $this>
+     * The app orders with this seller's listings.
+     *
+     * @return Builder<CustomerOrder>
      */
-    public function sellerOrders(): HasMany
+    public function sellerOrders(): Builder
     {
-        return $this->hasMany(SellerOrder::class);
+        return CustomerOrder::query()->whereHas('items.listing', fn (Builder $listing) => $listing->where('seller_profile_id', $this->id));
     }
 
     /**
@@ -367,7 +368,7 @@ class SellerProfile extends Model
     public function hasOpenOrders(): bool
     {
         return $this->sellerOrders()
-            ->whereNotIn('status', [SellerOrderStatus::Delivered->value, SellerOrderStatus::Cancelled->value])
+            ->whereNotIn('status', ['delivered', 'cancelled'])
             ->exists();
     }
 

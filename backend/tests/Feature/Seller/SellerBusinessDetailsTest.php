@@ -4,13 +4,6 @@ use App\Mail\SellerBusinessDetailsChangedMail;
 use App\Models\Admin;
 use App\Models\SellerProfile;
 use App\Models\User;
-use App\Orders\Data\SellerSnapshot;
-use App\Orders\Enums\OrderStatus;
-use App\Orders\Enums\PaymentMethod;
-use App\Orders\Enums\PaymentStatus;
-use App\Orders\Enums\SellerOrderStatus;
-use App\Orders\Models\Order;
-use App\Orders\Models\SellerOrder;
 use App\Sellers\Contracts\SellerPayoutLookupInterface;
 use App\Sellers\Models\SellerProfileChange;
 use App\Sellers\Services\SellerBusinessDetailsService;
@@ -164,42 +157,6 @@ test('a GSTIN must carry the seller\'s PAN and match the pickup state', function
         ->and($seller->pickup_state)->toBe('Karnataka')
         ->and($seller->bank_account_number)->toBe('111122223333')
         ->and($seller->bank_updated_at)->toBeNull();
-});
-
-test('orders placed before the change keep the old seller details', function () {
-    $seller = bizSeller();
-    $order = Order::create([
-        'order_number' => 'KH-'.fake()->unique()->numerify('#####'),
-        'user_id' => User::factory()->create()->id,
-        'checkout_intent_id' => 'intent-'.fake()->uuid(),
-        'status' => OrderStatus::Placed,
-        'delivery_address' => ['name' => 'Priya', 'phone' => '9876543210', 'address_line' => '1 Road', 'city' => 'Pune', 'pincode' => '411001'],
-        'delivery_state' => 'Maharashtra',
-        'payment_method' => PaymentMethod::CashOnDelivery,
-        'payment_status' => PaymentStatus::Pending,
-        'items_mrp_total' => 10000, 'discount_total' => 0, 'delivery_fee' => 0, 'grand_total' => 10000,
-        'placed_at' => now(),
-    ]);
-    $so = SellerOrder::create([
-        'order_id' => $order->id,
-        'seller_profile_id' => $seller->id,
-        ...SellerOrder::sellerColumns(SellerSnapshot::fromProfile($seller)),
-        'status' => SellerOrderStatus::Placed,
-        'subtotal' => 10000, 'discount_total' => 0, 'grand_total' => 10000,
-        'placed_at' => now(),
-    ]);
-
-    app(SellerBusinessDetailsService::class)->allowEditing($seller, bizAdmin([AdminPermissions::SELLERS_MANAGE]));
-    Livewire::actingAs($seller->user)
-        ->test('pages::seller.profile')
-        ->assertSeeHtml('data-test="unshipped-warning"')
-        ->set('biz.legal_name', 'New Name Pvt Ltd')
-        ->set('biz.pickup_address_line1', '7 Warehouse Lane')
-        ->call('saveBusinessDetails')
-        ->assertHasNoErrors();
-
-    expect($so->fresh()->sellerSnapshot()->legalName)->toBe('Asha Toys LLP')
-        ->and($so->fresh()->sellerSnapshot()->pickup->line1)->toBe('12 Market Road');
 });
 
 test('an unlock runs out, and admin can lock it again early', function () {

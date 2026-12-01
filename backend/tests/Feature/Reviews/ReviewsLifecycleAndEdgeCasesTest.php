@@ -9,14 +9,6 @@ use App\Models\SellerProfile;
 use App\Models\User;
 use App\Models\Vertical;
 use App\Orders\Adapters\OrderDeliveredReviewEligibilityAdapter;
-use App\Orders\Enums\OrderStatus;
-use App\Orders\Enums\PaymentMethod;
-use App\Orders\Enums\PaymentStatus;
-use App\Orders\Enums\SellerOrderStatus;
-use App\Orders\Models\Order;
-use App\Orders\Models\OrderItem;
-use App\Orders\Models\OrderStatusHistory;
-use App\Orders\Models\SellerOrder;
 use App\Reviews\DTOs\ReviewSubmissionData;
 use App\Reviews\Models\ProductReview;
 use App\Reviews\Models\ReviewSummary;
@@ -24,7 +16,6 @@ use App\Reviews\Services\ProductReviewService;
 use App\Reviews\Services\ReviewSummaryService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 beforeEach(function () {
     Artisan::call('permissions:sync');
@@ -59,77 +50,24 @@ beforeEach(function () {
     ]);
 });
 
-function createEdgeDeliveredContext(int $productId, ?User $customer = null, ?string $toStatus = SellerOrderStatus::Delivered->value): array
+function createEdgeDeliveredContext(int $productId, ?User $customer = null, string $status = 'delivered', string $color = 'Black'): array
 {
     $customer ??= User::factory()->create();
-    $sellerUser = User::factory()->create();
-    $seller = SellerProfile::factory()->create(['user_id' => $sellerUser->id]);
+    $seller = SellerProfile::factory()->create(['user_id' => User::factory()->create()->id]);
 
     $variantId = DB::table('product_variants')->insertGetId([
         'product_id' => $productId,
         'upid' => 'UPID-'.uniqid(),
         'variant_key' => 'vk-'.uniqid(),
-        'variant_attributes' => json_encode(['color' => 'Black']),
+        'variant_attributes' => json_encode(['color' => $color]),
         'qc_status' => 'approved',
         'created_at' => now(),
         'updated_at' => now(),
     ]);
 
-    $order = Order::create([
-        'order_number' => 'ORD-'.strtoupper(Str::random(8)),
-        'user_id' => $customer->id,
-        'checkout_intent_id' => (string) Str::uuid(),
-        'status' => OrderStatus::Completed,
-        'delivery_address' => ['city' => 'Mumbai', 'state' => 'Maharashtra'],
-        'delivery_state' => 'Maharashtra',
-        'payment_method' => PaymentMethod::CashOnDelivery,
-        'payment_status' => PaymentStatus::Completed,
-        'items_mrp_total' => 12000,
-        'discount_total' => 0,
-        'delivery_fee' => 0,
-        'grand_total' => 12000,
-        'placed_at' => now(),
-    ]);
+    $order = appTestOrder($customer, $seller, $status, variantId: $variantId, price: 12000);
 
-    $sellerOrder = SellerOrder::create([
-        'order_id' => $order->id,
-        'seller_profile_id' => $seller->id,
-        'seller_store_name' => 'Edge Store',
-        'status' => $toStatus === SellerOrderStatus::Delivered->value ? SellerOrderStatus::Delivered : SellerOrderStatus::Shipped,
-        'subtotal' => 12000,
-        'discount_total' => 0,
-        'grand_total' => 12000,
-        'placed_at' => now(),
-        'delivered_at' => $toStatus === SellerOrderStatus::Delivered->value ? now()->subDays(2) : null,
-    ]);
-
-    $orderItem = OrderItem::create([
-        'seller_order_id' => $sellerOrder->id,
-        'product_variant_id' => $variantId,
-        'title' => 'Edge Test Ergonomic Chair',
-        'variant_title' => 'Black',
-        'sku' => 'SKU-'.uniqid(),
-        'upid' => 'UPID-'.uniqid(),
-        'seller_name' => 'Edge Store',
-        'qty' => 1,
-        'mrp' => 12000,
-        'unit_price' => 12000,
-        'line_total' => 12000,
-        'gst_rate' => 18.0,
-        'gst_amount' => 2160,
-    ]);
-
-    if ($toStatus !== null) {
-        OrderStatusHistory::create([
-            'seller_order_id' => $sellerOrder->id,
-            'from_status' => 'shipped',
-            'to_status' => $toStatus,
-            'changed_by_type' => 'carrier',
-            'created_at' => now()->subDays(2),
-        ]);
-    }
-
-    return compact('customer', 'order', 'sellerOrder', 'orderItem', 'variantId', 'seller');
+    return ['customer' => $customer, 'order' => $order, 'orderItem' => $order->items->first(), 'variantId' => $variantId, 'seller' => $seller];
 }
 
 test('inactive or out of stock products retain their review history and rating summaries', function () {
@@ -157,188 +95,33 @@ test('inactive or out of stock products retain their review history and rating s
         ->and($review->rating)->toBe(4);
 });
 
-test('subsequent return or refund does not invalidate verified purchase eligibility for genuinely delivered purchase', function () {
-    $ctx = createEdgeDeliveredContext($this->product->id);
-    $customer = $ctx['customer'];
-    $sellerOrder = $ctx['sellerOrder'];
-
-    // Genuine delivery already recorded in history. Later order was returned and refunded:
-    $sellerOrder->update(['status' => SellerOrderStatus::Refunded]);
-    OrderStatusHistory::create([
-        'seller_order_id' => $sellerOrder->id,
-        'from_status' => 'delivered',
-        'to_status' => 'refunded',
-        'changed_by_type' => 'customer',
-        'created_at' => now(),
-    ]);
-
-    $adapter = app(OrderDeliveredReviewEligibilityAdapter::class);
-    $result = $adapter->check($customer->id, $this->product->id);
-
-    expect($result->canReview)->toBeTrue()
-        ->and($result->orderItemId)->toBe((string) $ctx['orderItem']->id);
-});
-
-test('cancelled, RTO, lost, and undelivered orders do not qualify merely because a refund exists', function () {
+test('cancelled and undelivered orders do not qualify', function () {
     $customer = User::factory()->create();
-    $sellerUser = User::factory()->create();
-    $seller = SellerProfile::factory()->create(['user_id' => $sellerUser->id]);
+    createEdgeDeliveredContext($this->product->id, $customer, 'cancelled', 'Red');
+    createEdgeDeliveredContext($this->product->id, $customer, 'picked_up', 'Green');
 
-    $variantId = DB::table('product_variants')->insertGetId([
-        'product_id' => $this->product->id,
-        'upid' => 'UPID-'.uniqid(),
-        'variant_key' => 'vk-'.uniqid(),
-        'variant_attributes' => json_encode(['color' => 'Red']),
-        'qc_status' => 'approved',
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]);
-
-    $order = Order::create([
-        'order_number' => 'ORD-'.strtoupper(Str::random(8)),
-        'user_id' => $customer->id,
-        'checkout_intent_id' => (string) Str::uuid(),
-        'status' => OrderStatus::Cancelled,
-        'delivery_address' => ['city' => 'Delhi', 'state' => 'Delhi'],
-        'delivery_state' => 'Delhi',
-        'payment_method' => PaymentMethod::CashOnDelivery,
-        'payment_status' => PaymentStatus::Cancelled,
-        'items_mrp_total' => 5000,
-        'discount_total' => 0,
-        'delivery_fee' => 0,
-        'grand_total' => 5000,
-        'placed_at' => now(),
-    ]);
-
-    $sellerOrder = SellerOrder::create([
-        'order_id' => $order->id,
-        'seller_profile_id' => $seller->id,
-        'seller_store_name' => 'Edge Store',
-        'status' => SellerOrderStatus::Cancelled,
-        'subtotal' => 5000,
-        'discount_total' => 0,
-        'grand_total' => 5000,
-        'placed_at' => now(),
-        'delivered_at' => null, // Never delivered!
-    ]);
-
-    OrderItem::create([
-        'seller_order_id' => $sellerOrder->id,
-        'product_variant_id' => $variantId,
-        'title' => 'Edge Test Ergonomic Chair',
-        'variant_title' => 'Red',
-        'sku' => 'SKU-'.uniqid(),
-        'upid' => 'UPID-'.uniqid(),
-        'seller_name' => 'Edge Store',
-        'qty' => 1,
-        'mrp' => 5000,
-        'unit_price' => 5000,
-        'line_total' => 5000,
-        'gst_rate' => 18.0,
-        'gst_amount' => 900,
-    ]);
-
-    OrderStatusHistory::create([
-        'seller_order_id' => $sellerOrder->id,
-        'from_status' => 'placed',
-        'to_status' => 'cancelled',
-        'changed_by_type' => 'customer',
-    ]);
-
-    $adapter = app(OrderDeliveredReviewEligibilityAdapter::class);
-    $result = $adapter->check($customer->id, $this->product->id);
+    $result = app(OrderDeliveredReviewEligibilityAdapter::class)->check($customer->id, $this->product->id);
 
     expect($result->canReview)->toBeFalse()
         ->and($result->reason)->toContain('Only verified buyers');
 });
 
 test('historical delivered orders completed before review system launched qualify', function () {
-    $customer = User::factory()->create();
-    $sellerUser = User::factory()->create();
-    $seller = SellerProfile::factory()->create(['user_id' => $sellerUser->id]);
+    $ctx = createEdgeDeliveredContext($this->product->id, color: 'Blue');
+    $ctx['order']->forceFill(['delivered_at' => now()->subYear(), 'created_at' => now()->subYear()->subDays(5)])->save();
 
-    $variantId = DB::table('product_variants')->insertGetId([
-        'product_id' => $this->product->id,
-        'upid' => 'UPID-'.uniqid(),
-        'variant_key' => 'vk-'.uniqid(),
-        'variant_attributes' => json_encode(['color' => 'Blue']),
-        'qc_status' => 'approved',
-        'created_at' => now()->subYears(2),
-        'updated_at' => now()->subYears(2),
-    ]);
-
-    $historicalDeliveredAt = now()->subYear();
-
-    $order = Order::create([
-        'order_number' => 'ORD-'.strtoupper(Str::random(8)),
-        'user_id' => $customer->id,
-        'checkout_intent_id' => (string) Str::uuid(),
-        'status' => OrderStatus::Placed,
-        'delivery_address' => ['city' => 'Bengaluru', 'state' => 'Karnataka'],
-        'delivery_state' => 'Karnataka',
-        'payment_method' => PaymentMethod::CashOnDelivery,
-        'payment_status' => PaymentStatus::Completed,
-        'items_mrp_total' => 8000,
-        'discount_total' => 0,
-        'delivery_fee' => 0,
-        'grand_total' => 8000,
-        'placed_at' => $historicalDeliveredAt->copy()->subDays(5),
-        'created_at' => $historicalDeliveredAt->copy()->subDays(5),
-    ]);
-
-    $sellerOrder = SellerOrder::create([
-        'order_id' => $order->id,
-        'seller_profile_id' => $seller->id,
-        'seller_store_name' => 'Edge Store',
-        'status' => SellerOrderStatus::Delivered,
-        'subtotal' => 8000,
-        'discount_total' => 0,
-        'grand_total' => 8000,
-        'placed_at' => $historicalDeliveredAt->copy()->subDays(5),
-        'delivered_at' => $historicalDeliveredAt,
-        'created_at' => $historicalDeliveredAt->copy()->subDays(5),
-    ]);
-
-    $orderItem = OrderItem::create([
-        'seller_order_id' => $sellerOrder->id,
-        'product_variant_id' => $variantId,
-        'title' => 'Edge Test Ergonomic Chair',
-        'variant_title' => 'Blue',
-        'sku' => 'SKU-'.uniqid(),
-        'upid' => 'UPID-'.uniqid(),
-        'seller_name' => 'Edge Store',
-        'qty' => 1,
-        'mrp' => 8000,
-        'unit_price' => 8000,
-        'line_total' => 8000,
-        'gst_rate' => 18.0,
-        'gst_amount' => 1440,
-        'created_at' => $historicalDeliveredAt->copy()->subDays(5),
-    ]);
-
-    OrderStatusHistory::create([
-        'seller_order_id' => $sellerOrder->id,
-        'from_status' => 'shipped',
-        'to_status' => 'delivered',
-        'changed_by_type' => 'carrier',
-        'created_at' => $historicalDeliveredAt,
-    ]);
-
-    $adapter = app(OrderDeliveredReviewEligibilityAdapter::class);
-    $result = $adapter->check($customer->id, $this->product->id);
-
+    $result = app(OrderDeliveredReviewEligibilityAdapter::class)->check($ctx['customer']->id, $this->product->id);
     expect($result->canReview)->toBeTrue()
-        ->and($result->orderItemId)->toBe((string) $orderItem->id);
+        ->and($result->orderItemId)->toBe((string) $ctx['orderItem']->id);
 
-    $service = app(ProductReviewService::class);
-    $review = $service->submitOrUpdate(
-        $customer,
+    $review = app(ProductReviewService::class)->submitOrUpdate(
+        $ctx['customer'],
         $this->product->id,
         new ReviewSubmissionData(rating: 5, comment: 'Purchased over a year ago, still as sturdy as day one!')
     );
 
     expect($review->is_verified_purchase)->toBeTrue()
-        ->and($review->order_item_id)->toBe((string) $orderItem->id);
+        ->and($review->order_item_id)->toBe((string) $ctx['orderItem']->id);
 });
 
 test('an order item cannot be claimed to create a second review', function () {

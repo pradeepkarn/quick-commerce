@@ -10,6 +10,7 @@ use App\Models\Admin;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\CustomerAddress;
+use App\Models\CustomerOrder;
 use App\Models\Listing;
 use App\Models\Product;
 use App\Models\ProductImage;
@@ -18,15 +19,8 @@ use App\Models\SellerDocument;
 use App\Models\SellerProfile;
 use App\Models\User;
 use App\Models\Vertical;
-use App\Orders\DTOs\PlaceOrderData;
-use App\Orders\Enums\OrderStatus;
-use App\Orders\Enums\SellerOrderStatus;
-use App\Orders\Models\Order;
-use App\Orders\Models\SellerOrder;
-use App\Orders\Services\OrderService;
 use App\Services\UpidGenerator;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 
@@ -100,23 +94,18 @@ function setupOrderHistoryContext(): array
     return compact('sellerUser', 'seller', 'customer', 'address', 'listing', 'variant', 'product');
 }
 
+/** An app order (₹3,999) of the context's listing, from its seller, for its customer. */
+function placeHistoryOrder(array $ctx, string $status = 'placed'): CustomerOrder
+{
+    return appTestOrder($ctx['customer'], $ctx['seller'], $status, variantId: $ctx['variant']->id, price: 399900);
+}
+
 test('customer account deletion is blocked when customer has open orders', function () {
     $ctx = setupOrderHistoryContext();
 
-    $orderService = app(OrderService::class);
-    $order = $orderService->place(new PlaceOrderData(
-        userId: $ctx['customer']->id,
-        addressId: $ctx['address']->id,
-        paymentMethod: 'cash_on_delivery',
-        lines: [
-            ['listing_id' => $ctx['listing']->id, 'qty' => 1],
-        ],
-        expectedTotal: 399900,
-        idempotencyKey: (string) Str::ulid(),
-        source: 'cart',
-    ));
+    $order = placeHistoryOrder($ctx);
 
-    expect($order->status)->toBe(OrderStatus::Placed);
+    expect($order->status)->toBe('placed');
     expect($ctx['customer']->hasOpenOrders())->toBeTrue();
 
     // Attempting to delete the customer must throw DomainException
@@ -129,21 +118,9 @@ test('customer account deletion is blocked when customer has open orders', funct
 test('seller account deletion is blocked when seller has open/undelivered orders', function () {
     $ctx = setupOrderHistoryContext();
 
-    $orderService = app(OrderService::class);
-    $order = $orderService->place(new PlaceOrderData(
-        userId: $ctx['customer']->id,
-        addressId: $ctx['address']->id,
-        paymentMethod: 'cash_on_delivery',
-        lines: [
-            ['listing_id' => $ctx['listing']->id, 'qty' => 1],
-        ],
-        expectedTotal: 399900,
-        idempotencyKey: (string) Str::ulid(),
-        source: 'cart',
-    ));
+    $order = placeHistoryOrder($ctx);
 
-    $sellerOrder = $order->sellerOrders->first();
-    expect($sellerOrder->status)->toBe(SellerOrderStatus::Placed);
+    expect($order->status)->toBe('placed');
     expect($ctx['seller']->hasOpenOrders())->toBeTrue();
 
     // Attempting to delete the seller profile directly must throw DomainException
@@ -160,31 +137,9 @@ test('seller account deletion is blocked when seller has open/undelivered orders
 test('when seller account is deleted after orders are delivered or cancelled, order history and snapshots remain intact', function () {
     $ctx = setupOrderHistoryContext();
 
-    $orderService = app(OrderService::class);
-    $order = $orderService->place(new PlaceOrderData(
-        userId: $ctx['customer']->id,
-        addressId: $ctx['address']->id,
-        paymentMethod: 'cash_on_delivery',
-        lines: [
-            ['listing_id' => $ctx['listing']->id, 'qty' => 1],
-        ],
-        expectedTotal: 399900,
-        idempotencyKey: (string) Str::ulid(),
-        source: 'cart',
-    ));
+    $order = placeHistoryOrder($ctx);
 
-    $sellerOrder = $order->sellerOrders->first();
-
-    // Complete the seller order delivery
-    $sellerOrder->update([
-        'status' => SellerOrderStatus::Delivered,
-        'delivered_at' => now(),
-    ]);
-
-    // Parent order also becomes completed
-    $order->update([
-        'status' => OrderStatus::Completed,
-    ]);
+    $order->update(['status' => 'delivered', 'delivered_at' => now()]);
 
     expect($ctx['seller']->hasOpenOrders())->toBeFalse();
 
@@ -194,48 +149,21 @@ test('when seller account is deleted after orders are delivered or cancelled, or
 
     expect(SellerProfile::find($sellerProfileId))->toBeNull();
 
-    // Seller order still exists with null seller_profile_id and all historical snapshots intact
-    $freshSellerOrder = SellerOrder::with('items')->find($sellerOrder->id);
-    expect($freshSellerOrder)->not->toBeNull();
-    expect($freshSellerOrder->seller_profile_id)->toBeNull();
-    expect($freshSellerOrder->seller_store_name)->toBe('Legacy Store Ltd');
-    expect($freshSellerOrder->seller_gstin)->toBe('27AAACL1234F1Z1');
-    expect($freshSellerOrder->seller_pickup_state)->toBe('Maharashtra');
-
-    // Order item snapshots remain fully intact
-    $orderItem = $freshSellerOrder->items->first();
-    expect($orderItem)->not->toBeNull();
-    expect($orderItem->title)->toBe('Collector Edition Toy');
-    expect($orderItem->seller_name)->toBe('Legacy Store Ltd');
-    expect($orderItem->unit_price)->toBe(399900);
-    expect($orderItem->line_total)->toBe(399900);
-    expect($orderItem->hsn_code)->toBe('9503');
-    expect($orderItem->gst_rate)->toEqual(18.0);
-
-    // Parent order remains fully intact
-    $freshOrder = Order::find($order->id);
-    expect($freshOrder)->not->toBeNull();
-    expect($freshOrder->status)->toBe(OrderStatus::Completed);
-    expect($freshOrder->grand_total)->toBe(399900);
+    // The order and its item, as the customer bought it, stay
+    $freshOrder = CustomerOrder::with('items')->find($order->id);
+    expect($freshOrder)->not->toBeNull()
+        ->and($freshOrder->status)->toBe('delivered')
+        ->and($freshOrder->grand_total)->toBe(399900)
+        ->and($freshOrder->items->first()->product_snapshot['name'])->toBe('Collector Edition Toy')
+        ->and($freshOrder->items->first()->line_total)->toBe(399900);
 });
 
 test('account deletion with open orders shows a friendly validation error on delete-user modal', function () {
     $ctx = setupOrderHistoryContext();
 
-    $orderService = app(OrderService::class);
-    $order = $orderService->place(new PlaceOrderData(
-        userId: $ctx['customer']->id,
-        addressId: $ctx['address']->id,
-        paymentMethod: 'cash_on_delivery',
-        lines: [
-            ['listing_id' => $ctx['listing']->id, 'qty' => 1],
-        ],
-        expectedTotal: 399900,
-        idempotencyKey: (string) Str::ulid(),
-        source: 'cart',
-    ));
+    $order = placeHistoryOrder($ctx);
 
-    expect($order->status)->toBe(OrderStatus::Placed);
+    expect($order->status)->toBe('placed');
     expect($ctx['customer']->hasOpenOrders())->toBeTrue();
 
     // 1. Customer with open customer orders is blocked
@@ -262,23 +190,10 @@ test('account deletion with open orders shows a friendly validation error on del
 test('customer with only delivered orders can delete account which anonymizes user, prevents login, and preserves order history and snapshots', function () {
     $ctx = setupOrderHistoryContext();
 
-    $orderService = app(OrderService::class);
-    $order = $orderService->place(new PlaceOrderData(
-        userId: $ctx['customer']->id,
-        addressId: $ctx['address']->id,
-        paymentMethod: 'cash_on_delivery',
-        lines: [
-            ['listing_id' => $ctx['listing']->id, 'qty' => 1],
-        ],
-        expectedTotal: 399900,
-        idempotencyKey: (string) Str::ulid(),
-        source: 'cart',
-    ));
+    $order = placeHistoryOrder($ctx);
 
-    // Mark seller order delivered and parent completed
-    $sellerOrder = $order->sellerOrders->first();
-    $sellerOrder->update(['status' => SellerOrderStatus::Delivered, 'delivered_at' => now()]);
-    $order->update(['status' => OrderStatus::Completed]);
+    // Mark the order delivered
+    $order->update(['status' => 'delivered', 'delivered_at' => now()]);
 
     expect($ctx['customer']->hasOpenOrders())->toBeFalse();
     $originalEmail = $ctx['customer']->email;
@@ -304,13 +219,11 @@ test('customer with only delivered orders can delete account which anonymizes us
     expect(auth()->attempt(['email' => $originalEmail, 'password' => 'password']))->toBeFalse();
     expect(auth()->attempt(['email' => $customer->email, 'password' => 'password']))->toBeFalse();
 
-    // Order history and address snapshots remain intact
-    $freshOrder = Order::with('sellerOrders.items')->find($order->id);
-    expect($freshOrder)->not->toBeNull();
-    expect($freshOrder->status)->toBe(OrderStatus::Completed);
-    expect($freshOrder->delivery_address['name'])->toBe('Amit Kumar');
-    expect($freshOrder->delivery_address['phone'])->toBe('9123456789');
-    expect($freshOrder->sellerOrders->first()->items->first()->title)->toBe('Collector Edition Toy');
+    // Order history and its item snapshot remain intact
+    $freshOrder = CustomerOrder::with('items')->find($order->id);
+    expect($freshOrder)->not->toBeNull()
+        ->and($freshOrder->status)->toBe('delivered')
+        ->and($freshOrder->items->first()->product_snapshot['name'])->toBe('Collector Edition Toy');
 });
 
 test('customer with no orders is hard-deleted upon account deletion', function () {
@@ -357,22 +270,9 @@ test('seller with only delivered orders deletes account: profile anonymized, lis
     ]);
 
     // Place and deliver order
-    $orderService = app(OrderService::class);
-    $order = $orderService->place(new PlaceOrderData(
-        userId: $ctx['customer']->id,
-        addressId: $ctx['address']->id,
-        paymentMethod: 'cash_on_delivery',
-        lines: [
-            ['listing_id' => $ctx['listing']->id, 'qty' => 1],
-        ],
-        expectedTotal: 399900,
-        idempotencyKey: (string) Str::ulid(),
-        source: 'cart',
-    ));
+    $order = placeHistoryOrder($ctx);
 
-    $sellerOrder = $order->sellerOrders->first();
-    $sellerOrder->update(['status' => SellerOrderStatus::Delivered, 'delivered_at' => now()]);
-    $order->update(['status' => OrderStatus::Completed]);
+    $order->update(['status' => 'delivered', 'delivered_at' => now()]);
 
     // Seller deletes their account via modal
     $this->actingAs($sellerUser);
@@ -405,12 +305,8 @@ test('seller with only delivered orders deletes account: profile anonymized, lis
     $ctx['product']->refresh();
     expect($ctx['product']->buyBoxListing)->toBeNull();
 
-    // 3. Seller Order snapshots remain unchanged
-    $freshSellerOrder = $sellerOrder->fresh();
-    expect($freshSellerOrder->seller_store_name)->toBe('Legacy Store Ltd');
-    expect($freshSellerOrder->seller_gstin)->toBe('27AAACL1234F1Z1');
-    expect($freshSellerOrder->items->first()->seller_name)->toBe('Legacy Store Ltd');
-    expect($freshSellerOrder->items->first()->title)->toBe('Collector Edition Toy');
+    // 3. The order's item snapshot remains unchanged
+    expect($order->fresh()->items->first()->product_snapshot['name'])->toBe('Collector Edition Toy');
 
     // 4. Admin seller pages show anonymized profiles as "Deleted seller" without placeholder bank/PAN values
     Role::findOrCreate('Super Admin', 'admin');

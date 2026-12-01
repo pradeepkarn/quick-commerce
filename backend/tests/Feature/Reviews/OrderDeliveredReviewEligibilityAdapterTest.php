@@ -12,22 +12,12 @@ use App\Models\SellerProfile;
 use App\Models\User;
 use App\Models\Vertical;
 use App\Orders\Adapters\OrderDeliveredReviewEligibilityAdapter;
-use App\Orders\Enums\OrderStatus;
-use App\Orders\Enums\PaymentMethod;
-use App\Orders\Enums\PaymentStatus;
-use App\Orders\Enums\SellerOrderStatus;
-use App\Orders\Models\Order;
-use App\Orders\Models\OrderItem;
-use App\Orders\Models\OrderStatusHistory;
-use App\Orders\Models\SellerOrder;
 use App\Reviews\Contracts\ReviewEligibilityInterface;
 use App\Reviews\DTOs\ReviewSubmissionData;
 use App\Reviews\Enums\ReviewStatus;
 use App\Reviews\Models\ProductReview;
 use App\Reviews\Services\ProductReviewService;
 use App\Services\UpidGenerator;
-use Carbon\Carbon;
-use Illuminate\Support\Str;
 
 function createReviewTestFixture(): array
 {
@@ -62,84 +52,19 @@ function createReviewTestFixture(): array
     return compact('customer', 'seller', 'product', 'variant');
 }
 
-function createOrderWithItem(
-    User $customer,
-    SellerProfile $seller,
-    ProductVariant $variant,
-    SellerOrderStatus $sellerStatus,
-    ?string $deliveredAt = null,
-    ?string $historyStatus = null,
-): array {
-    $order = Order::create([
-        'order_number' => 'ORD-'.strtoupper(Str::random(8)),
-        'user_id' => $customer->id,
-        'checkout_intent_id' => (string) Str::uuid(),
-        'status' => OrderStatus::Placed,
-        'delivery_address' => ['city' => 'Mumbai', 'state' => 'Maharashtra'],
-        'delivery_state' => 'Maharashtra',
-        'payment_method' => PaymentMethod::CashOnDelivery,
-        'payment_status' => PaymentStatus::Completed,
-        'items_mrp_total' => 200000,
-        'discount_total' => 0,
-        'delivery_fee' => 0,
-        'grand_total' => 200000,
-        'placed_at' => now(),
-    ]);
+/** An app order of the variant for the customer; returns the order and its item. */
+function createOrderWithItem(User $customer, SellerProfile $seller, ProductVariant $variant, string $status = 'delivered'): array
+{
+    $order = appTestOrder($customer, $seller, $status, variantId: $variant->id, price: 200000);
 
-    $sellerOrder = SellerOrder::create([
-        'order_id' => $order->id,
-        'seller_profile_id' => $seller->id,
-        'seller_store_name' => $seller->store_name,
-        'status' => $sellerStatus,
-        'subtotal' => 200000,
-        'discount_total' => 0,
-        'coupon_discount_total' => 0,
-        'grand_total' => 200000,
-        'placed_at' => now(),
-        'delivered_at' => $deliveredAt,
-    ]);
-
-    $orderItem = OrderItem::create([
-        'seller_order_id' => $sellerOrder->id,
-        'product_variant_id' => $variant->id,
-        'title' => 'Wireless Headphones',
-        'variant_title' => 'Black',
-        'sku' => 'SKU-'.uniqid(),
-        'upid' => $variant->upid,
-        'seller_name' => $seller->store_name,
-        'unit_price' => 200000,
-        'mrp' => 200000,
-        'qty' => 1,
-        'line_total' => 200000,
-        'gst_rate' => 18.0,
-        'gst_amount' => 36000,
-    ]);
-
-    if ($historyStatus !== null) {
-        OrderStatusHistory::create([
-            'seller_order_id' => $sellerOrder->id,
-            'from_status' => 'shipped',
-            'to_status' => $historyStatus,
-            'changed_by_type' => 'carrier',
-            'created_at' => $deliveredAt ? Carbon::parse($deliveredAt) : now(),
-        ]);
-    }
-
-    return compact('order', 'sellerOrder', 'orderItem');
+    return ['order' => $order, 'orderItem' => $order->items->first()];
 }
 
 test('adapter verifies eligibility for fully delivered purchases', function () {
     extract(createReviewTestFixture());
     $deliveredAt = now()->toDateTimeString();
 
-    $data = createOrderWithItem(
-        $customer,
-        $seller,
-        $variant,
-        SellerOrderStatus::Delivered,
-        $deliveredAt,
-        'delivered'
-    );
+    $data = createOrderWithItem($customer, $seller, $variant);
 
     $adapter = new OrderDeliveredReviewEligibilityAdapter;
     $result = $adapter->check($customer->id, $product->id);
@@ -151,147 +76,30 @@ test('adapter verifies eligibility for fully delivered purchases', function () {
     expect($result->sellerId)->toBe($seller->id);
 });
 
-test('adapter verifies eligibility for partially delivered purchases', function () {
+test('cancelled and not-yet-delivered app orders do not qualify', function () {
     extract(createReviewTestFixture());
-    $deliveredAt = now()->toDateTimeString();
+    createOrderWithItem($customer, $seller, $variant, 'cancelled');
+    createOrderWithItem($customer, $seller, $variant, 'rider_assigned');
 
-    $data = createOrderWithItem(
-        $customer,
-        $seller,
-        $variant,
-        SellerOrderStatus::PartiallyDelivered,
-        $deliveredAt,
-        'partially_delivered'
-    );
+    $result = (new OrderDeliveredReviewEligibilityAdapter)->check($customer->id, $product->id);
 
-    $adapter = new OrderDeliveredReviewEligibilityAdapter;
-    $result = $adapter->check($customer->id, $product->id);
-
-    expect($result->canReview)->toBeTrue();
-    expect($result->hasExistingReview)->toBeFalse();
-    expect($result->orderItemId)->toBe((string) $data['orderItem']->id);
+    expect($result->canReview)->toBeFalse()
+        ->and($result->reason)->toContain('Only verified buyers');
 });
 
-test('adapter supports historical delivered purchases from months ago', function () {
+test('a delivery from months ago still qualifies', function () {
     extract(createReviewTestFixture());
-    $deliveredAt = now()->subMonths(6)->toDateTimeString();
+    $data = createOrderWithItem($customer, $seller, $variant);
+    $data['order']->forceFill(['delivered_at' => now()->subMonths(8)])->save();
 
-    $data = createOrderWithItem(
-        $customer,
-        $seller,
-        $variant,
-        SellerOrderStatus::Delivered,
-        $deliveredAt,
-        'delivered'
-    );
-
-    $adapter = new OrderDeliveredReviewEligibilityAdapter;
-    $result = $adapter->check($customer->id, $product->id);
-
-    expect($result->canReview)->toBeTrue();
-    expect($result->orderItemId)->toBe((string) $data['orderItem']->id);
-});
-
-test('adapter preserves eligibility when delivered order was subsequently refunded or returned', function () {
-    extract(createReviewTestFixture());
-    $deliveredAt = now()->subDays(5)->toDateTimeString();
-
-    // Delivered previously, then transitioned to refunded
-    $data = createOrderWithItem(
-        $customer,
-        $seller,
-        $variant,
-        SellerOrderStatus::Refunded,
-        $deliveredAt,
-        'delivered'
-    );
-
-    // Additional status history for refund
-    OrderStatusHistory::create([
-        'seller_order_id' => $data['sellerOrder']->id,
-        'from_status' => 'delivered',
-        'to_status' => 'refunded',
-        'changed_by_type' => 'admin',
-        'created_at' => now(),
-    ]);
-
-    $adapter = new OrderDeliveredReviewEligibilityAdapter;
-    $result = $adapter->check($customer->id, $product->id);
-
-    // Retains eligibility because genuine delivery happened
-    expect($result->canReview)->toBeTrue();
-    expect($result->orderItemId)->toBe((string) $data['orderItem']->id);
-});
-
-test('adapter rejects cancelled orders even if refunded', function () {
-    extract(createReviewTestFixture());
-
-    createOrderWithItem(
-        $customer,
-        $seller,
-        $variant,
-        SellerOrderStatus::Cancelled,
-        null,
-        'cancelled'
-    );
-
-    $adapter = new OrderDeliveredReviewEligibilityAdapter;
-    $result = $adapter->check($customer->id, $product->id);
-
-    expect($result->canReview)->toBeFalse();
-    expect($result->reason)->toContain('Only verified buyers');
-});
-
-test('adapter rejects returned-to-origin (RTO) orders', function () {
-    extract(createReviewTestFixture());
-
-    createOrderWithItem(
-        $customer,
-        $seller,
-        $variant,
-        SellerOrderStatus::ReturnedToOrigin,
-        null,
-        'rto'
-    );
-
-    $adapter = new OrderDeliveredReviewEligibilityAdapter;
-    $result = $adapter->check($customer->id, $product->id);
-
-    expect($result->canReview)->toBeFalse();
-    expect($result->reason)->toContain('Only verified buyers');
-});
-
-test('adapter rejects lost-in-transit orders even when a refund exists', function () {
-    extract(createReviewTestFixture());
-
-    createOrderWithItem(
-        $customer,
-        $seller,
-        $variant,
-        SellerOrderStatus::LostInTransit,
-        null,
-        'lost'
-    );
-
-    $adapter = new OrderDeliveredReviewEligibilityAdapter;
-    $result = $adapter->check($customer->id, $product->id);
-
-    expect($result->canReview)->toBeFalse();
-    expect($result->reason)->toContain('Only verified buyers');
+    expect((new OrderDeliveredReviewEligibilityAdapter)->check($customer->id, $product->id)->orderItemId)->toBe((string) $data['orderItem']->id);
 });
 
 test('adapter rejects customers who do not own the delivered order', function () {
     extract(createReviewTestFixture());
     $otherCustomer = User::factory()->create();
 
-    createOrderWithItem(
-        $customer,
-        $seller,
-        $variant,
-        SellerOrderStatus::Delivered,
-        now()->toDateTimeString(),
-        'delivered'
-    );
+    createOrderWithItem($customer, $seller, $variant);
 
     $adapter = new OrderDeliveredReviewEligibilityAdapter;
     $result = $adapter->check($otherCustomer->id, $product->id);
@@ -303,14 +111,7 @@ test('adapter rejects customers who do not own the delivered order', function ()
 test('adapter detects existing review and allows customer to edit it', function () {
     extract(createReviewTestFixture());
 
-    $data = createOrderWithItem(
-        $customer,
-        $seller,
-        $variant,
-        SellerOrderStatus::Delivered,
-        now()->toDateTimeString(),
-        'delivered'
-    );
+    $data = createOrderWithItem($customer, $seller, $variant);
 
     $review = ProductReview::create([
         'reviewable_type' => 'product',
@@ -338,14 +139,7 @@ test('adapter detects existing review and allows customer to edit it', function 
 test('adapter prevents an already claimed purchase item from being reused when customer has no review', function () {
     extract(createReviewTestFixture());
 
-    $data = createOrderWithItem(
-        $customer,
-        $seller,
-        $variant,
-        SellerOrderStatus::Delivered,
-        now()->toDateTimeString(),
-        'delivered'
-    );
+    $data = createOrderWithItem($customer, $seller, $variant);
 
     // Simulate item already claimed by an existing review
     ProductReview::create([
@@ -376,14 +170,7 @@ test('container resolves ReviewEligibilityInterface to OrderDeliveredReviewEligi
 test('end to end: ProductReviewService uses adapter to submit and update verified purchase review', function () {
     extract(createReviewTestFixture());
 
-    $data = createOrderWithItem(
-        $customer,
-        $seller,
-        $variant,
-        SellerOrderStatus::Delivered,
-        now()->toDateTimeString(),
-        'delivered'
-    );
+    $data = createOrderWithItem($customer, $seller, $variant);
 
     /** @var ProductReviewService $service */
     $service = app(ProductReviewService::class);

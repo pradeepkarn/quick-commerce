@@ -8,14 +8,10 @@ use App\Helpdesk\Models\SupportTicket;
 use App\Helpdesk\Services\HelpdeskService;
 use App\Mail\SupportTicketMail;
 use App\Models\Admin;
+use App\Models\CustomerOrder;
 use App\Models\SellerProfile;
 use App\Models\User;
-use App\Orders\Enums\OrderStatus;
-use App\Orders\Enums\PaymentMethod;
-use App\Orders\Enums\PaymentStatus;
-use App\Orders\Enums\SellerOrderStatus;
-use App\Orders\Models\Order;
-use App\Orders\Models\SellerOrder;
+use App\Orders\Adapters\HelpdeskSellerOrderLookupAdapter;
 use App\Support\AdminPermissions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
@@ -32,34 +28,20 @@ function helpdeskSeller(SellerStatus $status = SellerStatus::Approved): User
     return $user->fresh();
 }
 
-function helpdeskSellerOrder(User $seller, string $number = 'KH-ORD-SELL1'): SellerOrder
+/**
+ * A seller's part of an app order: its key ("app:{order}:{seller}"), the order id, and the order.
+ *
+ * @return object{id: string, order_id: string, order: CustomerOrder}
+ */
+function helpdeskSellerOrder(User $seller, string $number = 'KH-ORD-SELL1'): object
 {
-    $order = Order::create([
-        'order_number' => $number,
-        'user_id' => User::factory()->create()->id,
-        'checkout_intent_id' => 'intent-'.$number,
-        'status' => OrderStatus::Placed,
-        'delivery_address' => [],
-        'delivery_state' => 'Karnataka',
-        'payment_method' => PaymentMethod::CashOnDelivery,
-        'payment_status' => PaymentStatus::Pending,
-        'items_mrp_total' => 50000,
-        'discount_total' => 0,
-        'delivery_fee' => 0,
-        'grand_total' => 50000,
-        'placed_at' => now(),
-    ]);
+    $order = appTestOrder(User::factory()->create(), $seller->sellerProfile, number: $number);
 
-    return SellerOrder::create([
-        'order_id' => $order->id,
-        'seller_profile_id' => $seller->sellerProfile->id,
-        'seller_store_name' => $seller->sellerProfile->store_name,
-        'status' => SellerOrderStatus::Placed,
-        'subtotal' => 50000,
-        'discount_total' => 0,
-        'grand_total' => 50000,
-        'placed_at' => now(),
-    ]);
+    return (object) [
+        'id' => HelpdeskSellerOrderLookupAdapter::key((string) $order->id, $seller->sellerProfile->id),
+        'order_id' => (string) $order->id,
+        'order' => $order,
+    ];
 }
 
 function openSellerHelpdeskTicket(User $seller, array $overrides = []): SupportTicket
