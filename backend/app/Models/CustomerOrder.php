@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -25,6 +26,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property list<array<string, mixed>> $timeline
  * @property string|null $razorpay_order_id
  * @property string|null $cancel_reason_code
+ * @property CarbonInterface|null $delivered_at
+ * @property CarbonInterface|null $created_at
  */
 class CustomerOrder extends Model
 {

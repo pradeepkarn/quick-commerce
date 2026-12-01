@@ -13,6 +13,9 @@ return [
 
     'return_window_days' => 7,
 
+    // App orders: problems are raised at the door, so a seller's share is released this many days after delivery
+    'app_hold_days' => (int) env('SETTLEMENTS_APP_HOLD_DAYS', 1),
+
     'minimum_payout_amount_paise' => 100000, // ₹1,000.00
 
     /*

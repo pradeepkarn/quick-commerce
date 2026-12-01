@@ -8,6 +8,7 @@ use App\Models\CustomerOrderDelivery;
 use App\Models\Rider;
 use App\Models\User;
 use App\Orders\Services\AppOrderCharges;
+use App\Settlements\Services\AppOrderSettlementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -228,6 +229,16 @@ class RiderController
 
         if (isset($result['error'])) {
             return $result['error'];
+        }
+
+        // Delivered: each seller's share of the goods goes into their settlement (paid out with the weekly payouts).
+        // A failure here must not undo the delivery the rider just confirmed; it is reported for the team instead
+        if ($result['order']->status === 'delivered') {
+            try {
+                app(AppOrderSettlementService::class)->settleDelivered($result['order']);
+            } catch (\Throwable $e) {
+                report($e);
+            }
         }
 
         return response()->json(['data' => $this->serializeOrder($result['order'])]);

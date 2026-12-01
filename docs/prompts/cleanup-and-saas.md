@@ -131,8 +131,12 @@ Progress (2026-12-01): Chunk 2 is done in three parts, each its own commit.
   screens (admin "app orders" and the seller app replace them), courier delivery-charge and shipping-rate admin pages.
   The old Orders module, Payments, Settlements, Fees, Coupons, Alerts and Exports stay until 2b/2c re-point them.
   Courier/returns tables stay in the migrations until 2c (some of those migrations also alter old order tables).
-- 2b TODO: real Razorpay on app orders (server-side order, signature check, webhook), refunds, coupons in the app
-  cart, the Sprynt fee invoice (delivery/small-cart/handling), GST invoices, goods-only seller settlements.
+- 2b mostly DONE: real Razorpay on app orders (server-side order, signature check, webhook, retry), real refunds on
+  cancel, coupons in the app cart (apply/remove/list, redeemed with the order, released on cancel), unpaid online
+  orders expire with stock and coupon back, goods-only seller settlements on delivery (fees from Admin -> Fees, held
+  settlements.app_hold_days, then the usual weekly payouts).
+  Still TODO in 2b: GST goods invoice per seller and the Sprynt fee invoice (needs the CA: GSTIN, SAC codes, GST on
+  the delivery/small-cart/handling fees).
 - 2c TODO: delete the old order tables and modules, admin app-orders actions (cancel, refund, assign rider), API tests.
 Also delete in this chunk (moved from Chunk 1): courier shipping (app/Shipping, Shiprocket, Ekart, shipments,
 labels, rates, tracking webhooks, config/shipping.php, admin shipments/shipping-settings/shipping-rate/seller-pickup)

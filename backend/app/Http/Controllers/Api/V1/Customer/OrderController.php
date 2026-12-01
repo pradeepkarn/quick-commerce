@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Customer;
 
+use App\Coupons\Contracts\CouponRedemptionInterface;
 use App\Delivery\DeliveryDispatcher;
 use App\Models\CustomerAddress;
 use App\Models\CustomerCart;
@@ -12,6 +13,7 @@ use App\Models\CustomerOrderTransaction;
 use App\Models\Listing;
 use App\Models\ProductVariant;
 use App\Models\User;
+use App\Orders\Services\AppOrderCancellation;
 use App\Orders\Services\AppOrderCharges;
 use App\Payments\Services\AppOrderPaymentService;
 use DomainException;
@@ -42,6 +44,8 @@ class OrderController
     public function __construct(
         private readonly CartController $carts,
         private readonly AppOrderPaymentService $payments,
+        private readonly CouponRedemptionInterface $coupons,
+        private readonly AppOrderCancellation $cancellation,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -240,6 +244,21 @@ class OrderController
                     $order->items()->create($itemData);
                 }
 
+                // The cart's coupon is used up with the order (limits are checked again under the coupon's lock)
+                if ($cartPayload['coupon'] !== null) {
+                    $evaluation = $this->carts->lastCouponEvaluation();
+                    try {
+                        $redemption = $evaluation !== null
+                            ? $this->coupons->redeem($evaluation, (string) $user->id, AppOrderCancellation::couponReference($orderId), AppOrderCancellation::couponReference($orderId))
+                            : null;
+                    } catch (DomainException) {
+                        $redemption = null;
+                    }
+                    if ($redemption === null || ! $redemption->success) {
+                        throw new HttpResponseException($this->error(409, 'coupon_unavailable', 'Your coupon can no longer be used. Please check your cart again.'));
+                    }
+                }
+
                 CustomerOrderTransaction::query()->create(['customer_order_id' => $order->id] + ($charge !== null
                     ? $this->payments->chargeAttributes($charge, (int) $order->grand_total, $paymentMethod)
                     : [
@@ -370,48 +389,12 @@ class OrderController
             return $this->invalid($validator->errors()->toArray());
         }
 
-        $result = DB::transaction(function () use ($request, $order): array {
-            /** @var CustomerOrder $locked */
-            $locked = CustomerOrder::query()->whereKey($order->id)->with('items')->lockForUpdate()->firstOrFail();
-
-            if (! in_array($locked->status, ['placed', 'accepted', 'picking'], true)) {
-                return ['error' => $this->error(409, 'cannot_cancel', 'This order can no longer be cancelled.')];
-            }
-
-            foreach ($locked->items as $item) {
-                Listing::query()->whereKey($item->listing_id)->increment('stock', $item->qty);
-            }
-
-            $locked->status = 'cancelled';
-            $locked->cancelled_at = now();
-            $locked->cancel_reason_code = $request->string('reasonCode')->toString();
-            $locked->cancel_note = $request->input('note');
-
-            $timeline = $locked->timeline ?? [];
-            $timeline[] = [
-                'status' => 'cancelled',
-                'label' => self::STATUS_LABELS['cancelled'],
-                'at' => now()->toIso8601String(),
-            ];
-            $locked->timeline = $timeline;
-            $locked->save();
-
-            return ['order' => $locked];
-        });
-
-        if (isset($result['error'])) {
-            return $result['error'];
+        $cancelled = $this->cancellation->cancel($order, $request->string('reasonCode')->toString(), $request->input('note'));
+        if ($cancelled === null) {
+            return $this->error(409, 'cannot_cancel', 'This order can no longer be cancelled.');
         }
 
-        // Paid online: the money goes back through the gateway. If the gateway is down, the order stays cancelled and
-        // the charge stays captured, so the team can see the refund is still owed
-        try {
-            $this->payments->refund($result['order'], (string) $result['order']->cancel_reason_code);
-        } catch (DomainException $e) {
-            report($e);
-        }
-
-        return response()->json(['data' => $this->serializeOrder($result['order']->fresh(['items']) ?? $result['order'])]);
+        return response()->json(['data' => $this->serializeOrder($cancelled)]);
     }
 
     public function reorder(Request $request, string $id): JsonResponse

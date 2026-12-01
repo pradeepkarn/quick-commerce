@@ -2,6 +2,12 @@
 
 namespace App\Http\Controllers\Api\V1\Customer;
 
+use App\Coupons\Contracts\CouponEvaluatorInterface;
+use App\Coupons\DTOs\CartContext;
+use App\Coupons\DTOs\CartLineContext;
+use App\Coupons\DTOs\CouponEvaluation;
+use App\Coupons\Enums\CouponStatus;
+use App\Coupons\Models\Coupon;
 use App\Enums\ListingStatus;
 use App\Enums\NetQuantityUnit;
 use App\Enums\ProductImageStatus;
@@ -30,6 +36,11 @@ class CartController
     private const SMALL_CART_FEE = 2500;
 
     private const HANDLING_FEE = 500;
+
+    /** The coupon check from the last serializeCart() call, for placing the order (redeemed with the same numbers). */
+    private ?CouponEvaluation $lastCouponEvaluation = null;
+
+    public function __construct(private readonly CouponEvaluatorInterface $couponEvaluator) {}
 
     public function show(Request $request): JsonResponse
     {
@@ -112,6 +123,49 @@ class CartController
         return response()->json(['data' => $this->serializeCart($cart)]);
     }
 
+    /** POST /cart/coupon: apply a code when it works on this cart; otherwise say why. */
+    public function applyCoupon(Request $request): JsonResponse
+    {
+        if ($error = $this->requireStore($request)) {
+            return $error;
+        }
+
+        $validator = Validator::make($request->all(), ['code' => ['required', 'string', 'max:32']]);
+        if ($validator->fails()) {
+            return $this->invalid($validator->errors()->toArray());
+        }
+
+        $cart = $this->resolveCart($request);
+        $code = strtoupper(trim((string) $request->input('code')));
+        $evaluation = $this->couponEvaluator->evaluate($this->couponContext($cart), $code);
+        if (! $evaluation->isValid) {
+            return $this->invalid(['code' => [$evaluation->message ?? 'This coupon cannot be used.']]);
+        }
+
+        $cart->coupon_code = $evaluation->couponCode ?? $code;
+        $cart->version++;
+        $cart->save();
+
+        return response()->json(['data' => $this->serializeCart($cart)]);
+    }
+
+    /** DELETE /cart/coupon */
+    public function removeCoupon(Request $request): JsonResponse
+    {
+        if ($error = $this->requireStore($request)) {
+            return $error;
+        }
+
+        $cart = $this->resolveCart($request);
+        if ($cart->coupon_code !== null) {
+            $cart->coupon_code = null;
+            $cart->version++;
+            $cart->save();
+        }
+
+        return response()->json(['data' => $this->serializeCart($cart)]);
+    }
+
     public function setTip(Request $request): JsonResponse
     {
         if ($error = $this->requireStore($request)) {
@@ -162,7 +216,70 @@ class CartController
             return $error;
         }
 
-        return response()->json(['data' => []]);
+        $cart = $this->resolveCart($request);
+        $context = $this->couponContext($cart);
+        $now = now();
+
+        $coupons = Coupon::query()
+            ->where('status', CouponStatus::Active)
+            ->where(fn (Builder $q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
+            ->where(fn (Builder $q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $now))
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get()
+            ->map(function (Coupon $coupon) use ($context) {
+                $evaluation = $this->couponEvaluator->evaluate($context, $coupon->code);
+
+                return [
+                    'code' => $coupon->code,
+                    'title' => $coupon->name,
+                    'description' => (string) ($coupon->description ?? ''),
+                    'applicable' => $evaluation->isValid,
+                    'reason' => $evaluation->isValid ? null : $evaluation->message,
+                ];
+            })
+            ->values();
+
+        return response()->json(['data' => $coupons]);
+    }
+
+    /** The coupon check from the last serializeCart() call (null when the cart has no working coupon). */
+    public function lastCouponEvaluation(): ?CouponEvaluation
+    {
+        return $this->lastCouponEvaluation;
+    }
+
+    /** The cart as the Coupons module reads it: buyable lines, and the customer (user id) for per-user limits. */
+    private function couponContext(CustomerCart $cart): CartContext
+    {
+        $cart->load('items.variant.product.vertical');
+        $lines = [];
+        foreach ($cart->items as $row) {
+            $variant = $row->variant;
+            $listing = $this->activeListingForVariant($variant);
+            if (! $listing || (int) $listing->stock < (int) $row->qty) {
+                continue;
+            }
+            $price = (int) $listing->selling_price;
+            $lines[] = new CartLineContext(
+                lineId: (string) $variant->id,
+                sellerId: (int) $listing->seller_profile_id,
+                productId: (int) $variant->product_id,
+                categoryIds: $variant->product->vertical?->category_id ? [(int) $variant->product->vertical->category_id] : [],
+                brandId: (int) $variant->product->brand_id ?: null,
+                unitPrice: $price,
+                quantity: (int) $row->qty,
+                lineTotal: $price * (int) $row->qty,
+            );
+        }
+
+        return new CartContext(customerReference: $this->customerReference($cart), lines: $lines);
+    }
+
+    /** "u:{id}" carts belong to a signed-in customer; the Coupons module knows customers by user id. */
+    private function customerReference(CustomerCart $cart): string
+    {
+        return str_starts_with((string) $cart->owner_key, 'u:') ? substr((string) $cart->owner_key, 2) : '';
     }
 
     public function resolveCart(Request $request): CustomerCart
@@ -240,8 +357,24 @@ class CartController
             }
         }
 
-        $bill = $this->buildBill($itemsTotal, $itemsMrp, $cart->tip, $items !== []);
+        $this->lastCouponEvaluation = null;
+        $coupon = null;
         $nudges = [];
+        if ($cart->coupon_code !== null && $items !== []) {
+            $evaluation = $this->couponEvaluator->evaluate($this->couponContext($cart), (string) $cart->coupon_code);
+            if ($evaluation->isValid && $evaluation->totalDiscount > 0) {
+                $this->lastCouponEvaluation = $evaluation;
+                $coupon = [
+                    'code' => (string) $evaluation->couponCode,
+                    'title' => (string) (Coupon::query()->whereKey($evaluation->couponId)->value('name') ?? $evaluation->couponCode),
+                    'discount' => min($evaluation->totalDiscount, $itemsTotal),
+                ];
+            } else {
+                $nudges[] = "Coupon {$cart->coupon_code} no longer applies: ".($evaluation->message ?? 'the cart changed.');
+            }
+        }
+
+        $bill = $this->buildBill($itemsTotal, $itemsMrp, $cart->tip, $items !== [], $coupon);
         if ($items !== [] && $itemsTotal < self::SMALL_CART_BELOW) {
             $nudges[] = 'Add '.$this->rupees(self::SMALL_CART_BELOW - $itemsTotal).' more to skip the '.$this->rupees(self::SMALL_CART_FEE).' small-cart fee';
         } elseif ($items !== [] && $itemsTotal < self::FREE_DELIVERY_FROM) {
@@ -266,7 +399,7 @@ class CartController
             'unavailableItems' => $unavailableItems,
             'itemCount' => $itemCount,
             'bill' => $bill,
-            'coupon' => null,
+            'coupon' => $coupon,
             'tip' => (int) $cart->tip,
             'tipOptions' => [2000, 3000, 5000],
             'address' => $selectedAddress ? AddressController::serialize($selectedAddress) : null,
@@ -277,7 +410,10 @@ class CartController
         ];
     }
 
-    private function buildBill(int $itemsTotal, int $itemsMrp, int $tip, bool $hasItems): array
+    /**
+     * @param  array{code: string, title: string, discount: int}|null  $coupon
+     */
+    private function buildBill(int $itemsTotal, int $itemsMrp, int $tip, bool $hasItems, ?array $coupon = null): array
     {
         if (! $hasItems) {
             return ['lines' => [], 'itemsMrp' => 0, 'itemsTotal' => 0, 'totalSavings' => 0, 'grandTotal' => 0];
@@ -313,6 +449,16 @@ class CartController
             'info' => 'Covers packing and store costs',
         ];
 
+        if ($coupon !== null) {
+            $lines[] = [
+                'code' => 'coupon',
+                'label' => 'Coupon '.$coupon['code'],
+                'amount' => -$coupon['discount'],
+                'waivedFrom' => null,
+                'info' => $coupon['title'],
+            ];
+        }
+
         if ($tip > 0) {
             $lines[] = [
                 'code' => 'tip',
@@ -324,7 +470,7 @@ class CartController
         }
 
         $grandTotal = array_sum(array_column($lines, 'amount'));
-        $totalSavings = max(0, $itemsMrp - $itemsTotal) + ($freeDelivery ? self::DELIVERY_FEE : 0);
+        $totalSavings = max(0, $itemsMrp - $itemsTotal) + ($freeDelivery ? self::DELIVERY_FEE : 0) + ($coupon['discount'] ?? 0);
 
         return [
             'lines' => $lines,

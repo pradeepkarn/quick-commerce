@@ -305,10 +305,13 @@ class AppOrderPaymentService
         return true;
     }
 
-    /** Paid: the order moves from placed to accepted, once, however many times this runs. */
+    /**
+     * Paid: the order moves from placed to accepted, once, however many times this runs. Money that arrives for an
+     * order already cancelled (for example, unpaid too long) goes straight back.
+     */
     private function markPaid(CustomerOrder $order, string $gatewayPaymentId): void
     {
-        DB::transaction(function () use ($order, $gatewayPaymentId) {
+        $paidAfterCancel = DB::transaction(function () use ($order, $gatewayPaymentId): bool {
             /** @var CustomerOrder $locked */
             $locked = CustomerOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
@@ -318,8 +321,11 @@ class AppOrderPaymentService
                 ->where('status', '!=', 'captured')
                 ->update(['status' => 'captured', 'gateway_payment_id' => $gatewayPaymentId]);
 
-            if ($locked->payment_status === 'paid' || $locked->status === 'cancelled') {
-                return;
+            if ($locked->status === 'cancelled') {
+                return true;
+            }
+            if ($locked->payment_status === 'paid') {
+                return false;
             }
 
             $locked->payment_status = 'paid';
@@ -330,7 +336,17 @@ class AppOrderPaymentService
                 $locked->timeline = $timeline;
             }
             $locked->save();
+
+            return false;
         });
+
+        if ($paidAfterCancel) {
+            try {
+                $this->refund($order, 'paid_after_cancellation');
+            } catch (DomainException $e) {
+                report($e);
+            }
+        }
     }
 
     private function syncRefundedStatus(CustomerOrder $order, CustomerOrderTransaction $refund): void

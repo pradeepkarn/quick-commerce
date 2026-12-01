@@ -3,6 +3,7 @@
 namespace App\Orders\Adapters;
 
 use App\Coupons\Contracts\CustomerEligibilityInterface;
+use App\Models\CustomerOrder;
 use App\Orders\Enums\OrderStatus;
 use App\Orders\Models\Order;
 
@@ -16,10 +17,14 @@ class OrderCustomerEligibilityAdapter implements CustomerEligibilityInterface
 
         $userId = (int) $customerReference;
 
-        // A customer has no prior orders if there are no non-cancelled orders for their user ID
+        // A customer has no prior orders if there are no non-cancelled orders for their user ID, on the web or in the app
         return ! Order::query()
             ->where('user_id', $userId)
             ->whereNotIn('status', [OrderStatus::Cancelled])
-            ->exists();
+            ->exists()
+            && ! CustomerOrder::query()
+                ->where('user_id', $userId)
+                ->where('status', '!=', 'cancelled')
+                ->exists();
     }
 }

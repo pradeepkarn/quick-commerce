@@ -35,6 +35,8 @@ Route::prefix('v1/customer')
             Route::get('me', [AuthController::class, 'me'])->name('me.show');
             Route::patch('me', [AuthController::class, 'updateMe'])->name('me.update');
             Route::get('coupons', [CartController::class, 'coupons'])->name('coupons.index');
+            Route::post('cart/coupon', [CartController::class, 'applyCoupon'])->name('cart.coupon.apply');
+            Route::delete('cart/coupon', [CartController::class, 'removeCoupon'])->name('cart.coupon.remove');
             Route::put('cart/tip', [CartController::class, 'setTip'])->name('cart.tip.set');
             Route::put('cart/address', [CartController::class, 'setAddress'])->name('cart.address.set');
             Route::get('addresses', [AddressController::class, 'index'])->name('addresses.index');
