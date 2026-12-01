@@ -90,53 +90,9 @@ A red test run holds the deploy back: check the Actions tab on GitHub when a pus
 The database and `storage/app` were copied from the local SQLite catalogue on 2026-11-08. Encrypted seller fields
 were re-encrypted with the server's own `APP_KEY`; the server does not use the local key.
 
-## Couriers: two Ekart accounts, Shiprocket off
+## Delivery
 
-Shipping uses Ekart (`SHIPPING_CARRIER_DEFAULT=ekart`) with two Ekart logins on different price plans. Every package is
-booked on the account that costs less for it:
-
-| Account (`.env` prefix) | Plan | Usually cheaper for |
-|---|---|---|
-| `EKART_FLAT_*` | ₹90 up to 2 kg anywhere, +₹35 per extra kg, no COD or RTO charge | over 1 kg outside the city, COD, North East / J&K |
-| `EKART_TIERED_*` | by zone: first 500 g ₹28–71, each extra 500 g ₹25–64; COD ₹30 or 2%; RTO charged again | light prepaid parcels, same city or region |
-
-- The price is worked out from the chargeable weight (the larger of actual weight and L×W×H/5000 kg), the delivery
-  zone and the payment mode. Zones come from PIN codes and are close to, not exactly, Ekart's own zone list.
-  Prices are in `config/shipping.php` (`ekart_accounts`); change them there if Ekart's plan changes.
-- `.env` on the server, one block per account:
-  `EKART_FLAT_CLIENT_ID`, `EKART_FLAT_USERNAME`, `EKART_FLAT_PASSWORD` (and `EKART_FLAT_WEBHOOK_SECRET` if webhooks
-  are set up), the same with `EKART_TIERED_`. Leave the old single `EKART_CLIENT_ID` empty.
-  An account with an empty client ID is not used for new packages.
-- `EKART_ACCOUNT_MODE=cheapest` (default); `flat` or `tiered` books everything on that one account.
-- Optional: `SHIPPING_EXPECTED_RTO_PERCENT_COD` (e.g. `20`) adds the expected cost of returned COD parcels, which
-  tips COD parcels towards the flat plan (no RTO charge).
-- Each shipment remembers its account (`ekart:flat` / `ekart:tiered` in Admin → Shipments); tracking, labels,
-  cancellations and returns go to that account. Sellers and customers just see "Ekart".
-- Seller pickup addresses are registered on each account: Admin → Sellers → a seller → **Pickup & Courier** shows
-  the address, its status on each account (registered, waiting for OTP, failed with the courier's reason), every
-  warehouse recorded for the seller, and **Check on courier** lists what Ekart has on file. Register there (one
-  account or all; the contact phone can be corrected first). Booking also registers it the first time, and Admin →
-  Shipping Settings → sync warehouses does all sellers. Sellers cannot register addresses themselves. Admin → Shipping Settings shows both accounts with sample prices; "Test Carrier API Connection"
-  checks both logins.
-- A rejected login (wrong client ID, username or password) is not retried; logins on that account pause for 30
-  minutes so repeated attempts can't get the server's IP blocked. Fixing the password, or Test Connection, lifts it.
-- **Sellers never call a courier API.** "Ready to ship" only sends the box (weight, size, pickup date) and shows
-  "waiting for the Khilauna team". Admin → Shipments → **To book** lists these; each shows what every Ekart account
-  would charge (freight, COD fee, expected RTO), with the cheapest picked. Choose an account and **Book with
-  courier**: only then is Ekart called, the label saved for the seller and the order marked Shipped. A failed booking
-  stays on the list with its error for a retry. Sellers can withdraw a request before it is booked, but cancelling
-  a booked package and fetching labels from Ekart are admin-only.
-  `SHIPPING_SELLER_DIRECT_BOOKING=true` lets sellers book the cheapest account themselves instead.
-- **Ekart bulk upload (when booking through the API is not available):** Admin → Shipments shows "Ekart bulk upload"
-  with a **Download CSV** button per account, in Ekart's Bulk Order Template columns, for the packages waiting to be
-  booked on that account (one row per order line; Order_id = order number-seller id). Upload it in that account's
-  Ekart panel and pick the pickup address, weight and box there. Then on each shipment page enter the AWB under
-  **Booked in Ekart panel** and Save: the order is marked Shipped with that AWB (no courier call); print the label
-  from the Ekart panel. COD packages whose lines do not add up to the amount due are listed to correct in Ekart.
-- Shiprocket is off: `SHIPROCKET_EMAIL` and `SHIPROCKET_PASSWORD` empty. Its code stays for any old Shiprocket
-  shipments.
-
-After editing `.env`: `cd /var/www/khilauna && php artisan optimize && sudo supervisorctl restart all`.
+Sprynt delivers with its own riders (rider app) and, later, Shadowfax. There are no courier accounts.
 
 ## Before moving khilauna.com here
 

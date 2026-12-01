@@ -8,7 +8,6 @@ use App\Mail\CustomerWelcomeMail;
 use App\Mail\StaffInvitationMail;
 use App\Models\Admin;
 use App\Models\AdminActivityLog;
-use App\Models\SellerProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -218,38 +217,6 @@ test('emails use light email logo URL with absolute URL and alt as marketplace n
 
     expect($rendered)->toContain('alt="'.brand_name().'"')
         ->and($rendered)->toContain($url);
-});
-
-test('page title contains no HTML tags across storefront, customer, seller, and admin areas', function () {
-    // 1. Storefront
-    $sfResponse = $this->get(route('products.index'));
-    $sfResponse->assertOk();
-    preg_match('/<title>(.*?)<\/title>/is', $sfResponse->getContent(), $sfTitle);
-    expect($sfTitle[1] ?? '')->not->toContain('<')->not->toContain('>');
-
-    // 2. Customer Dashboard
-    $user = User::factory()->create();
-    $custResponse = $this->actingAs($user)->get(route('dashboard'));
-    $custResponse->assertOk();
-    preg_match('/<title>(.*?)<\/title>/is', $custResponse->getContent(), $custTitle);
-    expect($custTitle[1] ?? '')->not->toContain('<')->not->toContain('>');
-
-    // 3. Seller Area
-    $sellerUser = User::factory()->create();
-    SellerProfile::factory()->approved()->create(['user_id' => $sellerUser->id]);
-    $sellerResponse = $this->actingAs($sellerUser)->get(route('seller.dashboard'));
-    $sellerResponse->assertOk();
-    preg_match('/<title>(.*?)<\/title>/is', $sellerResponse->getContent(), $sellerTitle);
-    expect($sellerTitle[1] ?? '')->not->toContain('<')->not->toContain('>');
-
-    // 4. Admin Area
-    $admin = Admin::factory()->create();
-    $role = Role::findOrCreate('Super Admin', 'admin');
-    $admin->assignRole($role);
-    $adminResponse = $this->actingAs($admin, 'admin')->get(route('admin.dashboard'));
-    $adminResponse->assertOk();
-    preg_match('/<title>(.*?)<\/title>/is', $adminResponse->getContent(), $adminTitle);
-    expect($adminTitle[1] ?? '')->not->toContain('<')->not->toContain('>');
 });
 
 test('no hardcoded brand name Khilauna remains in layouts or email views', function () {

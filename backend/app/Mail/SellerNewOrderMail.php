@@ -43,7 +43,7 @@ class SellerNewOrderMail extends Mailable implements ShouldQueue
             view: 'emails.seller-new-order',
             with: [
                 'sellerOrder' => $this->sellerOrder,
-                'viewUrl' => route('seller.orders.show', ['sellerOrder' => $this->sellerOrder->id]),
+                'viewUrl' => route('seller.dashboard'),
             ],
         );
     }

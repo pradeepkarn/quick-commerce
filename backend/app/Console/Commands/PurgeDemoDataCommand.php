@@ -36,7 +36,7 @@ class PurgeDemoDataCommand extends Command
         'courier_claims', 'rto_intake_reports', 'undelivered_items', 'shipment_events', 'shipment_items', 'shipments',
         'seller_ledger_entries', 'seller_payouts', 'seller_payout_batches', 'seller_order_settlements',
         'order_item_fee_snapshots', 'order_status_histories', 'coupon_redemptions', 'order_items', 'seller_orders', 'orders',
-        'checkout_intents', 'cart_items', 'carts',
+        'customer_cart_items', 'customer_carts',
         'product_reviews', 'review_summaries', 'search_documents', 'product_offers', 'product_images', 'listings',
         'product_variants', 'products', 'vertical_attributes', 'verticals', 'categories', 'brands',
         'seller_documents', 'seller_shipping_profiles', 'seller_invoice_sequences', 'seller_profiles',

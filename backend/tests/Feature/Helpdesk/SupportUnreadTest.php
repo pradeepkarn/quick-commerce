@@ -1,11 +1,9 @@
 <?php
 
 use App\Helpdesk\Enums\RequesterType;
-use App\Helpdesk\Enums\TicketCategory;
 use App\Helpdesk\Enums\TicketStatus;
 use App\Helpdesk\Services\HelpdeskService;
 use App\Models\Admin;
-use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -24,25 +22,6 @@ function unreadHelpdesk(): HelpdeskService
 {
     return app(HelpdeskService::class);
 }
-
-test('a staff reply is unread for the customer until they open the ticket', function () {
-    $s = relayScenario();
-    expect(unreadHelpdesk()->unreadCountForRequester($s['customer']->id, RequesterType::Customer))->toBe(0);
-
-    unreadHelpdesk()->replyAsStaff($s['ticket'], $s['admin'], 'Could you share a photo of the label?');
-    expect(unreadHelpdesk()->unreadCountForRequester($s['customer']->id, RequesterType::Customer))->toBe(1);
-
-    $this->actingAs($s['customer'], 'web')->get(route('support.index'))
-        ->assertSeeHtml('data-test="support-unread-badge"')
-        ->assertSeeHtml('data-test="ticket-new-reply"');
-
-    $this->actingAs($s['customer'], 'web')->get(route('support.show', ['ticket' => $s['ticket']->ticket_number]))->assertOk();
-
-    expect(unreadHelpdesk()->unreadCountForRequester($s['customer']->id, RequesterType::Customer))->toBe(0);
-    $this->actingAs($s['customer'], 'web')->get(route('support.index'))
-        ->assertDontSeeHtml('data-test="support-unread-badge"')
-        ->assertDontSeeHtml('data-test="ticket-new-reply"');
-});
 
 test('internal notes never make a ticket unread for the customer', function () {
     $s = relayScenario();
@@ -123,13 +102,4 @@ test('the staff badge only counts open tickets that are mine or unassigned', fun
         ->and(unreadHelpdesk()->unreadCountForStaff($colleague->id))->toBe(1);
 
     $this->actingAs($s['admin'], 'admin')->get(route('admin.dashboard'))->assertOk();
-});
-
-test('the customer sidebar badge only counts customer tickets', function () {
-    $user = User::factory()->create();
-    $ticket = unreadHelpdesk()->openCustomerTicket($user, TicketCategory::Other, 'A question here', 'Something about my account.');
-    unreadHelpdesk()->replyAsStaff($ticket, Admin::factory()->create(), 'Here is the answer.');
-
-    $this->actingAs($user, 'web')->get(route('orders.index'))
-        ->assertSeeHtml('data-test="support-unread-badge"');
 });

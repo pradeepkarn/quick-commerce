@@ -125,6 +125,15 @@ Problem: there are two order systems.
   customer_order_items, customer_order_transactions, customer_order_deliveries, riders.
 
 Goal: keep only the NEW system. Move the useful parts of the old modules onto customer_orders, then delete the old.
+Progress (2026-12-01): Chunk 2 is done in three parts, each its own commit.
+- 2a DONE: removed the customer web shop (product list/page, cart, checkout, orders, addresses, customer support
+  pages), app/Checkout, the web CartService and carts, courier Shipping and Returns, the old admin and seller order
+  screens (admin "app orders" and the seller app replace them), courier delivery-charge and shipping-rate admin pages.
+  The old Orders module, Payments, Settlements, Fees, Coupons, Alerts and Exports stay until 2b/2c re-point them.
+  Courier/returns tables stay in the migrations until 2c (some of those migrations also alter old order tables).
+- 2b TODO: real Razorpay on app orders (server-side order, signature check, webhook), refunds, coupons in the app
+  cart, the Sprynt fee invoice (delivery/small-cart/handling), GST invoices, goods-only seller settlements.
+- 2c TODO: delete the old order tables and modules, admin app-orders actions (cancel, refund, assign rider), API tests.
 Also delete in this chunk (moved from Chunk 1): courier shipping (app/Shipping, Shiprocket, Ekart, shipments,
 labels, rates, tracking webhooks, config/shipping.php, admin shipments/shipping-settings/shipping-rate/seller-pickup)
 and courier returns (app/Returns: RTO, claims, reship, return pickups, return QC, undelivered items, platform losses,

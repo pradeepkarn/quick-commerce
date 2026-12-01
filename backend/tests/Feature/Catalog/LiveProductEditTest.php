@@ -1,15 +1,11 @@
 <?php
 
-use App\Enums\AttributeType;
 use App\Enums\ProductImageStatus;
 use App\Enums\ProductQcStatus;
 use App\Enums\VariantQcStatus;
 use App\Models\Admin;
 use App\Models\Product;
 use App\Models\ProductImage;
-use App\Models\ProductVariant;
-use App\Models\VerticalAttribute;
-use App\Services\UpidGenerator;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -23,12 +19,8 @@ beforeEach(function () {
     $this->seller = $this->variant->listings()->first()->sellerProfile;
     $this->product->update(['created_by' => $this->seller->id, 'generic_name' => 'Toy train', 'net_quantity' => 1, 'net_quantity_unit' => 'count']);
     $this->product->refresh();
-    // Each storefront visit uses the shopper's login, whoever the test last signed in as
-    $this->url = function () {
-        auth()->shouldUse('web');
-
-        return route('product.show', ['slug' => $this->product->fresh()->slug, 'upid' => $this->variant->upid]);
-    };
+    // What a shopper sees: the customer app's product endpoint
+    $this->url = fn () => route('api.v1.customer.products.show', ['id' => $this->product->id]);
     $this->admin = Admin::factory()->superAdmin()->create();
 });
 
@@ -54,7 +46,7 @@ test('a creator edit to a live product leaves it on sale until QC decides', func
         ->and($product->pending_changes['title'])->toBe('Wooden Train Set with Tracks');
 
     // Customers still see and can buy the live version
-    $this->get(($this->url)())->assertOk()->assertSee('Wooden Train Set')->assertDontSee('with Tracks');
+    $this->withHeader('X-Store-Id', 'store-1')->get(($this->url)())->assertOk()->assertSee('Wooden Train Set')->assertDontSee('with Tracks');
 
     // QC sees it waiting; the seller sees why nothing changed yet
     expect(Product::awaitingReview()->pluck('id')->all())->toBe([$product->id]);
@@ -76,7 +68,7 @@ test('approving the edit puts the changes live', function () {
         ->and($product->edit_pending)->toBeFalse()
         ->and($product->pending_changes)->toBeNull()
         ->and($product->title)->toBe('Wooden Train Set with Tracks');
-    $this->get(($this->url)())->assertOk()->assertSee('with Tracks');
+    $this->withHeader('X-Store-Id', 'store-1')->get(($this->url)())->assertOk()->assertSee('with Tracks');
 });
 
 test('rejecting the edit drops only the changes; the product, its variants and photos stay as they were', function () {
@@ -88,7 +80,7 @@ test('rejecting the edit drops only the changes; the product, its variants and p
     editLiveProduct('Cheapest Train Ever');
 
     // Removing a photo did not take the product off sale either
-    $this->get(($this->url)())->assertOk();
+    $this->withHeader('X-Store-Id', 'store-1')->get(($this->url)())->assertOk();
 
     Livewire::actingAs($this->admin, 'admin')->test('pages::admin.catalog.products')
         ->call('openReviewModal', $this->product->id)
@@ -108,31 +100,8 @@ test('rejecting the edit drops only the changes; the product, its variants and p
         ->and($kept->fresh()->status)->toBe(ProductImageStatus::Live)
         ->and(ProductImage::find($added->id))->toBeNull();
 
-    $this->get(($this->url)())->assertOk()->assertSee('Wooden Train Set');
+    $this->withHeader('X-Store-Id', 'store-1')->get(($this->url)())->assertOk()->assertSee('Wooden Train Set');
     Livewire::actingAs($this->seller->user)->test('pages::seller.products-edit', ['product' => $product])
         ->assertSee('Your last changes were not approved:')
         ->assertSee('Price claims are not allowed in titles.');
-});
-
-test('product page option buttons show the admin labels in the admin order', function () {
-    VerticalAttribute::create([
-        'vertical_id' => $this->product->vertical_id, 'name' => 'Colour', 'code' => 'colour', 'type' => AttributeType::Select, 'is_variant' => true,
-        'options' => [
-            ['label' => 'Navy Blue', 'value' => 'navy-blue', 'is_active' => true],
-            ['label' => 'Bright Red', 'value' => 'red', 'is_active' => true],
-        ],
-    ]);
-    $this->variant->update(['variant_attributes' => ['colour' => 'red'], 'variant_key' => 'colour:red']);
-    ProductVariant::create([
-        'product_id' => $this->product->id, 'upid' => UpidGenerator::generate(), 'variant_key' => 'colour:navy-blue',
-        'variant_attributes' => ['colour' => 'navy-blue'], 'qc_status' => VariantQcStatus::Approved,
-    ]);
-
-    $page = $this->get(($this->url)())->assertOk()->getContent();
-    // Just the option picker, not the title or breadcrumbs
-    $html = substr($page, strpos($page, 'Multi-Attribute Variant Selector'));
-
-    expect($html)->toContain('Navy Blue')->toContain('Bright Red')
-        ->and(preg_match('/>\s*navy-blue\s*</', $html))->toBe(0)
-        ->and(strpos($html, 'Navy Blue'))->toBeLessThan(strpos($html, 'Bright Red'));
 });

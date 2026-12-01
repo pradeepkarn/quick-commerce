@@ -21,6 +21,9 @@ features as Blinkit but our **own design, brand and wording**. Copy the features
 | Company seller | **OriginItems** is the first seller |
 | Other sellers | Optional, **switched on/off by the owner in admin**. Build everything seller-aware from day one, launching with only OriginItems. Seller models: (A) seller stock kept in our dark store, (B) a local shop acts as a store and our rider picks up |
 | Riders | Hired on **commission OR salary**. Each rider has `pay_type`. Commission = per order + per km + surge + incentives + tips. Salary = monthly + attendance/shifts + optional incentive + tips |
+| Customer fees (decided 2026-11-30) | On app orders the **delivery fee, small-cart fee and handling fee all go to Sprynt** (platform revenue, on a separate Sprynt invoice to the customer). The **rider tip goes 100% to the rider**. The seller's invoice and ledger credit cover only the goods (item price minus commission and seller fees). GST treatment of the fees: confirm with the CA. A per-store "shop keeps the delivery fee" setting for SaaS shops with their own riders can come later (chunk 5) |
+| Website (decided 2026-11-30) | Customers shop **only in the apps**. The web keeps the admin backoffice, the seller panel, a simple landing page and the legal pages |
+| Cleanup plan | `docs/prompts/cleanup-and-saas.md`: chunk 1 done (commit 4369216, branch cleanup/1-remove-unused-modules); chunk 2 on branch cleanup/2-single-order-system. Product declarations (Legal Metrology) and the BIS switch are kept on purpose |
 | Domain for backoffice | Not decided yet, can be any domain later |
 | Brand | Name **Sprynt** (changeable). Keep the name in ONE brand config file. App IDs (final, never change): customer `com.originitems.quick`, rider `com.originitems.quick.rider`, store `com.originitems.quick.store` |
 | Starter look (changeable) | Electric violet `#6C2BD9` + lime `#C6F432`. Tagline idea: "Sprynt — at your door in minutes" |

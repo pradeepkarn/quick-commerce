@@ -2,7 +2,6 @@
 
 use App\Enums\BrandStatus;
 use App\Enums\ProductQcStatus;
-use App\Models\Admin;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
@@ -19,17 +18,13 @@ use App\Orders\Models\OrderItem;
 use App\Orders\Models\OrderStatusHistory;
 use App\Orders\Models\SellerOrder;
 use App\Reviews\DTOs\ReviewSubmissionData;
-use App\Reviews\Enums\ReviewStatus;
 use App\Reviews\Models\ProductReview;
 use App\Reviews\Models\ReviewSummary;
 use App\Reviews\Services\ProductReviewService;
 use App\Reviews\Services\ReviewSummaryService;
-use App\Support\AdminPermissions;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Livewire\Livewire;
-use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     Artisan::call('permissions:sync');
@@ -136,76 +131,6 @@ function createEdgeDeliveredContext(int $productId, ?User $customer = null, ?str
 
     return compact('customer', 'order', 'sellerOrder', 'orderItem', 'variantId', 'seller');
 }
-
-test('customer account deletion and anonymization preserve historical review, author snapshot, and rating aggregate', function () {
-    $ctx = createEdgeDeliveredContext($this->product->id);
-    $customer = $ctx['customer'];
-    $customerName = $customer->name;
-
-    $service = app(ProductReviewService::class);
-    $review = $service->submitOrUpdate(
-        $customer,
-        $this->product->id,
-        new ReviewSubmissionData(rating: 5, comment: 'Super comfortable for working from home.', title: 'Top Chair')
-    );
-
-    $summaryBefore = ReviewSummary::where('reviewable_id', $this->product->id)->first();
-    expect($summaryBefore->rating_count)->toBe(1)
-        ->and($summaryBefore->rating_avg)->toBe(5.0);
-
-    // 1. Test standard application anonymization workflow for customers with historical orders
-    $customer->anonymize();
-    expect($customer->isAnonymized())->toBeTrue()
-        ->and($customer->name)->toBe('Deleted user');
-
-    $review->refresh();
-    // Review retains the author name snapshot from when it was written
-    expect($review->author_name)->toBe($customerName)
-        ->and($review->rating)->toBe(5)
-        ->and($review->is_verified_purchase)->toBeTrue();
-
-    // 2. Test raw database user deletion when orders are purged
-    // (orders table has restrictOnDelete; deleting orders allows user deletion, triggering nullOnDelete on product_reviews)
-    DB::table('order_status_histories')->where('seller_order_id', $ctx['sellerOrder']->id)->delete();
-    DB::table('order_items')->where('seller_order_id', $ctx['sellerOrder']->id)->delete();
-    DB::table('seller_orders')->where('order_id', $ctx['order']->id)->delete();
-    DB::table('orders')->where('id', $ctx['order']->id)->delete();
-
-    $customer->delete();
-
-    $review->refresh();
-    expect($review->user_id)->toBeNull()
-        ->and($review->author_name)->toBe($customerName)
-        ->and($review->is_verified_purchase)->toBeTrue();
-
-    // Summary is unaffected
-    $summaryAfter = ReviewSummary::where('reviewable_id', $this->product->id)->first();
-    expect($summaryAfter->rating_count)->toBe(1)
-        ->and($summaryAfter->rating_avg)->toBe(5.0);
-
-    // Verify storefront component renders without crashing
-    Livewire::test('product-reviews-section', ['productId' => $this->product->id])
-        ->assertSee($customerName)
-        ->assertSee('Top Chair')
-        ->assertSee('Verified Purchase');
-
-    // Verify admin moderation index renders with "No account" snapshot and allows moderation
-    $superAdmin = Admin::factory()->create(['is_active' => true]);
-    $superAdmin->syncRoles([Role::findOrCreate('Super Admin', 'admin')]);
-
-    Livewire::actingAs($superAdmin, 'admin')
-        ->test('pages::admin.reviews-index')
-        ->assertSee($customerName)
-        ->assertSee('No account')
-        ->call('hideReview', $review->id)
-        ->assertHasNoErrors();
-
-    $review->refresh();
-    expect($review->status)->toBe(ReviewStatus::Hidden);
-
-    $summaryHidden = ReviewSummary::where('reviewable_id', $this->product->id)->first();
-    expect($summaryHidden->rating_count)->toBe(0);
-});
 
 test('inactive or out of stock products retain their review history and rating summaries', function () {
     $ctx = createEdgeDeliveredContext($this->product->id);
@@ -439,65 +364,6 @@ test('an order item cannot be claimed to create a second review', function () {
     $otherCustomer = User::factory()->create();
     $otherResult = $adapter->check($otherCustomer->id, $this->product->id);
     expect($otherResult->canReview)->toBeFalse();
-});
-
-test('unauthorized direct Livewire calls are rejected', function () {
-    // 1. Unauthenticated guest calling saveReview on product reviews component
-    Livewire::test('product-reviews-section', ['productId' => $this->product->id])
-        ->set('rating', 5)
-        ->set('comment', 'Attempting bypass as guest.')
-        ->call('saveReview')
-        ->assertRedirect(route('login'));
-
-    // 2. Authenticated user without delivery calling saveReview gets domain exception feedback
-    $ineligibleCustomer = User::factory()->create();
-    Livewire::actingAs($ineligibleCustomer)
-        ->test('product-reviews-section', ['productId' => $this->product->id])
-        ->set('rating', 5)
-        ->set('comment', 'Attempting bypass without delivery.')
-        ->call('saveReview')
-        ->assertSet('showForm', false)
-        ->assertSee('Only verified buyers who have received this product can write a review.');
-
-    // 3. Unauthenticated guest accessing admin reviews component
-    Livewire::test('pages::admin.reviews-index')
-        ->assertForbidden();
-
-    // 4. Staff without reviews.manage calling moderation actions
-    $viewerAdmin = Admin::factory()->create(['is_active' => true]);
-    $role = Role::findOrCreate('Review Viewer Only', 'admin');
-    $role->syncPermissions([AdminPermissions::REVIEWS_VIEW]);
-    $viewerAdmin->syncRoles([$role]);
-
-    $review = ProductReview::create([
-        'reviewable_type' => 'product',
-        'reviewable_id' => $this->product->id,
-        'author_name' => 'Test Subject',
-        'rating' => 4,
-        'comment' => 'Sample test comment.',
-        'status' => ReviewStatus::Approved,
-        'is_verified_purchase' => true,
-    ]);
-
-    Livewire::actingAs($viewerAdmin, 'admin')
-        ->test('pages::admin.reviews-index')
-        ->call('hideReview', $review->id)
-        ->assertForbidden();
-
-    Livewire::actingAs($viewerAdmin, 'admin')
-        ->test('pages::admin.reviews-index')
-        ->call('rejectReview', $review->id)
-        ->assertForbidden();
-
-    Livewire::actingAs($viewerAdmin, 'admin')
-        ->test('pages::admin.reviews-index')
-        ->call('restoreReview', $review->id)
-        ->assertForbidden();
-
-    Livewire::actingAs($viewerAdmin, 'admin')
-        ->test('pages::admin.reviews-index')
-        ->call('confirmDelete', $review->id)
-        ->assertForbidden();
 });
 
 test('batched summary lookup prevents N+1 queries across catalog products', function () {

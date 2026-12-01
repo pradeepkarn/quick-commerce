@@ -123,14 +123,6 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
-     * @return HasOne<Cart, $this>
-     */
-    public function cart(): HasOne
-    {
-        return $this->hasOne(Cart::class);
-    }
-
-    /**
      * @return HasMany<CustomerAddress, $this>
      */
     public function addresses(): HasMany
@@ -194,14 +186,10 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             // Delete customer addresses
             $this->addresses()->delete();
 
-            // Delete cart
-            if ($this->cart) {
-                $this->cart->items()->delete();
-                $this->cart->delete();
-            }
-
-            // Delete checkout intents
-            DB::table('checkout_intents')->where('user_id', $this->id)->delete();
+            // Delete their app carts (owner key "u:{id}", see the customer CartController)
+            $cartIds = DB::table('customer_carts')->where('owner_key', 'u:'.$this->id)->pluck('id');
+            DB::table('customer_cart_items')->whereIn('customer_cart_id', $cartIds)->delete();
+            DB::table('customer_carts')->whereIn('id', $cartIds)->delete();
 
             // Scrub or delete seller profile
             if ($this->sellerProfile) {

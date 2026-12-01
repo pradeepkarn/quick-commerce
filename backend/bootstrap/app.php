@@ -8,16 +8,12 @@ use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserIsApprovedSeller;
 use App\Http\Middleware\EnsureUserPasswordChanged;
 use App\Http\Middleware\ResolveCustomerApiToken;
-use App\Orders\Models\Order;
-use App\Orders\Models\SellerOrder;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Route;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -48,7 +44,6 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->validateCsrfTokens(except: [
-            'webhooks/shipping/*',
             'webhooks/payments/*',
         ]);
 
@@ -72,21 +67,4 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
-
-        // An order that was deleted, or hidden by admin as a test or archived order: "Order not available"
-        // (docs/prompts/order-admin-actions.md), for pages, not for JSON or Livewire calls
-        $exceptions->render(function (NotFoundHttpException $e, Request $request) {
-            if ($request->expectsJson() || $request->hasHeader('X-Livewire')) {
-                return null;
-            }
-            $missing = $e->getPrevious();
-            $orderModel = $missing instanceof ModelNotFoundException
-                && in_array($missing->getModel(), [Order::class, SellerOrder::class], true);
-            $orderPage = $request->routeIs('orders.show', 'orders.success', 'orders.pay', 'orders.invoice', 'orders.credit-note', 'seller.orders.show', 'seller.orders.credit-notes.show');
-            if ($orderModel || $orderPage) {
-                return response()->view('errors.order-unavailable', [], 404);
-            }
-
-            return null;
-        });
     })->create();

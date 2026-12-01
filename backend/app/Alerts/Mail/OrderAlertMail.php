@@ -53,7 +53,7 @@ class OrderAlertMail extends Mailable implements ShouldQueue
                     'Customer' => (string) ($order->user->name ?? '—'),
                     'Placed' => format_datetime($order->placed_at ?? $order->created_at),
                 ], $this->details),
-                'adminUrl' => route('admin.orders.show', $order->id),
+                'adminUrl' => route('admin.app-orders.index'),
             ],
         );
     }

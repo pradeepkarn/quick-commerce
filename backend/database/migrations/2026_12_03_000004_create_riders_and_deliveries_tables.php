@@ -32,6 +32,7 @@ return new class extends Migration
             $table->string('external_tracking_id', 100)->nullable()->index();
             $table->string('status', 32)->default('pending'); // pending | assigned | picked_up | arriving | delivered | cancelled
             $table->unsignedBigInteger('rider_fee_paise')->default(3500);
+            $table->unsignedBigInteger('rider_tip_paise')->default(0);
             $table->unsignedBigInteger('cod_collected_paise')->default(0);
             $table->timestamp('assigned_at')->nullable();
             $table->timestamp('picked_up_at')->nullable();

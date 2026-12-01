@@ -6,8 +6,6 @@ use App\Enums\ProductImageStatus;
 use App\Enums\ProductQcStatus;
 use App\Enums\SellerStatus;
 use App\Enums\VariantQcStatus;
-use App\Models\Admin;
-use App\Models\AdminActivityLog;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\CustomerAddress;
@@ -26,16 +24,9 @@ use App\Orders\Models\SellerOrder;
 use App\Orders\Services\OrderService;
 use App\Orders\Services\SellerOrderFulfillmentService;
 use App\Orders\Services\SellerOrderPickupService;
-use App\Sellers\DTOs\SellerPickupAddressDto;
 use App\Services\UpidGenerator;
-use App\Shipping\Models\SellerShippingProfile;
-use App\Shipping\Services\SellerWarehouseRegistry;
-use App\Support\AdminPermissions;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Livewire\Livewire;
-use Spatie\Permission\Models\Role;
 
 /**
  * One approved seller with one listing, and a customer with an address: enough to place a real order.
@@ -191,68 +182,6 @@ test('an order placed before snapshots existed falls back to its old columns and
         ->and($snap->gstin)->toBe('27ABCDE1234F1Z5')
         ->and($snap->pickup->line1)->toBe('12 Market Road')
         ->and($so->fresh()->invoiceSupplier()['legal_name'])->toBe('Asha Toys LLP');
-});
-
-test('each pickup address gets its own courier warehouse, and the same address reuses it', function () {
-    $shop = snapshotShop();
-    $old = placeSnapshotOrder($shop)->sellerSnapshot()->pickupAddressDto();
-
-    $shop['seller']->update(['pickup_address_line1' => '7 Warehouse Lane', 'pickup_postal_code' => '411002']);
-    $new = placeSnapshotOrder($shop)->sellerSnapshot()->pickupAddressDto();
-
-    $registry = app(SellerWarehouseRegistry::class);
-    $id = $shop['seller']->id;
-
-    $first = $registry->ensureRegistered($old, 'fake');
-    $second = $registry->ensureRegistered($new, 'fake');
-
-    expect($first)->toBe('FAKE-WH-'.$id)
-        ->and($second)->toBe('FAKE-WH-'.$id.'-'.substr($new->fingerprint(), 0, 8))
-        ->and($registry->ensureRegistered($old, 'fake'))->toBe($first)
-        ->and(SellerShippingProfile::where('seller_profile_id', $id)->where('provider', 'fake')->count())->toBe(2);
-
-    // Spacing and case do not make a new warehouse
-    $same = new SellerPickupAddressDto(
-        sellerProfileId: $id, storeName: 'Asha Toys', phone: '9876543210', email: null,
-        addressLine1: '  12  MARKET road ', addressLine2: 'near bus stand', city: 'PUNE', state: 'maharashtra',
-        postalCode: '411001', country: 'India', gstin: null,
-    );
-    expect($registry->ensureRegistered($same, 'fake'))->toBe($first);
-});
-
-test('admin can move a package\'s pickup within the same state before it ships; the invoice keeps the original seller', function () {
-    Artisan::call('permissions:sync');
-    $shop = snapshotShop();
-    $so = placeSnapshotOrder($shop);
-
-    $admin = Admin::factory()->create();
-    $role = Role::create(['name' => 'Role_'.uniqid(), 'guard_name' => 'admin']);
-    $role->syncPermissions([AdminPermissions::ORDERS_VIEW, AdminPermissions::ORDERS_MANAGE]);
-    $admin->assignRole($role);
-
-    Livewire::actingAs($admin, 'admin')
-        ->test('pages::admin.orders-show', ['order' => $so->order])
-        ->assertSeeHtml('data-test="seller-at-order"')
-        ->assertSee('Asha Toys LLP')
-        ->call('openPickupEdit', $so->id)
-        ->assertSet('pickupForm.line1', '12 Market Road')
-        ->set('pickupForm.state', 'Karnataka')
-        ->set('pickupReason', 'Seller moved the stock')
-        ->call('savePickup')
-        ->assertHasErrors('pickupForm.state')
-        ->set('pickupForm.state', 'Maharashtra')
-        ->set('pickupForm.line1', '7 Warehouse Lane')
-        ->set('pickupForm.line2', '')
-        ->set('pickupForm.postal_code', '411002')
-        ->call('savePickup')
-        ->assertHasNoErrors()
-        ->assertSet('pickupEditSellerOrderId', null);
-
-    $so = $so->fresh();
-    expect($so->sellerSnapshot()->pickup->oneLine())->toBe('7 Warehouse Lane, Pune, Maharashtra, 411002')
-        ->and($so->sellerSnapshot()->gstin)->toBe('27ABCDE1234F1Z5')
-        ->and($so->invoiceSupplier()['address'])->toBe('12 Market Road, Near Bus Stand, Pune, Maharashtra, 411001')
-        ->and(AdminActivityLog::where('action', 'order.pickup_changed')->exists())->toBeTrue();
 });
 
 test('the pickup cannot change once the package has been handed over', function () {

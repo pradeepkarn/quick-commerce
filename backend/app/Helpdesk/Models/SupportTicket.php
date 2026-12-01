@@ -240,12 +240,12 @@ class SupportTicket extends Model
     }
 
     /**
-     * Where the requester reads this ticket: the storefront account or the seller panel.
+     * Where the requester reads this ticket: the seller panel, or for customers the contact page (tickets are in the app).
      */
     public function requesterUrl(): string
     {
         return $this->requester_type === RequesterType::Seller
             ? route('seller.support.show', ['ticket' => $this->ticket_number])
-            : route('support.show', ['ticket' => $this->ticket_number]);
+            : route('content.page', ['slug' => 'contact-us']);
     }
 }

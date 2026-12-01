@@ -83,7 +83,7 @@ class OrderItemsFeeLookupService implements OrderItemsFeeLookupInterface
         $dims = is_array($variant?->dimensions) ? $variant->dimensions : [];
         $volume = (float) ($dims['length'] ?? 0) * (float) ($dims['width'] ?? 0) * (float) ($dims['height'] ?? 0);
         if ($volume > 0) {
-            $volumetricKg = $volume / max(1, (int) config('shipping.volumetric_divisor', 5000));
+            $volumetricKg = $volume / max(1, 5000);
             $weightKg = max((float) ($weightKg ?? 0), $volumetricKg);
         }
 

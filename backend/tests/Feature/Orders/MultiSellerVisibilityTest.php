@@ -6,7 +6,6 @@ use App\Enums\ProductImageStatus;
 use App\Enums\ProductQcStatus;
 use App\Enums\SellerStatus;
 use App\Enums\VariantQcStatus;
-use App\Mail\SellerNewOrderMail;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\CustomerAddress;
@@ -22,7 +21,6 @@ use App\Orders\Enums\OrderStatus;
 use App\Orders\Services\OrderService;
 use App\Services\UpidGenerator;
 use Illuminate\Support\Str;
-use Livewire\Livewire;
 
 function setupMultiSellerVisibilityContext(): array
 {
@@ -174,90 +172,4 @@ test('multi-seller order creates one parent order and distinct seller orders wit
     expect($soB->items->first()->title)->toBe('Beta Racing Drone');
     expect($soB->items->first()->qty)->toBe(1);
     expect($soB->items->first()->line_total)->toBe(249900);
-});
-
-test('seller A list, detail page and email show only A items and totals, never B information', function () {
-    $ctx = setupMultiSellerVisibilityContext();
-
-    // 1. Seller A's Order List
-    $this->actingAs($ctx['sellerAUser']);
-    Livewire::test('pages::seller.orders-index')
-        ->assertSee('₹2,998')
-        ->assertDontSee('₹2,499')
-        ->assertDontSee('₹5,497')
-        ->assertDontSee('Beta Hobby Shop');
-
-    // 2. Seller A's Order Detail Page
-    Livewire::test('pages::seller.orders-show', ['sellerOrder' => $ctx['sellerOrderA']->id])
-        ->assertSee('Alpha Robot Warrior')
-        ->assertSee('SKU-ALPHA-ROBOT')
-        ->assertSee('₹2,998')
-        ->assertDontSee('Beta Racing Drone')
-        ->assertDontSee('SKU-BETA-DRONE')
-        ->assertDontSee('Beta Hobby Shop')
-        ->assertDontSee('₹5,497')
-        // Shows the name and address the shipping label needs; the phone goes to the courier only
-        ->assertSee('Rahul Sharma')
-        ->assertDontSee('9876543210')
-        ->assertSee('42 Marine Lines')
-        ->assertSee('Fort Area')
-        ->assertSee('400001');
-
-    // 3. Seller A's New Order Email
-    $mailable = new SellerNewOrderMail($ctx['sellerOrderA']);
-    $mailable->assertSeeInHtml('Alpha Robot Warrior');
-    $mailable->assertSeeInHtml('SKU-ALPHA-ROBOT');
-    $mailable->assertSeeInHtml('₹2,998');
-    $mailable->assertDontSeeInHtml('Beta Racing Drone');
-    $mailable->assertDontSeeInHtml('Beta Hobby Shop');
-    $mailable->assertDontSeeInHtml('₹5,497');
-});
-
-test('seller A receives 403 when attempting to access or manipulate seller B order', function () {
-    $ctx = setupMultiSellerVisibilityContext();
-
-    $this->actingAs($ctx['sellerAUser']);
-
-    // Page view 403
-    Livewire::test('pages::seller.orders-show', ['sellerOrder' => $ctx['sellerOrderB']->id])
-        ->assertForbidden();
-
-    // Direct Livewire action calls
-    $this->actingAs($ctx['sellerBUser']);
-    $bComp1 = Livewire::test('pages::seller.orders-show', ['sellerOrder' => $ctx['sellerOrderB']->id]);
-    $this->actingAs($ctx['sellerAUser']);
-    $bComp1->call('confirmOrder')->assertForbidden();
-
-    $this->actingAs($ctx['sellerBUser']);
-    $bComp2 = Livewire::test('pages::seller.orders-show', ['sellerOrder' => $ctx['sellerOrderB']->id]);
-    $this->actingAs($ctx['sellerAUser']);
-    $bComp2->call('markPacked')->assertForbidden();
-
-    $this->actingAs($ctx['sellerBUser']);
-    $bComp3 = Livewire::test('pages::seller.orders-show', ['sellerOrder' => $ctx['sellerOrderB']->id]);
-    $this->actingAs($ctx['sellerAUser']);
-    $bComp3->call('confirmCancel')->assertForbidden();
-});
-
-test('seller order list search filters strictly over own seller orders', function () {
-    $ctx = setupMultiSellerVisibilityContext();
-
-    $this->actingAs($ctx['sellerAUser']);
-
-    // Searching for Seller A's item title or SKU finds Seller A's order
-    Livewire::test('pages::seller.orders-index')
-        ->set('search', 'Alpha Robot')
-        ->assertSee($ctx['order']->order_number)
-        ->assertSee('₹2,998');
-
-    // Searching for Seller B's item title or SKU returns 0 results for Seller A
-    Livewire::test('pages::seller.orders-index')
-        ->set('search', 'Beta Racing')
-        ->assertDontSee($ctx['order']->order_number)
-        ->assertSee('No orders found');
-
-    Livewire::test('pages::seller.orders-index')
-        ->set('search', 'SKU-BETA-DRONE')
-        ->assertDontSee($ctx['order']->order_number)
-        ->assertSee('No orders found');
 });

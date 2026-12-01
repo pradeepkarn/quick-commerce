@@ -5,25 +5,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-test('SEO_INDEXING=false turns indexing off everywhere, even in production', function () {
-    $this->app['env'] = 'production';
-    config(['seo.indexing' => 'false']);
-    $product = makeSearchableProduct();
-    $variant = $product->variants()->firstOrFail();
-
-    $page = $this->get(route('product.show', ['slug' => $product->slug, 'upid' => $variant->upid]));
-    $page->assertOk()
-        ->assertSee('<meta name="robots" content="noindex, nofollow">', false)
-        ->assertDontSee('content="index, follow', false)
-        ->assertHeader('X-Robots-Tag', 'noindex, nofollow');
-
-    $this->get(route('home'))->assertSee('<meta name="robots" content="noindex, nofollow">', false);
-
-    $robots = $this->get('/robots.txt');
-    $robots->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow');
-    expect($robots->getContent())->toBe("User-agent: *\nDisallow: /\n");
-});
-
 test('SEO_INDEXING=true allows indexing outside production', function () {
     $this->app['env'] = 'local';
     config(['seo.indexing' => 'true']);
@@ -45,10 +26,4 @@ test('without SEO_INDEXING only production is indexed', function () {
     $this->app['env'] = 'staging';
     expect(SeoData::indexingAllowed())->toBeFalse();
     $this->get(route('home'))->assertSee('<meta name="robots" content="noindex, nofollow">', false);
-});
-
-test('a page that is already noindex keeps saying so when indexing is on', function () {
-    config(['seo.indexing' => 'true']);
-
-    $this->get(route('cart'))->assertSee('<meta name="robots" content="noindex, follow">', false);
 });

@@ -317,8 +317,7 @@ a professional's confirmation. The rest are settled law.
     codes (`App\Support\GstStateCodes`), HSN, quantity, taxable value, rate, CGST/SGST or IGST, total, "not
     payable on reverse charge", and "Authorised signatory". **CA check:** whether a digital signature is needed
     (Rule 46(q)).
-  - **Delivery fee:** charged by the platform at order level, so it is not on the seller's invoice. The platform
-    should invoice it separately (not built).
+  - **App order allocation.** Sprynt invoices the delivery, small-cart and handling fees separately from the seller's goods invoice. The seller ledger credits goods proceeds less commission and existing seller fees. The rider receives the entire tip. Export all components in integer paise from the order snapshots.
 - **E3b, coupon check (done for documents, 2026-11-06):** `OrderItem::invoicedTotalPaise()` and
   `invoicedGstPaise()` apply tax rule 3. A seller-funded coupon lowers the invoiced value and its GST. A
   platform-funded one doesn't, and the invoice shows it as "Coupon paid by Khilauna" with the amount the customer

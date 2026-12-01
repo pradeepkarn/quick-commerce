@@ -58,7 +58,7 @@ test('active customer is not logged out by middleware on protected customer rout
 
     $this->actingAs($user, 'web');
 
-    $response = $this->get(route('dashboard'));
+    $response = $this->get(route('profile.edit'));
 
     $response->assertOk();
     expect(Auth::guard('web')->check())->toBeTrue();

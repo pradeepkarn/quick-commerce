@@ -30,7 +30,6 @@
         // Phones: the bottom menu once the shop is open (onboarding keeps the plain menu), and a back arrow on inner pages
         $sellerTabs = $isApproved || $isSuspended;
         $sellerBack = match (true) {
-            request()->routeIs('seller.orders.show', 'seller.orders.credit-notes.show') => route('seller.orders.index'),
             request()->routeIs('seller.products.edit') => route('seller.products.index'),
             request()->routeIs('seller.support.show', 'seller.support.create') => route('seller.support.index'),
             request()->routeIs('seller.payments.statement') => route('seller.payments.index'),
@@ -65,22 +64,6 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
                                 </svg>
                             </x-slot:icon>
-                        </x-seller-sidebar-nav-item>
-
-                        {{-- Orders --}}
-                        <x-seller-sidebar-nav-item
-                            :route="route('seller.orders.index')"
-                            label="Orders"
-                            :active="request()->routeIs('seller.orders.*')"
-                            :locked="! $isApproved && ! $isSuspended">
-                            <x-slot:icon>
-                                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/>
-                                </svg>
-                            </x-slot:icon>
-                            @if ($isApproved || $isSuspended)
-                                <x-seller-placed-orders-badge />
-                            @endif
                         </x-seller-sidebar-nav-item>
 
                         {{-- My Products --}}
@@ -260,23 +243,6 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
                                 </svg>
                             </x-slot:icon>
-                        </x-seller-sidebar-nav-item>
-
-                        {{-- Orders --}}
-                        <x-seller-sidebar-nav-item
-                            :route="route('seller.orders.index')"
-                            label="Orders"
-                            :active="request()->routeIs('seller.orders.*')"
-                            :locked="! $isApproved && ! $isSuspended"
-                            @click="mobileMenuOpen = false">
-                            <x-slot:icon>
-                                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/>
-                                </svg>
-                            </x-slot:icon>
-                            @if ($isApproved || $isSuspended)
-                                <x-seller-placed-orders-badge />
-                            @endif
                         </x-seller-sidebar-nav-item>
 
                         {{-- My Products --}}

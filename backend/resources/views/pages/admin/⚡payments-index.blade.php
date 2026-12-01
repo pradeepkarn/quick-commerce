@@ -189,7 +189,7 @@ new #[Layout('layouts.admin')] #[Title('Payments')] class extends Component {
                     <div class="space-y-0.5">
                         <p>
                             @if ($payment->order)
-                                <a href="{{ route('admin.orders.show', $payment->order) }}" wire:navigate class="font-bold text-zinc-900 hover:underline dark:text-white">Order {{ $payment->order->order_number }}</a>
+                                <a href="{{ route('admin.app-orders.index') }}" wire:navigate class="font-bold text-zinc-900 hover:underline dark:text-white">Order {{ $payment->order->order_number }}</a>
                             @endif
                             <span class="ml-2 font-semibold text-zinc-900 dark:text-white">₹{{ number_format($payment->amount_paise / 100, 2) }}</span>
                             <span class="ml-2 text-zinc-500">{{ ucfirst($payment->gateway) }}{{ $payment->method_detail ? ' · '.strtoupper($payment->method_detail) : '' }}{{ $payment->mode->value === 'test' ? ' · test' : '' }}</span>

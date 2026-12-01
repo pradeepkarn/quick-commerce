@@ -35,8 +35,6 @@ Schedule::command('payments:reconcile')
     ->dailyAt('06:30')
     ->timezone((string) config('app.display_timezone', 'Asia/Kolkata'));
 
-Schedule::command('cart:prune-guest-carts')->daily();
-
 // Khilauna's GST tax invoices to sellers for last month's fees (docs/prompts/fee-invoices.md)
 Schedule::command('settlements:fee-invoices --apply')
     ->monthlyOn(1, '03:15')
@@ -57,8 +55,6 @@ Schedule::command('catalog:refresh-buy-box')
     ->dailyAt('00:15')
     ->when(fn () => app(DeclarationService::class)->enforced());
 
-Schedule::command('checkout:prune-intents')->daily();
-
 $displayTimezone = (string) config('app.display_timezone', 'Asia/Kolkata');
 
 Schedule::command('settlements:release')
@@ -68,9 +64,6 @@ Schedule::command('settlements:release')
 Schedule::command('settlements:payout-batch')
     ->weeklyOn(3, '06:00') // Wednesday morning in local timezone
     ->timezone($displayTimezone);
-
-Schedule::command('shipping:poll-tracking')
-    ->everyFifteenMinutes();
 
 Schedule::command('content:publish-scheduled')
     ->everyMinute();

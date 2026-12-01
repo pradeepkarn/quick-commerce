@@ -109,9 +109,7 @@ new #[Layout('layouts.seller')] #[Title('Support Request')] class extends Compon
                 <p class="text-xs font-bold text-zinc-400">{{ $this->ticket->ticket_number }} &middot; {{ $this->ticket->category->label() }}</p>
                 <h1 class="mt-1 break-words text-xl font-bold tracking-tight text-zinc-900 dark:text-white">{{ $this->ticket->subject }}</h1>
                 @if ($this->ticket->seller_order_id)
-                    <a href="{{ route('seller.orders.show', ['sellerOrder' => $this->ticket->seller_order_id]) }}" wire:navigate class="mt-1 inline-block text-xs font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400">
-                        Order {{ $this->ticket->order_number }} &rarr;
-                    </a>
+                    <p class="mt-1 text-xs font-semibold text-zinc-500 dark:text-zinc-400">Order {{ $this->ticket->order_number }}</p>
                 @endif
             </div>
             <span class="inline-flex shrink-0 items-center self-start rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 {{ $this->ticket->status->badgeClasses() }}">

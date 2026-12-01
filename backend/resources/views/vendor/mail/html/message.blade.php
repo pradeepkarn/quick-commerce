@@ -22,7 +22,7 @@
 {{-- Footer --}}
 <x-slot:footer>
 <x-mail::footer>
-[{{ parse_url(url('/'), PHP_URL_HOST) }}]({{ url('/') }}) · [Help & support]({{ route('support.index') }})<br>
+[{{ parse_url(url('/'), PHP_URL_HOST) }}]({{ url('/') }}) · [Help & support]({{ route('content.page', ['slug' => 'contact-us']) }})<br>
 © {{ date('Y') }} {{ brand_name() }}.
 </x-mail::footer>
 </x-slot:footer>

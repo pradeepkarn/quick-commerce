@@ -14,7 +14,6 @@ use App\PhoneAuth\Contracts\SmsSender;
 use App\PhoneAuth\Drivers\LogSmsSender;
 use App\PhoneAuth\Drivers\Msg91SmsSender;
 use App\PhoneAuth\Drivers\TwoFactorSmsSender;
-use App\Services\CartService;
 use App\Support\SeoData;
 use Carbon\CarbonImmutable;
 use Illuminate\Session\Middleware\AuthenticateSession;
@@ -40,7 +39,6 @@ class AppServiceProvider extends ServiceProvider
         // free for the multi-site branch
         $this->app->register(AlertsServiceProvider::class);
 
-        $this->app->scoped(CartService::class);
         // One per request, so the overrides a page looked up are not queried again
 
         // Login OTP delivery (config/sms.php). A provider without its keys falls back to the log, which keeps

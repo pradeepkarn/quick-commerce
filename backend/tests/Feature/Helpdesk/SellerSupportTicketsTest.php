@@ -134,27 +134,6 @@ test('suspended sellers can reach support but pending applicants cannot', functi
     $this->actingAs(helpdeskSeller(SellerStatus::Pending))->get(route('seller.support.index'))->assertRedirect();
 });
 
-test('seller and customer tickets stay in their own areas', function () {
-    $seller = helpdeskSeller();
-    $storeTicket = openSellerHelpdeskTicket($seller, ['subject' => 'Store payout question']);
-    $shoppingTicket = app(HelpdeskService::class)->openCustomerTicket(
-        user: $seller,
-        category: TicketCategory::Delivery,
-        subject: 'My own parcel is late',
-        body: 'Something I bought as a shopper has not arrived.',
-    );
-
-    $this->actingAs($seller)->get(route('seller.support.index'))
-        ->assertSee('Store payout question')
-        ->assertDontSee('My own parcel is late');
-    $this->actingAs($seller)->get(route('support.index'))
-        ->assertSee('My own parcel is late')
-        ->assertDontSee('Store payout question');
-
-    $this->actingAs($seller)->get(route('seller.support.show', ['ticket' => $shoppingTicket->ticket_number]))->assertNotFound();
-    $this->actingAs($seller)->get(route('support.show', ['ticket' => $storeTicket->ticket_number]))->assertNotFound();
-});
-
 test('a seller cannot open another seller\'s ticket', function () {
     $ticket = openSellerHelpdeskTicket(helpdeskSeller());
 
@@ -191,15 +170,6 @@ test('staff reply reaches the seller, who can reply and close', function () {
         ->call('closeTicket');
 
     expect($ticket->refresh()->status)->toBe(TicketStatus::Closed);
-});
-
-test('seller order page links to a new request for that package', function () {
-    $seller = helpdeskSeller();
-    $sellerOrder = helpdeskSellerOrder($seller);
-
-    $this->actingAs($seller)->get(route('seller.orders.show', ['sellerOrder' => $sellerOrder->id]))
-        ->assertOk()
-        ->assertSee(route('seller.support.create', ['order' => $sellerOrder->id]), false);
 });
 
 test('admin inbox filters sellers and the ticket page links to the seller', function () {

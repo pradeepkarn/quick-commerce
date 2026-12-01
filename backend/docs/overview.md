@@ -40,7 +40,7 @@ Example: the **Confirm order** button on checkout calls `confirmOrder()` on the 
 ## Modules
 
 Most business logic lives in **modules**: one folder per area under `app/`, each with its own service provider,
-services, models and tests. A module is like a department: Orders knows about orders, Shipping knows about couriers.
+services, models and tests. A module is like a department: Orders knows about orders, Payments knows about payments.
 
 | Module | What it does in one line | Page |
 |---|---|---|
@@ -48,10 +48,8 @@ services, models and tests. A module is like a department: Orders knows about or
 | Payments | How customers pay: cash on delivery or online (Razorpay), refunds back to the card or UPI | [Payments](/modules/payments) |
 | Catalog | Read access to products for other modules, vertical lookups, and seller declarations (country of origin, manufacturer) | coming |
 | Checkout | The checkout session between the cart and the order | coming |
-| Shipping | Couriers (Shiprocket, Ekart): delivery checks, shipments, labels, tracking | coming |
 | Fees | Works out the marketplace's commission and charges for each item sold | coming |
 | Settlements | What each seller is owed, when it is released and the weekly payouts | coming |
-| Returns | Customer returns, undelivered packages, courier claims | coming |
 | Coupons | Discount codes and who pays for the discount | coming |
 | Sellers | Gives other modules a seller's pickup address and payout bank details | coming |
 | Helpdesk | Support tickets between customers, sellers and staff | coming |
@@ -87,11 +85,6 @@ flowchart TB
     Settlements --> Fees
     Settlements --> Orders
     Settlements --> Sellers
-    Shipping --> Orders
-    Shipping --> Sellers
-    Returns --> Orders
-    Returns --> Shipping
-    Returns --> Settlements
     Content --> Catalog
 ```
 

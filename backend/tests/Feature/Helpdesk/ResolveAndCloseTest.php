@@ -11,7 +11,6 @@ use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
-use Livewire\Livewire;
 
 // relayScenario() and askRelaySeller()
 require_once __DIR__.'/../../Support/HelpdeskScenarios.php';
@@ -20,51 +19,6 @@ beforeEach(function () {
     Artisan::call('permissions:sync');
     Mail::fake();
     Storage::fake('local');
-});
-
-test('a resolved ticket asks the customer whether it is solved instead of offering a reply box', function () {
-    $s = relayScenario();
-    app(HelpdeskService::class)->setStatus($s['ticket'], $s['admin'], TicketStatus::Resolved);
-
-    $this->actingAs($s['customer'], 'web')->get(route('support.show', ['ticket' => $s['ticket']->ticket_number]))
-        ->assertOk()
-        ->assertSeeHtml('data-test="resolved-choice"')
-        ->assertSee('Yes, it is solved')
-        ->assertSee('No, I still need help')
-        ->assertSee('it closes on')
-        ->assertDontSee('Send reply');
-});
-
-test('"Yes, it is solved" closes the ticket', function () {
-    $s = relayScenario();
-    app(HelpdeskService::class)->setStatus($s['ticket'], $s['admin'], TicketStatus::Resolved);
-
-    Livewire::actingAs($s['customer'])
-        ->test('pages::storefront.support-show', ['ticket' => $s['ticket']->ticket_number])
-        ->call('closeTicket')
-        ->assertSeeHtml('data-test="ticket-closed"');
-
-    $ticket = $s['ticket']->fresh();
-    expect($ticket->status)->toBe(TicketStatus::Closed)
-        ->and($ticket->messages()->where('body', 'The customer confirmed it is solved.')->exists())->toBeTrue();
-});
-
-test('"No, I still need help" needs a message and reopens the ticket', function () {
-    $s = relayScenario();
-    app(HelpdeskService::class)->setStatus($s['ticket'], $s['admin'], TicketStatus::Resolved);
-
-    Livewire::actingAs($s['customer'])
-        ->test('pages::storefront.support-show', ['ticket' => $s['ticket']->ticket_number])
-        ->set('reopening', true)
-        ->assertSee('Reopen request')
-        ->call('sendReply')
-        ->assertHasErrors('reply')
-        ->set('reply', 'The replacement is also the wrong size.')
-        ->call('sendReply')
-        ->assertHasNoErrors()
-        ->assertSet('reopening', false);
-
-    expect($s['ticket']->fresh()->status)->toBe(TicketStatus::Open);
 });
 
 test('a seller resolving their own ticket gets the same choice', function () {

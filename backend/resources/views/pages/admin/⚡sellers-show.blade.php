@@ -496,12 +496,6 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
                 Orders & Fulfillment
             </button>
         @endif
-        @can('shipping.view')
-            <a href="{{ route('admin.sellers.pickup', $sellerProfile) }}" wire:navigate data-test="tab-pickup"
-               class="pb-3 text-sm font-semibold transition border-b-2 border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200">
-                Pickup &amp; Courier
-            </a>
-        @endcan
     </div>
 
     @if ($tab === 'overview')
@@ -831,7 +825,7 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
                             @forelse ($this->sellerOrders as $sOrder)
                                 <tr class="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40 transition" data-test="seller-order-row">
                                     <td class="py-3 px-4">
-                                        <a href="{{ route('admin.orders.show', $sOrder->order_id) }}" wire:navigate class="font-bold text-zinc-900 hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400" data-test="order-number-link">
+                                        <a href="{{ route('admin.app-orders.index') }}" wire:navigate class="font-bold text-zinc-900 hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400" data-test="order-number-link">
                                             {{ $sOrder->order->order_number }}
                                         </a>
                                     </td>
@@ -864,7 +858,7 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
                                         </span>
                                     </td>
                                     <td class="py-3 px-4 text-right whitespace-nowrap">
-                                        <a href="{{ route('admin.orders.show', $sOrder->order_id) }}" wire:navigate class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:underline">
+                                        <a href="{{ route('admin.app-orders.index') }}" wire:navigate class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:underline">
                                             View Order &rarr;
                                         </a>
                                     </td>

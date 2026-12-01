@@ -13,11 +13,9 @@ use App\Orders\Models\Order;
 use App\Orders\Models\OrderItem;
 use App\Orders\Models\SellerOrder;
 use App\Orders\Services\OrderService;
-use App\Orders\Services\SellerOrderFulfillmentService;
 use App\Support\CustomerAddressRules;
 use App\Support\GstStateCodes;
 use Carbon\CarbonImmutable;
-use Livewire\Livewire;
 
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-06 10:00:00', 'Asia/Kolkata'));
@@ -196,128 +194,6 @@ test('numbering starts again in a new financial year', function () {
     ]);
 });
 
-test('the seller sees and prints their credit notes; another seller cannot open them', function () {
-    $seller = creditSeller();
-    ['sellerOrder' => $so, 'item' => $item] = invoicedOrder($seller);
-    refundUnits($so, $item, 1);
-    $note = CreditNote::sole();
-
-    Livewire::actingAs($seller)->test('pages::seller.orders-show', ['sellerOrder' => (string) $so->id])
-        ->assertSee($note->credit_note_number)
-        ->assertSee('Sales return');
-
-    $this->actingAs($seller)->get(route('seller.orders.credit-notes.show', $note))
-        ->assertOk()
-        ->assertSee('Credit Note')
-        ->assertSee($note->credit_note_number)
-        ->assertSee($so->invoice_number)
-        ->assertSee('27ABCDE1234F1Z5')
-        ->assertSee('₹333.33')
-        ->assertSee('CGST')
-        // The delivery address is part of a GST document; the phone number never is
-        ->assertSee('14 Lake View Road')
-        ->assertDontSee('9876543210');
-
-    $this->actingAs(creditSeller())->get(route('seller.orders.credit-notes.show', $note))->assertNotFound();
-});
-
-test('issuing the invoice number keeps a snapshot of the seller, so later profile edits do not change the invoice', function () {
-    $seller = creditSeller();
-    $seller->sellerProfile->update(['pickup_address_line1' => '12 Market Road', 'pickup_city' => 'Pune', 'pickup_postal_code' => '411001']);
-    ['sellerOrder' => $so] = invoicedOrder($seller, ['invoice_number' => null, 'invoice_date' => null]);
-
-    $invoice = app(SellerOrderFulfillmentService::class)->getOrCreateInvoiceNumber((string) $so->id);
-    $seller->sellerProfile->update(['legal_name' => 'Renamed Pvt Ltd', 'pickup_address_line1' => '99 New Street']);
-
-    expect($so->fresh()->invoice_supplier)->toBe([
-        'legal_name' => 'Asha Toys LLP',
-        'gstin' => '27ABCDE1234F1Z5',
-        'address' => '12 Market Road, Pune, Maharashtra, 411001',
-        'state' => 'Maharashtra',
-    ]);
-
-    $this->actingAs($seller)->get(route('seller.orders.invoice', $so->id))
-        ->assertOk()
-        ->assertSee($invoice->invoiceNumber)
-        ->assertSee('Asha Toys LLP')
-        ->assertSee('12 Market Road')
-        ->assertDontSee('Renamed Pvt Ltd');
-});
-
-test('the tax invoice shows HSN, taxable value, the CGST/SGST split and state codes, but never the phone', function () {
-    $seller = creditSeller();
-    ['sellerOrder' => $so] = invoicedOrder($seller);
-
-    $this->actingAs($seller)->get(route('seller.orders.invoice', $so->id))
-        ->assertOk()
-        ->assertSee('Tax Invoice')
-        ->assertSee($so->invoice_number)
-        ->assertSee('9503')
-        ->assertSee('₹847.45')   // taxable: ₹999.99 − ₹152.54
-        ->assertSee('₹76.27')    // CGST, half of ₹152.54
-        ->assertSee('SGST / UTGST')
-        ->assertSee('₹999.99')
-        ->assertSee('Maharashtra (27)')
-        ->assertSee('14 Lake View Road')
-        ->assertDontSee('9876543210');
-
-    // Not the seller's order, or no invoice yet: nothing to show
-    $this->actingAs(creditSeller())->get(route('seller.orders.invoice', $so->id))->assertNotFound();
-    ['sellerOrder' => $draft] = invoicedOrder($seller, ['invoice_number' => null, 'invoice_date' => null]);
-    $this->actingAs($seller)->get(route('seller.orders.invoice', $draft->id))->assertNotFound();
-});
-
-test('a seller-funded coupon lowers the invoiced value and its GST; a platform-funded one is shown as paid by the platform', function () {
-    $seller = creditSeller();
-    ['sellerOrder' => $sellerFunded, 'item' => $item] = invoicedOrder($seller, [], [], ['coupon_discount_amount' => 11800, 'coupon_funded_by' => 'seller']);
-
-    // ₹999.99 − ₹118 = ₹881.99, of which GST at 18% is ₹134.54
-    expect($item->invoicedTotalPaise())->toBe(88199)
-        ->and($item->invoicedGstPaise())->toBe(13454);
-
-    $this->actingAs($seller)->get(route('seller.orders.invoice', $sellerFunded->id))
-        ->assertSee('₹881.99')
-        ->assertSee('Includes a discount of ₹118.00');
-
-    refundUnits($sellerFunded, $item, 3);
-    expect(CreditNote::sole()->total_paise)->toBe(88199)
-        ->and(CreditNote::sole()->gst_paise)->toBe(13454);
-
-    ['sellerOrder' => $platformFunded, 'item' => $platformItem] = invoicedOrder($seller, [], [], ['coupon_discount_amount' => 11800, 'coupon_funded_by' => 'platform']);
-    expect($platformItem->invoicedTotalPaise())->toBe(99999);
-
-    $this->actingAs($seller)->get(route('seller.orders.invoice', $platformFunded->id))
-        ->assertSee('₹999.99')
-        ->assertSee('Coupon paid by')
-        ->assertSee('₹881.99');
-});
-
-test('the customer opens their invoice and credit notes from the order page; nobody else can', function () {
-    $seller = creditSeller();
-    ['sellerOrder' => $so, 'item' => $item] = invoicedOrder($seller);
-    refundUnits($so, $item, 1);
-    $note = CreditNote::sole();
-    $order = $so->order;
-    $customer = User::find($order->user_id);
-
-    Livewire::actingAs($customer)->test('pages::storefront.order-show', ['order' => $order->order_number])
-        ->assertSeeHtml(route('orders.invoice', [$order->order_number, $so->id]))
-        ->assertSee('Credit note '.$note->credit_note_number);
-
-    $this->actingAs($customer)->get(route('orders.invoice', [$order->order_number, $so->id]))
-        ->assertOk()->assertSee($so->invoice_number);
-    $this->actingAs($customer)->get(route('orders.credit-note', [$order->order_number, $note->id]))
-        ->assertOk()->assertSee($note->credit_note_number);
-
-    $stranger = User::factory()->create();
-    $this->actingAs($stranger)->get(route('orders.invoice', [$order->order_number, $so->id]))->assertNotFound();
-    $this->actingAs($stranger)->get(route('orders.credit-note', [$order->order_number, $note->id]))->assertNotFound();
-
-    // The seller order must belong to the order in the address
-    ['sellerOrder' => $otherSo] = invoicedOrder($seller);
-    $this->actingAs($customer)->get(route('orders.invoice', [$order->order_number, $otherSo->id]))->assertNotFound();
-});
-
 test('GST state codes match the GSTIN prefixes', function () {
     expect(GstStateCodes::for('Maharashtra'))->toBe('27')
         ->and(GstStateCodes::for(' karnataka '))->toBe('29')
@@ -325,28 +201,6 @@ test('GST state codes match the GSTIN prefixes', function () {
         ->and(GstStateCodes::for('Atlantis'))->toBeNull()
         ->and(GstStateCodes::label('Delhi'))->toBe('Delhi (07)')
         ->and(array_keys(GstStateCodes::CODES))->toEqualCanonicalizing(CustomerAddressRules::STATES);
-});
-
-test('Manual Dispatch with the seller\'s own courier issues the invoice, so later returns get credit notes', function () {
-    $seller = creditSeller();
-    ['sellerOrder' => $so, 'item' => $item] = invoicedOrder($seller, ['invoice_number' => null, 'invoice_date' => null, 'status' => SellerOrderStatus::Packed]);
-
-    Livewire::actingAs($seller)->test('pages::seller.orders-show', ['sellerOrder' => (string) $so->id])
-        ->set('courierName', 'DTDC')
-        ->set('trackingNumber', 'D12345678')
-        ->call('confirmShip')
-        ->assertHasNoErrors();
-
-    $so->refresh();
-    expect($so->status)->toBe(SellerOrderStatus::Shipped)
-        ->and($so->invoice_number)->toBe('S'.$seller->sellerProfile->id.'/2627/00001')
-        ->and($so->invoice_date->toDateString())->toBe('2026-11-06')
-        ->and($so->invoice_supplier['legal_name'])->toBe('Asha Toys LLP');
-
-    $this->actingAs($seller)->get(route('seller.orders.invoice', $so->id))->assertOk()->assertSee($so->invoice_number);
-
-    app(OrderService::class)->transitionSellerOrderStatus($so, SellerOrderStatus::ReturnedToOrigin, 'seller', $seller->id);
-    expect(CreditNote::sole()->invoice_number)->toBe($so->invoice_number);
 });
 
 test('an order marked delivered without an invoice gets one, and an existing invoice is never replaced', function () {
@@ -359,14 +213,4 @@ test('an order marked delivered without an invoice gets one, and an existing inv
     $number = $invoiced->invoice_number;
     app(OrderService::class)->transitionSellerOrderStatus($invoiced, SellerOrderStatus::Shipped, 'seller', 1);
     expect($invoiced->fresh()->invoice_number)->toBe($number);
-});
-
-test('the Ready to Ship button names the carrier in use', function () {
-    $seller = creditSeller();
-    ['sellerOrder' => $so] = invoicedOrder($seller, ['invoice_number' => null, 'invoice_date' => null, 'status' => SellerOrderStatus::Packed]);
-
-    config(['shipping.default' => 'manual']);
-    Livewire::actingAs($seller)->test('pages::seller.orders-show', ['sellerOrder' => (string) $so->id])
-        ->assertSee('Ready to Ship (Manual)')
-        ->assertDontSee('Ready to Ship (Ekart)');
 });

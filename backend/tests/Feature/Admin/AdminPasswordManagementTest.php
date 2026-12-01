@@ -619,7 +619,7 @@ test('force password change blocks access to customer and seller routes until ch
     $dashboardResponse = $this->withSession(['password_hash_web' => $freshUser->getAuthPassword()])
         ->actingAs($freshUser, 'web')
         ->get(route('dashboard'));
-    $dashboardResponse->assertOk();
+    $dashboardResponse->assertRedirect(route('seller.apply'));
 });
 
 test('force password change blocks admin routes until changed', function () {

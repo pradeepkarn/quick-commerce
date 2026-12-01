@@ -32,7 +32,7 @@
                 @endif
             </div>
 
-            <a href="{{ route('products.index') }}" wire:navigate class="text-xs font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400 flex items-center gap-1">
+            <a href="{{ \App\Catalog\Support\CatalogPaths::products() }}" wire:navigate class="text-xs font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400 flex items-center gap-1">
                 View All
                 <svg class="size-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5"/></svg>
             </a>

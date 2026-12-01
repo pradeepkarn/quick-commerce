@@ -39,50 +39,7 @@ function navOnSale(Category $category): Product
 
 beforeEach(fn () => Cache::forget(Category::NAV_CACHE_KEY));
 
-test('the header links to All Products only, and the top categories list follows admin order and changes', function () {
-    $toys = Category::create(['name' => 'Toys and Party Supplies', 'slug' => 'toys-and-party-supplies', 'sort_order' => 2, 'is_active' => true]);
-    $homeDecor = Category::create(['name' => 'Home Decor', 'slug' => 'home-decor', 'sort_order' => 1, 'is_active' => true]);
-    Category::create(['name' => 'Hidden Shelf', 'slug' => 'hidden-shelf', 'sort_order' => 3, 'is_active' => false]);
-    $wall = Category::create(['name' => 'Wall Decor', 'slug' => 'wall-decor', 'parent_id' => $toys->id, 'is_active' => true]);
-    // Nothing on sale anywhere inside it: not in the header
-    Category::create(['name' => 'Home and Office', 'slug' => 'home-and-office', 'sort_order' => 0, 'is_active' => true]);
-    navOnSale($homeDecor);
-    navOnSale($wall); // a product deep inside a top category counts for it
-
-    $this->get(route('home'))->assertOk()
-        ->assertSee('All Products')
-        ->assertDontSee('data-test="nav-category"', false);
-
-    // Hidden, empty and unknown categories are left out of the list
-    expect(array_column(Category::navCategories(), 'name'))->toBe(['Home Decor', 'Toys and Party Supplies']);
-
-    $toys->update(['name' => 'Toys & Games']);
-    expect(array_column(Category::navCategories(), 'name'))->toBe(['Home Decor', 'Toys & Games']);
-});
-
-test('a link to a category or type that does not exist shows all products, not that word as a heading', function () {
-    Category::create(['name' => 'Home Decor', 'slug' => 'home-decor', 'is_active' => true]);
-
-    $this->get(route('products.index', ['category' => 'electronics']))->assertOk()
-        ->assertDontSee('Category: Electronics')
-        ->assertDontSee('>Electronics<', false);
-
-    $this->get(route('products.index', ['vertical' => 'no-such-type']))->assertOk()
-        ->assertDontSee('no-such-type');
-
-    // A real category still filters as before
-    $this->get(route('products.index', ['category' => 'home-decor']))->assertOk()->assertSee('Category: Home Decor');
-});
-
 test('the page loading bar uses the brand coral', function () {
     expect(config('livewire.navigate.progress_bar_color'))->toBe('#FE6448')
         ->and(config('livewire.navigate.show_progress_bar'))->toBeTrue();
-});
-
-test('the product list shows the category name exactly as written in admin', function () {
-    Category::create(['name' => 'Toys and Party Supplies', 'slug' => 'toys-and-party-supplies', 'is_active' => true]);
-
-    $this->get(route('products.index', ['category' => 'toys-and-party-supplies']))->assertOk()
-        ->assertSee('Toys and Party Supplies')
-        ->assertDontSee('Toys And Party Supplies');
 });

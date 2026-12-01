@@ -9,7 +9,6 @@ use App\Orders\Adapters\HelpdeskCustomerOrderLookupAdapter;
 use App\Orders\Adapters\HelpdeskSellerOrderLookupAdapter;
 use App\Orders\Adapters\OrderCustomerEligibilityAdapter;
 use App\Orders\Adapters\OrderDeliveredReviewEligibilityAdapter;
-use App\Orders\Adapters\ReturnsOrderExportLookupAdapter;
 use App\Orders\Adapters\SettlementsSellerOrderReferenceAdapter;
 use App\Orders\Contracts\CustomerRefundServiceInterface;
 use App\Orders\Contracts\OrderItemsFeeLookupInterface;
@@ -31,7 +30,6 @@ use App\Orders\Services\SellerOrderReturnWindowLookupService;
 use App\Orders\Services\SellerOrderShippingDetailsLookupService;
 use App\Orders\Services\SellerOrderStatusLookupService;
 use App\Orders\Services\UsualPackagePickup;
-use App\Returns\Contracts\ReturnsOrderExportLookupInterface;
 use App\Reviews\Contracts\ReviewEligibilityInterface;
 use App\Settlements\Contracts\SellerOrderReferenceLookupInterface;
 use Illuminate\Support\ServiceProvider;
@@ -59,7 +57,6 @@ class OrdersServiceProvider extends ServiceProvider
         CustomerOrderLookupInterface::class => HelpdeskCustomerOrderLookupAdapter::class,
         SellerOrderLookupInterface::class => HelpdeskSellerOrderLookupAdapter::class,
         SellerOrderReferenceLookupInterface::class => SettlementsSellerOrderReferenceAdapter::class,
-        ReturnsOrderExportLookupInterface::class => ReturnsOrderExportLookupAdapter::class,
     ];
 
     public function register(): void

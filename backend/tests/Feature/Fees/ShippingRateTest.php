@@ -8,10 +8,6 @@ use App\Fees\Models\FeeShippingSlab;
 use App\Fees\Services\FlatShippingRateService;
 use App\Models\Admin;
 use App\Shared\Enums\FeeScheduleStatus;
-use App\Support\AdminPermissions;
-use Illuminate\Support\Facades\Artisan;
-use Livewire\Livewire;
-use Spatie\Permission\Models\Role;
 
 // Khilauna's flat shipping rate for sellers, edited in one form (Admin → Fee Schedules → Shipping rate)
 
@@ -29,17 +25,6 @@ function rateSchedule(): FeeSchedule
     }
 
     return $schedule;
-}
-
-function rateAdmin(array $permissions): Admin
-{
-    Artisan::call('permissions:sync');
-    $admin = Admin::factory()->create(['is_active' => true]);
-    $role = Role::findOrCreate('Fees '.uniqid(), 'admin');
-    $role->givePermissionTo($permissions);
-    $admin->assignRole($role);
-
-    return $admin->fresh();
 }
 
 test('the flat rate is "up to X = ₹Y, then +₹Z per extra kg", part of a kg counting as a kg', function () {
@@ -64,17 +49,4 @@ test('saving activates a new schedule with the same slabs in every zone, keeping
     // Sellers are charged it for any zone: ₹90 + 18% for a small parcel, by charged weight above 2 kg
     $fees = app(FeeCalculatorInterface::class);
     expect($fees->shippingRateWithGst(400))->toBe(10620)->and($fees->shippingRateWithGst(5390))->toBe((int) round(23000 * 1.18));
-});
-
-test('admin sets the rate in one form; viewing needs fees.view and saving fees.manage', function () {
-    rateSchedule();
-
-    Livewire::actingAs(rateAdmin([AdminPermissions::FEES_VIEW, AdminPermissions::FEES_MANAGE]), 'admin')->test('pages::admin.shipping-rate')
-        ->set('baseKg', '2')->set('baseRupees', '90')->set('perKgRupees', '35')
-        ->assertSeeHtml('data-test="rate-examples"')->assertSee('₹125')->assertSee('₹106.20')
-        ->call('save')->assertHasNoErrors()->assertSeeHtml('data-test="rate-saved"');
-    expect(app(FlatShippingRateService::class)->current()['per_kg_paise'])->toBe(3500);
-
-    Livewire::actingAs(rateAdmin([AdminPermissions::FEES_VIEW]), 'admin')->test('pages::admin.shipping-rate')
-        ->assertDontSeeHtml('data-test="rate-save"')->call('save')->assertForbidden();
 });

@@ -3,7 +3,6 @@
 use App\Alerts\Mail\OrderAlertMail;
 use App\Alerts\Models\OrderAlertSetting;
 use App\Alerts\OrderAlerts;
-use App\Checkout\Models\CheckoutIntent;
 use App\Enums\BrandStatus;
 use App\Enums\ListingStatus;
 use App\Enums\ProductQcStatus;
@@ -13,10 +12,8 @@ use App\Fees\Models\FeeCollectionRule;
 use App\Fees\Models\FeeSchedule;
 use App\Mail\CustomerOrderConfirmationMail;
 use App\Mail\RefundStatusMail;
-use App\Mail\SellerNewOrderMail;
 use App\Models\Admin;
 use App\Models\Brand;
-use App\Models\Cart;
 use App\Models\Category;
 use App\Models\CustomerAddress;
 use App\Models\Listing;
@@ -49,7 +46,6 @@ use App\Payments\Services\HeldPaymentCapture;
 use App\Payments\Services\OnlinePaymentService;
 use App\Payments\Services\PaymentReconciliationService;
 use App\Payments\Services\PaymentSettingsService;
-use App\Services\CartService;
 use App\Services\UpidGenerator;
 use App\Support\AdminPermissions;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -166,11 +162,6 @@ function startPayment(Order $order): Payment
     return Payment::where('order_id', $order->id)->sole();
 }
 
-function rzpSignature(string $orderId, string $paymentId): string
-{
-    return hash_hmac('sha256', $orderId.'|'.$paymentId, RZP_SECRET);
-}
-
 function postRazorpayWebhook($test, array $payload, ?string $secret = RZP_WEBHOOK_SECRET, string $eventId = 'evt_1')
 {
     $body = json_encode($payload);
@@ -220,65 +211,6 @@ test('starting a payment creates the Razorpay order and gives the browser only p
     // A retry reuses the same Razorpay order
     app(OnlinePaymentService::class)->start($order);
     expect(Payment::where('order_id', $order->id)->count())->toBe(1);
-});
-
-test('a verified return confirms the order, sends the mails and clears the cart', function () {
-    fakeRazorpay(rzpPayment());
-    $ctx = rzpCatalog();
-    $this->actingAs($ctx['customer']);
-    app(CartService::class)->add($ctx['listing']->id, 1);
-    $cart = Cart::where('user_id', $ctx['customer']->id)->sole();
-    expect($cart->items()->count())->toBe(1);
-
-    $order = placeOnlineOrder($ctx);
-    startPayment($order);
-
-    $this->post(route('payments.return', ['order' => $order->order_number]), [
-        'razorpay_payment_id' => 'pay_1',
-        'razorpay_order_id' => 'order_RZP1',
-        'razorpay_signature' => rzpSignature('order_RZP1', 'pay_1'),
-    ])->assertRedirect(route('orders.success', ['order' => $order->order_number]));
-
-    $order->refresh();
-    expect($order->status)->toBe(OrderStatus::Placed)
-        ->and($order->payment_status)->toBe(PaymentStatus::Completed)
-        ->and($order->sellerOrders()->sole()->status)->toBe(SellerOrderStatus::Placed);
-    expect(Payment::where('order_id', $order->id)->sole())
-        ->status->toBe(PaymentAttemptStatus::Captured)
-        ->gateway_payment_id->toBe('pay_1')
-        ->method_detail->toBe('upi');
-    expect(SellerOrder::where('seller_profile_id', $ctx['seller']->id)->visibleToSeller()->count())->toBe(1);
-    Mail::assertQueued(CustomerOrderConfirmationMail::class);
-    Mail::assertQueued(SellerNewOrderMail::class);
-    expect($cart->items()->count())->toBe(0);
-});
-
-test('a return with a wrong signature does not confirm the order', function () {
-    fakeRazorpay(rzpPayment());
-    $ctx = rzpCatalog();
-    $this->actingAs($ctx['customer']);
-    $order = placeOnlineOrder($ctx);
-    startPayment($order);
-
-    $this->post(route('payments.return', ['order' => $order->order_number]), [
-        'razorpay_payment_id' => 'pay_1',
-        'razorpay_order_id' => 'order_RZP1',
-        'razorpay_signature' => 'forged',
-    ])->assertRedirect(route('orders.pay', ['order' => $order->order_number]))
-        ->assertSessionHas('payment_error');
-
-    expect($order->fresh()->status)->toBe(OrderStatus::PendingPayment);
-    Mail::assertNothingQueued();
-});
-
-test('another customer cannot post a return for the order', function () {
-    fakeRazorpay(rzpPayment());
-    $ctx = rzpCatalog();
-    $order = placeOnlineOrder($ctx);
-
-    $this->actingAs(User::factory()->create())
-        ->post(route('payments.return', ['order' => $order->order_number]), ['razorpay_order_id' => 'order_RZP1'])
-        ->assertForbidden();
 });
 
 test('a signed webhook confirms the order once, even if it arrives twice', function () {
@@ -397,63 +329,6 @@ test('a paid online package ships as prepaid and counts as charged', function ()
     $sellerOrder = $order->sellerOrders()->sole();
     expect(app(SellerOrderShippingDetailsLookupInterface::class)->getShippingDetails($sellerOrder->id)->isCod)->toBeFalse();
     expect(app(CustomerRefundServiceInterface::class)->customerChargedForUndeliveredUnits($sellerOrder->id))->toBeTrue();
-});
-
-test('checkout offers Pay online and sends the customer to the pay page', function () {
-    fakeRazorpay();
-    $ctx = rzpCatalog();
-    $intent = CheckoutIntent::create([
-        'id' => (string) Str::ulid(),
-        'user_id' => $ctx['customer']->id,
-        'source' => 'cart',
-        'lines' => [['listing_id' => $ctx['listing']->id, 'qty' => 1]],
-        'status' => 'pending',
-        'expires_at' => now()->addMinutes(30),
-    ]);
-    $this->actingAs($ctx['customer']);
-
-    Livewire::test('pages::storefront.checkout-summary', ['intent' => $intent->id])
-        ->set('selectedAddressId', $ctx['address']->id)
-        ->assertSee('Pay online')
-        ->set('paymentMethod', 'online')
-        ->assertSee('CONTINUE TO PAYMENT')
-        ->call('confirmOrder')
-        ->assertRedirectContains('/pay');
-
-    $order = Order::where('checkout_intent_id', $intent->id)->sole();
-    expect($order->status)->toBe(OrderStatus::PendingPayment);
-});
-
-test('the pay page opens checkout, and sends a paid order to the success page', function () {
-    fakeRazorpay(rzpPayment());
-    $ctx = rzpCatalog();
-    $order = placeOnlineOrder($ctx);
-    $this->actingAs($ctx['customer']);
-
-    $this->get(route('orders.success', ['order' => $order->order_number]))->assertRedirect(route('orders.pay', ['order' => $order->order_number]));
-
-    Livewire::test('pages::storefront.order-pay', ['order' => $order->order_number])
-        ->assertSee('Complete your payment')
-        ->assertSee('₹1,499')
-        ->call('startPayment')
-        ->assertDispatched('payment-checkout');
-
-    postRazorpayWebhook($this, capturedEvent(rzpPayment()))->assertOk();
-
-    Livewire::test('pages::storefront.order-pay', ['order' => $order->order_number])
-        ->assertRedirect(route('orders.success', ['order' => $order->order_number]));
-});
-
-test('the order page asks the customer to pay while payment is pending', function () {
-    fakeRazorpay();
-    $ctx = rzpCatalog();
-    $order = placeOnlineOrder($ctx);
-
-    $this->actingAs($ctx['customer'])
-        ->get(route('orders.show', ['order' => $order->order_number]))
-        ->assertOk()
-        ->assertSee('Payment not completed')
-        ->assertSee(route('orders.pay', ['order' => $order->order_number]));
 });
 
 test('admin settings show the Razorpay keys and the webhook URL', function () {
@@ -601,18 +476,6 @@ test('refunds whose webhook was missed are completed by the hourly sync', functi
     Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/v1/refunds/rfnd_1'));
 });
 
-test('the order page tells the customer the refund is going back to how they paid', function () {
-    fakeRazorpay(rzpPayment(), [], 'pending');
-    ['order' => $order, 'ctx' => $ctx] = cancelPaidOnlineOrder($this);
-
-    $this->actingAs($ctx['customer'])
-        ->get(route('orders.show', ['order' => $order->order_number]))
-        ->assertOk()
-        ->assertSee('Refund in Progress')
-        ->assertSee('Being refunded to the card, UPI or account you paid with')
-        ->assertDontSee('Add UPI or bank details to receive your refund');
-});
-
 test('a refund webhook for a refund we did not make is ignored', function () {
     fakeRazorpay();
 
@@ -738,82 +601,6 @@ test('the reconcile command checks yesterday by default and skips without keys',
     expect(PaymentReconciliation::count())->toBe(1);
 });
 
-test('the admin order page shows how the order was paid', function () {
-    fakeRazorpay(rzpPayment());
-    $order = placeOnlineOrder(rzpCatalog());
-    startPayment($order);
-    postRazorpayWebhook($this, capturedEvent(rzpPayment()))->assertOk();
-
-    $this->actingAs(paymentsStaff([AdminPermissions::ORDERS_VIEW, AdminPermissions::PAYMENTS_VIEW]), 'admin')
-        ->get(route('admin.orders.show', $order))
-        ->assertOk()
-        ->assertSee('Online payment · Completed')
-        ->assertSee('pay_1')
-        ->assertSee('Open in Payments');
-});
-
-test('a paid online order says so on the customer, seller and admin pages and in the emails', function () {
-    fakeRazorpay(rzpPayment());
-    $ctx = rzpCatalog();
-    $order = placeOnlineOrder($ctx);
-    startPayment($order);
-    postRazorpayWebhook($this, capturedEvent(rzpPayment()))->assertOk();
-    $sellerOrder = $order->sellerOrders()->sole();
-
-    $this->actingAs($ctx['customer'])
-        ->get(route('orders.show', ['order' => $order->order_number]))
-        ->assertOk()
-        ->assertSee('Online payment')
-        ->assertSee('Paid')
-        ->assertDontSee('Cash on Delivery')
-        ->assertSee('Awaiting payment')   // activity log label, not "Pending_payment"
-        ->assertDontSee('Pending_payment');
-
-    $this->actingAs($ctx['seller']->user)
-        ->get(route('seller.orders.show', ['sellerOrder' => $sellerOrder->id]))
-        ->assertOk()
-        ->assertSee('Paid online: prepaid, nothing to collect');
-
-    Mail::assertQueued(CustomerOrderConfirmationMail::class, fn ($mail) => str_contains($mail->render(), 'Payment method: Online payment (paid)'));
-    Mail::assertQueued(SellerNewOrderMail::class, fn ($mail) => str_contains($mail->render(), 'Paid online: prepaid, nothing to collect'));
-});
-
-test('a COD order tells the seller how much the courier collects', function () {
-    $ctx = rzpCatalog();
-    $order = app(OrderService::class)->place(new PlaceOrderData(
-        userId: $ctx['customer']->id, addressId: $ctx['address']->id, paymentMethod: 'cash_on_delivery',
-        lines: [['listing_id' => $ctx['listing']->id, 'qty' => 1]], expectedTotal: 149900, idempotencyKey: (string) Str::ulid(),
-    ));
-
-    $this->actingAs($ctx['customer'])
-        ->get(route('orders.show', ['order' => $order->order_number]))
-        ->assertSee('Cash on Delivery')
-        ->assertDontSee('Online payment');
-
-    $this->actingAs($ctx['seller']->user)
-        ->get(route('seller.orders.show', ['sellerOrder' => $order->sellerOrders()->sole()->id]))
-        ->assertSee('Cash on Delivery: the courier collects ₹1,499 from the customer');
-
-    Mail::assertQueued(CustomerOrderConfirmationMail::class, fn ($mail) => str_contains($mail->render(), 'Payment method: Cash on Delivery'));
-});
-
-test('the admin order page shows the product image and nothing to collect for a paid online order', function () {
-    fakeRazorpay(rzpPayment());
-    $order = placeOnlineOrder(rzpCatalog());
-    startPayment($order);
-    postRazorpayWebhook($this, capturedEvent(rzpPayment()))->assertOk();
-    $order->sellerOrders()->sole()->items()->update(['image_path' => 'https://staging.khilauna.com/storage/products/lamp-320.webp']);
-
-    $this->actingAs(paymentsStaff([AdminPermissions::ORDERS_VIEW]), 'admin')
-        ->get(route('admin.orders.show', $order))
-        ->assertOk()
-        ->assertSee('src="https://staging.khilauna.com/storage/products/lamp-320.webp"', false)
-        ->assertDontSee('/storage/https://', false)
-        ->assertSee('₹0 · Paid online')
-        ->assertDontSee('COD to Collect')
-        ->assertSee('Awaiting payment → Placed');
-});
-
 test('order item images work for full addresses and for older stored paths', function () {
     $item = new OrderItem;
 
@@ -839,29 +626,6 @@ function refusedRefund($test, array $fetchedRefund = []): array
 
     return $result + ['refund' => $refund->fresh()];
 }
-
-test('admin records a refund made in the Razorpay dashboard: checked with Razorpay, refunded, customer emailed', function () {
-    ['order' => $order, 'refund' => $refund, 'ctx' => $ctx] = refusedRefund($this, ['id' => 'rfnd_Dash123']);
-    expect($refund->status)->toBe(RefundStatus::Pending)->and($order->fresh()->paymentLabel())->toBe('Completed');
-
-    Livewire::actingAs(paymentsStaff([AdminPermissions::RETURNS_VIEW, AdminPermissions::REFUNDS_MANAGE]), 'admin')
-        ->test('pages::admin.refunds-index')
-        ->assertSeeHtml('data-test="record-gateway-refund"')
-        ->set("gatewayRefundId.{$refund->id}", 'rfnd_Dash123')
-        ->call('recordGatewayRefund', $refund->id);
-
-    Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/v1/refunds/rfnd_Dash123'));
-    expect($refund->fresh())
-        ->status->toBe(RefundStatus::Paid)
-        ->payout_method->toBe(CustomerRefund::METHOD_ORIGINAL)
-        ->gateway_refund_id->toBe('rfnd_Dash123')
-        ->upi_id->toBeNull()
-        ->and($order->fresh()->paymentLabel())->toBe('Refunded');
-    Mail::assertQueued(RefundStatusMail::class);
-
-    $this->actingAs($ctx['customer'])->get(route('orders.show', ['order' => $order->order_number]))
-        ->assertOk()->assertSeeHtml('data-test="order-payment-label">Refunded');
-});
 
 test('a Razorpay refund for another amount, another payment, or a failed one is refused', function (array $fetched, string $message) {
     ['refund' => $refund] = refusedRefund($this, $fetched);
@@ -907,33 +671,6 @@ test('a dashboard refund webhook for a smaller amount leaves the refund for admi
 
 // docs/prompts/order-alerts.md, R2: the customer's payment timeline
 
-test('the order page shows the payment story: paid, cancelled by you, refund started, refunded with a reference', function () {
-    ['order' => $order, 'refund' => $refund, 'ctx' => $ctx] = refusedRefund($this, ['id' => 'rfnd_Dash123']);
-    $page = fn () => $this->actingAs($ctx['customer'])->get(route('orders.show', ['order' => $order->order_number]))->assertOk();
-
-    $page()->assertSeeHtml('data-test="payment-timeline"')
-        ->assertSeeInOrder(['Paid ₹1,499 online', 'Order cancelled by you', 'Refund of ₹1,499 started', "We'll pay it to UPI:"])
-        ->assertDontSee('ravi@okbank');
-
-    app(CustomerRefundServiceInterface::class)->recordGatewayRefund($refund->id, 'rfnd_Dash123', Admin::factory()->create()->id);
-
-    $page()->assertSeeInOrder(['Paid ₹1,499 online', 'Order cancelled by you', 'Refund of ₹1,499 started', 'Refunded ₹1,499 to your original payment method'])
-        ->assertSee('Reference ••••ash123')
-        ->assertSee('Banks usually take 5–7 working days');
-});
-
-test('a refund Razorpay is still processing shows as being refunded, and the reference is never shown in full', function () {
-    fakeRazorpay(rzpPayment(), [], 'pending');
-    ['order' => $order, 'ctx' => $ctx] = cancelPaidOnlineOrder($this);
-
-    $this->actingAs($ctx['customer'])->get(route('orders.show', ['order' => $order->order_number]))->assertOk()
-        ->assertSeeInOrder(['Paid ₹1,499 online', 'Refund of ₹1,499 started', 'Being refunded to your original payment method'])
-        ->assertSee('Payment reference ••••')
-        ->assertDontSee('pay_1 ', false);
-});
-
-// docs/prompts/order-alerts.md, R3: the owner's order alerts
-
 function ownerAlerts(?array $kinds = null): void
 {
     OrderAlertSetting::create(['recipients' => ['owner@example.com'], 'kinds' => $kinds ?? array_keys(OrderAlerts::KINDS)]);
@@ -943,22 +680,6 @@ function alertSent(string $headline): bool
 {
     return Mail::queued(OrderAlertMail::class, fn ($m) => $m->hasTo('owner@example.com') && $m->headline === $headline)->isNotEmpty();
 }
-
-test('the owner hears about a paid order, its cancellation, and a refund Razorpay would not make by itself', function () {
-    ownerAlerts();
-    fakeRazorpay(rzpPayment(), [], 'processed', 400);
-    ['order' => $order, 'sellerOrder' => $sellerOrder] = cancelPaidOnlineOrder($this);
-
-    expect(alertSent('New order, paid online'))->toBeTrue()
-        ->and(alertSent('Package cancelled by the customer'))->toBeTrue()
-        ->and(alertSent('Refund needs your action'))->toBeTrue();
-
-    $mail = Mail::queued(OrderAlertMail::class, fn ($m) => $m->headline === 'Refund needs your action')->first();
-    $html = $mail->render();
-    expect($html)->toContain($order->order_number)
-        ->toContain(route('admin.orders.show', $order->id))
-        ->toContain('Never both');
-});
 
 test('the owner hears when a refund made in Razorpay is recorded as paid', function () {
     ownerAlerts();
@@ -983,26 +704,6 @@ test('without any alert address nothing is sent', function () {
     cancelPaidOnlineOrder($this);
 
     Mail::assertNotQueued(OrderAlertMail::class);
-});
-
-test('the admin order page lists every refund with its status and what to do, pending ones included', function () {
-    ['order' => $order, 'refund' => $refund] = refusedRefund($this, ['id' => 'rfnd_Dash123']);
-    $admin = paymentsStaff([AdminPermissions::ORDERS_VIEW, AdminPermissions::RETURNS_VIEW]);
-
-    $this->actingAs($admin, 'admin')->get(route('admin.orders.show', $order))->assertOk()
-        ->assertSeeHtml('data-test="order-refund"')
-        ->assertSee('Refund Pending')
-        ->assertSee('record the refund ID in Refunds')
-        ->assertSee('UPI: ra')
-        ->assertDontSee('ravi@okbank');
-
-    app(CustomerRefundServiceInterface::class)->recordGatewayRefund($refund->id, 'rfnd_Dash123', Admin::factory()->create()->id);
-
-    $this->actingAs($admin, 'admin')->get(route('admin.orders.show', $order))->assertOk()
-        ->assertSee('Refunded')
-        ->assertSee('Ref rfnd_Dash123')
-        ->assertSee('Original payment method')
-        ->assertDontSeeHtml('data-test="order-refund-todo"');
 });
 
 test('the owner hears when the customer adds or changes refund details, with the UPI masked', function () {
@@ -1115,40 +816,6 @@ test('admin sets the cancellation fee in payment settings; it starts switched of
 
 // ---- C2: cancelling after the free window keeps the gateway charge ----
 
-test('a customer cancelling after the free window is told the charge first, and refunded what they paid less it', function () {
-    ['order' => $order, 'sellerOrder' => $sellerOrder, 'payment' => $payment] = paidWithFee($this);
-    cancellationSettings(true, 60);
-    $customer = User::find($order->user_id);
-    $this->travelTo($payment->captured_at->addMinutes(61));
-
-    Livewire::actingAs($customer)->test('pages::storefront.order-show', ['order' => $order->order_number])
-        ->call('promptCancel', $sellerOrder->id)
-        ->assertSeeHtml('data-test="cancel-fee-warning"')->assertSee('₹35.38')->assertSee('₹1,463.62')
-        ->call('confirmCancel')
-        ->assertSee('less the payment gateway charge of ₹35.38');
-
-    $refund = CustomerRefund::where('source_type', OrderService::CANCELLATION_REFUND_SOURCE)->sole();
-    expect((int) $refund->amount_paise)->toBe(149900 - 3538)->and($refund->cancellation_fee_paise)->toBe(3538);
-    Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/payments/pay_1/refund') && (int) $r['amount'] === 146362);
-
-    $this->actingAs($customer)->get(route('orders.show', ['order' => $order->order_number]))->assertOk()
-        ->assertSee('Refund of ₹1,463.62 started')->assertSee('payment gateway charge kept ₹35.38');
-});
-
-test('inside the free window, or with the switch off, the customer gets everything back', function () {
-    ['order' => $order, 'sellerOrder' => $sellerOrder, 'payment' => $payment] = paidWithFee($this);
-    cancellationSettings(true, 60);
-    $customer = User::find($order->user_id);
-    $this->travelTo($payment->captured_at->addMinutes(30));
-
-    Livewire::actingAs($customer)->test('pages::storefront.order-show', ['order' => $order->order_number])
-        ->call('promptCancel', $sellerOrder->id)->assertSeeHtml('data-test="cancel-free"')->assertSee('Free cancellation until');
-    app(OrderService::class)->cancelSellerOrder($sellerOrder->fresh(), 'customer', $customer->id, 'Changed my mind');
-
-    $refund = CustomerRefund::sole();
-    expect((int) $refund->amount_paise)->toBe(149900)->and($refund->cancellation_fee_paise)->toBeNull();
-});
-
 test('the seller, admin or the system cancelling always refunds everything, even after the window', function (string $actor) {
     ['sellerOrder' => $sellerOrder, 'payment' => $payment] = paidWithFee($this);
     cancellationSettings(true, 0);
@@ -1185,38 +852,6 @@ test('the rule in one sentence, only while the fee is switched on', function () 
         ->and(CancellationFeeCalculator::window(30))->toBe('30 minutes')
         ->and(CancellationFeeCalculator::window(120))->toBe('2 hours')
         ->and(CancellationFeeCalculator::window(2880))->toBe('2 days');
-});
-
-test('checkout says the cancellation rule next to online payment before the customer pays', function () {
-    fakeRazorpay();
-    $ctx = rzpCatalog();
-    $intent = CheckoutIntent::create([
-        'user_id' => $ctx['customer']->id, 'source' => 'cart', 'status' => 'pending', 'expires_at' => now()->addMinutes(30),
-        'lines' => [['listing_id' => $ctx['listing']->id, 'qty' => 1, 'unit_price' => 149900, 'mrp' => 200000]],
-    ]);
-    $this->actingAs($ctx['customer']);
-
-    Livewire::test('pages::storefront.checkout-summary', ['intent' => $intent->id])->assertDontSeeHtml('data-test="checkout-cancel-policy"');
-
-    cancellationSettings(true, 60);
-    Livewire::test('pages::storefront.checkout-summary', ['intent' => $intent->id])
-        ->assertSeeHtml('data-test="checkout-cancel-policy"')->assertSee('Free cancellation for 1 hour after paying')->assertSee('Cancellation policy');
-});
-
-test('the order page counts down the free cancellation, then says what cancelling would keep', function () {
-    ['order' => $order, 'payment' => $payment] = paidWithFee($this);
-    cancellationSettings(true, 60);
-    $customer = User::find($order->user_id);
-    $page = fn () => $this->actingAs($customer)->get(route('orders.show', ['order' => $order->order_number]))->assertOk();
-
-    $this->travelTo($payment->captured_at->addMinutes(10));
-    $page()->assertSeeHtml('data-test="free-cancel-until"')->assertSee('Free cancellation until')->assertDontSeeHtml('data-test="cancel-fee-now"');
-
-    $this->travelTo($payment->captured_at->addMinutes(61));
-    $page()->assertSeeHtml('data-test="cancel-fee-now"')->assertSee('Cancelling now keeps the gateway charge of ₹35.38');
-
-    cancellationSettings(false);
-    $page()->assertDontSeeHtml('data-test="cancel-fee-now"')->assertDontSeeHtml('data-test="free-cancel-until"');
 });
 
 test('the confirmation email of an online order says until when cancelling is free', function () {
@@ -1289,49 +924,6 @@ test('packing the order captures the held payment and records the gateway fee', 
     postRazorpayWebhook($this, capturedEvent(rzpPayment()), eventId: 'evt_cap')->assertOk();
     expect($payment->fresh()->flag)->toBeNull()->and(CustomerRefund::count())->toBe(0);
     Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), '/refund'));
-});
-
-test('every package cancelled before capture: no gateway refund, the hold is released and the customer told', function () {
-    fakeRazorpay(rzpPayment());
-    holdOn();
-    cancellationSettings(true, 0); // even with the fee on: nothing was charged, so nothing is kept
-    ['order' => $order, 'payment' => $payment, 'ctx' => $ctx] = heldOrder($this);
-
-    app(OrderService::class)->cancelSellerOrder($order->sellerOrders()->sole(), 'customer', $ctx['customer']->id, 'Changed my mind');
-
-    Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), '/refund') || str_contains($r->url(), '/capture'));
-    $refund = CustomerRefund::sole();
-    expect($refund->status)->toBe(RefundStatus::Paid)->and($refund->payout_method)->toBe(CustomerRefund::METHOD_HOLD_RELEASED)
-        ->and((int) $refund->amount_paise)->toBe(149900)->and($refund->cancellation_fee_paise)->toBeNull()
-        ->and($payment->fresh()->hold_released_at)->not->toBeNull()->and($payment->fresh()->isHeld())->toBeFalse();
-
-    $this->actingAs($ctx['customer'])->get(route('orders.show', ['order' => $order->order_number]))->assertOk()
-        ->assertSee('Payment hold of ₹1,499 released')->assertSee('You were never charged for it');
-    expect((new RefundStatusMail($refund))->render())->toContain('was released')->not->toContain('Reference (UTR)');
-
-    // The hourly job never captures it
-    expect(app(HeldPaymentCapture::class)->run()['captured'])->toBe(0);
-});
-
-test('one package cancelled while held waits; it is refunded through Razorpay right after the other is packed', function () {
-    fakeRazorpay(rzpPayment('captured', 299800));
-    holdOn();
-    $ctx = rzpCatalog();
-    $second = rzpCatalog();
-    ['order' => $order] = heldOrder($this, [['listing_id' => $ctx['listing']->id, 'qty' => 1], ['listing_id' => $second['listing']->id, 'qty' => 1]], $ctx);
-    [$a, $b] = $order->sellerOrders()->orderBy('id')->get()->all();
-
-    app(OrderService::class)->cancelSellerOrder($a, 'customer', $ctx['customer']->id, 'Changed my mind');
-    $refund = CustomerRefund::sole();
-    expect($refund->status)->toBe(RefundStatus::Pending)->and($refund->gateway_status)->toBe('awaiting_capture');
-    Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), '/refund'));
-    $this->actingAs($ctx['customer'])->get(route('orders.show', ['order' => $order->order_number]))->assertOk()
-        ->assertSee('Refund will go out once your payment is confirmed');
-
-    app(OrderService::class)->transitionSellerOrderStatus($b->fresh(), SellerOrderStatus::Packed, 'seller', 1);
-    Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/capture') && (int) $r['amount'] === 299800);
-    Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/payments/pay_1/refund') && (int) $r['amount'] === 149900);
-    expect($refund->fresh()->status)->toBe(RefundStatus::Paid)->and($refund->fresh()->payout_method)->toBe(CustomerRefund::METHOD_ORIGINAL);
 });
 
 test('the hourly job captures a held payment that reached its time, even with nothing packed', function () {

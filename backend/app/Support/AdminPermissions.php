@@ -60,10 +60,6 @@ class AdminPermissions
 
     public const PAYOUTS_MANAGE = 'payouts.manage';
 
-    public const SHIPPING_VIEW = 'shipping.view';
-
-    public const SHIPPING_MANAGE = 'shipping.manage';
-
     public const BRANDING_VIEW = 'branding.view';
 
     public const BRANDING_MANAGE = 'branding.manage';
@@ -242,16 +238,6 @@ class AdminPermissions
                     'description' => 'Generate weekly disbursement batches, download bank CSVs, mark paid with UTR, and cancel batches.',
                 ],
             ],
-            'Shipping & Logistics' => [
-                self::SHIPPING_VIEW => [
-                    'label' => 'View Shipments & Carrier Settings',
-                    'description' => 'View shipments across sellers, tracking events, and carrier configuration.',
-                ],
-                self::SHIPPING_MANAGE => [
-                    'label' => 'Manage Shipping & Carriers',
-                    'description' => 'Switch active carrier, test API connections, manage seller pickup registrations, and trigger NDR actions.',
-                ],
-            ],
             'Branding & Settings' => [
                 self::BRANDING_VIEW => [
                     'label' => 'View Branding',
@@ -286,14 +272,14 @@ class AdminPermissions
                     'description' => 'Create, edit, pause, duplicate, and configure coupon scopes and limits.',
                 ],
             ],
-            'Returns & Claims' => [
+            'Refunds' => [
                 self::RETURNS_VIEW => [
-                    'label' => 'View Returns & Claims',
-                    'description' => 'View RTO condition reports, inspections, and courier claims.',
+                    'label' => 'View Refunds',
+                    'description' => 'View customer refunds and their status.',
                 ],
                 self::RETURNS_MANAGE => [
-                    'label' => 'Manage Returns & Claims',
-                    'description' => 'Decide RTO restock vs write-off, file claims, and handle partial delivery.',
+                    'label' => 'Manage Refunds',
+                    'description' => 'Act on customer refunds.',
                 ],
                 self::REFUNDS_MANAGE => [
                     'label' => 'Manage Refunds',

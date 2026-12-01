@@ -1,6 +1,5 @@
 <?php
 
-use App\Checkout\Models\CheckoutIntent;
 use App\Enums\BrandStatus;
 use App\Enums\ListingStatus;
 use App\Enums\ProductQcStatus;
@@ -270,52 +269,4 @@ test('the order stores the payment method it was placed with', function () {
     $order = app(OrderService::class)->place(paymentsPlaceData($ctx));
 
     expect($order->fresh()->payment_method)->toBe(PaymentMethod::CashOnDelivery);
-});
-
-test('checkout shows COD as unavailable above the limit and does not place the order', function () {
-    PaymentSetting::create(['cod_enabled' => true, 'cod_max_order_paise' => 100000, 'online_enabled' => false, 'mode' => 'test', 'pending_expiry_minutes' => 30]);
-    $ctx = paymentsCheckoutSetup();
-    $intent = CheckoutIntent::create([
-        'id' => (string) Str::ulid(),
-        'user_id' => $ctx['customer']->id,
-        'source' => 'cart',
-        'lines' => [['listing_id' => $ctx['listing']->id, 'qty' => 1]],
-        'status' => 'pending',
-        'expires_at' => now()->addMinutes(30),
-    ]);
-
-    $this->actingAs($ctx['customer']);
-
-    Livewire::test('pages::storefront.checkout-summary', ['intent' => $intent->id])
-        ->set('selectedAddressId', $ctx['address']->id)
-        ->assertSee('Cash on Delivery unavailable')
-        ->assertSee('Cash on Delivery is available on orders up to ₹1,000.')
-        ->assertSee('Payment Unavailable')
-        ->call('confirmOrder')
-        ->assertNoRedirect();
-
-    expect(Order::where('checkout_intent_id', $intent->id)->exists())->toBeFalse();
-});
-
-test('checkout offers COD within the limit and places the order', function () {
-    PaymentSetting::create(['cod_enabled' => true, 'cod_max_order_paise' => 500000, 'online_enabled' => false, 'mode' => 'test', 'pending_expiry_minutes' => 30]);
-    $ctx = paymentsCheckoutSetup();
-    $intent = CheckoutIntent::create([
-        'id' => (string) Str::ulid(),
-        'user_id' => $ctx['customer']->id,
-        'source' => 'cart',
-        'lines' => [['listing_id' => $ctx['listing']->id, 'qty' => 1]],
-        'status' => 'pending',
-        'expires_at' => now()->addMinutes(30),
-    ]);
-
-    $this->actingAs($ctx['customer']);
-
-    Livewire::test('pages::storefront.checkout-summary', ['intent' => $intent->id])
-        ->set('selectedAddressId', $ctx['address']->id)
-        ->assertSee('CONFIRM ORDER (Cash on Delivery)')
-        ->call('confirmOrder')
-        ->assertRedirect();
-
-    expect(Order::where('checkout_intent_id', $intent->id)->sole()->payment_method)->toBe(PaymentMethod::CashOnDelivery);
 });

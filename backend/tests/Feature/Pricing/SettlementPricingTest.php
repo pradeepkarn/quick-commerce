@@ -1,8 +1,6 @@
 <?php
 
 use App\Catalog\Models\SellerProductDeclaration;
-use App\Delivery\DeliveryChargeCalculator;
-use App\Delivery\Models\DeliveryChargeSetting;
 use App\Enums\BrandStatus;
 use App\Enums\ListingStatus;
 use App\Enums\ProductQcStatus;
@@ -35,9 +33,6 @@ use App\Pricing\Models\ListingPriceChange;
 use App\Pricing\SettlementPriceCalculator;
 use App\Settlements\Models\SellerOrderSettlement;
 use App\Shared\Enums\FeeScheduleStatus;
-use App\Shipping\Contracts\BoxShippingEstimatorInterface;
-use App\Shipping\Contracts\ShippingRateSourceInterface;
-use App\Shipping\Services\EkartRateSource;
 use App\Support\AdminPermissions;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
@@ -77,76 +72,6 @@ function pricingSchedule(): FeeSchedule
 
     return $schedule;
 }
-
-test('a small box goes on the cheapest plan for each destination, GST included', function () {
-    $box = app(BoxShippingEstimatorInterface::class)->estimate(20, 20, 5, 400);
-
-    expect($box->chargeableGrams)->toBe(400)->and($box->sizeDecides())->toBeFalse()
-        // Tiered is cheapest everywhere paid online: ₹28…₹71 + 18%
-        ->and(array_column($box->zones, 'prepaid'))->toBe([3304, 3540, 5074, 5782, 8378])
-        // COD: Tiered adds ₹30, so far away Flat (₹90, no COD charge) wins
-        ->and($box->zones['ne_jk']['cod'])->toBe(10620)
-        ->and($box->minPaise())->toBe(3304)->and($box->maxPaise())->toBe(10620)
-        ->and($box->averagePaise())->toBe(5216);
-});
-
-test('a large flat painting is charged by its size, and a thinner box costs less', function () {
-    $estimator = app(BoxShippingEstimatorInterface::class);
-    $box = $estimator->estimate(55, 70, 7, 1200);
-
-    // 55 × 70 × 7 ÷ 5000 = 5.39 kg: Flat ₹90 + 4 × ₹35 = ₹230 + 18%, anywhere
-    expect($box->volumetricGrams)->toBe(5390)->and($box->chargeableGrams)->toBe(5390)->and($box->sizeDecides())->toBeTrue()
-        ->and($box->minPaise())->toBe(27140)->and($box->maxPaise())->toBe(27140);
-
-    expect($estimator->estimate(55, 70, 3, 1200)->averagePaise())->toBe(14750);
-});
-
-test('another courier plugs in as a rate source; a same-day partner never counts towards the price', function () {
-    $cheap = new class implements ShippingRateSourceInterface
-    {
-        public function service(): string
-        {
-            return self::STANDARD;
-        }
-
-        public function name(): string
-        {
-            return 'Cheap courier';
-        }
-
-        public function cheapestPaise(int $chargeableGrams, string $zone, bool $isCod, int $invoicePaise): ?int
-        {
-            return $zone === 'roi' ? 1000 : null;
-        }
-    };
-    $sameDay = new class implements ShippingRateSourceInterface
-    {
-        public function service(): string
-        {
-            return self::SAME_DAY;
-        }
-
-        public function name(): string
-        {
-            return 'Same day';
-        }
-
-        public function cheapestPaise(int $chargeableGrams, string $zone, bool $isCod, int $invoicePaise): ?int
-        {
-            return $zone === 'local' ? 100 : null;
-        }
-    };
-    app()->instance('test.cheap', $cheap);
-    app()->instance('test.same-day', $sameDay);
-    config()->set('shipping.rate_sources', [EkartRateSource::class, 'test.cheap', 'test.same-day']);
-
-    $estimator = app(BoxShippingEstimatorInterface::class);
-    $standard = $estimator->estimate(20, 20, 5, 400);
-    expect($standard->zones['roi']['prepaid'])->toBe(1180)->and($standard->zones['local']['prepaid'])->toBe(3304);
-
-    $quick = $estimator->estimate(20, 20, 5, 400, service: ShippingRateSourceInterface::SAME_DAY);
-    expect(array_keys($quick->zones))->toBe(['local'])->and($quick->zones['local']['prepaid'])->toBe(118);
-});
 
 test('what the seller wants in the bank becomes the lowest whole-rupee customer price that pays it', function () {
     pricingSchedule();
@@ -363,16 +288,6 @@ test('one invoice: the seller sells at the whole price and pays Khilauna\'s flat
 
     $settlement = SellerOrderSettlement::where('seller_order_id', $item->seller_order_id)->sole();
     expect($settlement->gross_amount)->toBe(66200)->and($settlement->net_payout)->toBe($snapshot->net_payout);
-});
-
-test('once live, delivery is free everywhere and the delivery charge cannot add a second shipping', function () {
-    ['listing' => $listing, 'product' => $product, 'variant' => $variant] = f2Shop();
-    DeliveryChargeSetting::query()->firstOrNew()->fill(['enabled' => true])->save();
-    expect((new DeliveryChargeCalculator)->enabled())->toBeTrue();
-
-    config()->set('pricing.live', true);
-    expect((new DeliveryChargeCalculator)->enabled())->toBeFalse();
-    $this->get(route('product.show', ['slug' => $product->slug, 'upid' => $variant->upid]))->assertOk()->assertSee('Free delivery');
 });
 
 test('a customer refund gives back the whole price, and the seller\'s credit note covers the whole invoice', function () {

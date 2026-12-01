@@ -26,7 +26,7 @@
     $helpUrl = match ($audience) {
         'seller' => route('seller.dashboard'),
         'admin' => route('admin.dashboard'),
-        default => route('support.index'),
+        default => route('content.page', ['slug' => 'contact-us']),
     };
     $helpLabel = match ($audience) {
         'seller' => 'Seller Center',

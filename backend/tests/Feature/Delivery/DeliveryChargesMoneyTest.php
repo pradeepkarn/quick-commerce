@@ -96,18 +96,6 @@ function deliveryRefund(SellerOrder $so, array $units, bool $withDelivery, strin
     return CustomerRefund::findOrFail($dto->id);
 }
 
-test('the package is taxed for delivery like its principal item and shows it on the invoice', function () {
-    ['sellerOrder' => $so, 'seller' => $seller] = deliveryPackage();
-
-    expect($so->customerTotalPaise())->toBe(72900)
-        ->and($so->deliveryTax())->toBe(['rate' => 18.0, 'hsn' => '9503'])
-        ->and($so->deliveryGstPaise())->toBe(1510); // ₹99 − ₹99 / 1.18
-
-    $this->actingAs($seller)->get(route('seller.orders.invoice', $so->id))->assertOk()
-        ->assertSee('data-test="invoice-delivery"', false)->assertSee('Delivery charges')
-        ->assertSeeInOrder(['Invoice total', '₹729.00']);
-});
-
 test('cash on delivery collects the items and the delivery charge', function () {
     ['sellerOrder' => $so] = deliveryPackage(PaymentMethod::CashOnDelivery, SellerOrderStatus::Packed);
 

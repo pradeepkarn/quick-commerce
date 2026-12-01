@@ -17,7 +17,6 @@ export default withMermaid(
         head: [['meta', { name: 'robots', content: 'noindex, nofollow' }]],
 
         // Carrier API specs and Postman collections are reference files, not pages
-        srcExclude: ['carriers/**'],
 
         // Source-file links leave the site (see the rewrite below); everything else must resolve
         ignoreDeadLinks: [/^(\.\.\/)+(app|tests|config|database|resources|routes|bootstrap)\//],
@@ -100,7 +99,6 @@ export default withMermaid(
                         { text: 'Developer docs', link: '/prompts/docs' },
                         { text: 'Payments', link: '/prompts/payments' },
                         { text: 'Product declarations', link: '/prompts/product-declarations' },
-                        { text: 'Returns phase B', link: '/prompts/returns-phase-b' },
                         { text: 'Search', link: '/prompts/search' },
                         { text: 'SEO admin', link: '/prompts/seo-admin' },
                         { text: 'Support', link: '/prompts/support' },

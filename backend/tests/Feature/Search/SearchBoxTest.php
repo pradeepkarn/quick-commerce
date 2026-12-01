@@ -2,32 +2,6 @@
 
 use App\Search\Contracts\SearchSuggestionsInterface;
 use Illuminate\Support\Facades\Cache;
-use Livewire\Livewire;
-
-test('typing shows scope, category and product suggestions', function () {
-    makeSearchableProduct(['title' => 'Galaxy Nova Phone', 'vertical' => 'Smartphone', 'category' => 'Mobiles', 'selling_price' => 2499900]);
-    makeSearchableProduct(['title' => 'Phone Stand', 'vertical' => 'Phone Accessories', 'category' => 'Mobiles']);
-
-    Livewire::test('search-box')
-        ->set('query', 'phone')
-        ->assertSee('Galaxy Nova Phone')
-        ->assertSee('₹24,999')
-        ->assertSee('Phone Accessories')
-        ->assertSee(route('products.index', ['q' => 'phone', 'vertical' => 'smartphone']));
-});
-
-test('suggestions start at the minimum length and not for a prefilled query', function () {
-    makeSearchableProduct(['title' => 'Galaxy Nova Phone']);
-
-    Livewire::withQueryParams(['q' => 'galaxy'])
-        ->test('search-box')
-        ->assertSet('query', '')
-        ->assertDontSee('Galaxy Nova Phone')
-        ->set('query', 'g')
-        ->assertDontSee('Galaxy Nova Phone')
-        ->set('query', 'ga')
-        ->assertSee('Galaxy Nova Phone');
-});
 
 test('cached suggestions hold no prices, so product prices stay live', function () {
     $product = makeSearchableProduct(['title' => 'Galaxy Nova Phone', 'selling_price' => 2499900]);

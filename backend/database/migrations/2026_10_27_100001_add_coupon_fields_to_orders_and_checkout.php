@@ -24,10 +24,6 @@ return new class extends Migration
             $table->unsignedBigInteger('coupon_discount_amount')->default(0)->after('line_total');
             $table->string('coupon_funded_by', 20)->nullable()->after('coupon_discount_amount');
         });
-
-        Schema::table('checkout_intents', function (Blueprint $table) {
-            $table->string('coupon_code', 32)->nullable()->after('lines');
-        });
     }
 
     /**
@@ -35,10 +31,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('checkout_intents', function (Blueprint $table) {
-            $table->dropColumn('coupon_code');
-        });
-
         Schema::table('order_items', function (Blueprint $table) {
             $table->dropColumn(['coupon_discount_amount', 'coupon_funded_by']);
         });

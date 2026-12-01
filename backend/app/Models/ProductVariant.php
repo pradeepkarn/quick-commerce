@@ -174,8 +174,10 @@ class ProductVariant extends Model
             return true;
         }
 
-        if (Schema::hasTable('cart_items') && DB::table('cart_items')->where('product_variant_id', $this->id)->exists()) {
-            return true;
+        foreach (['customer_order_items', 'customer_cart_items'] as $table) {
+            if (Schema::hasTable($table) && DB::table($table)->where('product_variant_id', $this->id)->exists()) {
+                return true;
+            }
         }
 
         return false;

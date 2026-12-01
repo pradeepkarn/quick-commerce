@@ -12,12 +12,10 @@ use App\Payments\PaymentsServiceProvider;
 use App\Pricing\PricingServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\FortifyServiceProvider;
-use App\Returns\ReturnsServiceProvider;
 use App\Reviews\ReviewsServiceProvider;
 use App\Search\SearchServiceProvider;
 use App\Sellers\SellersServiceProvider;
 use App\Settlements\SettlementsServiceProvider;
-use App\Shipping\ShippingServiceProvider;
 
 return [
     AppServiceProvider::class,
@@ -29,8 +27,6 @@ return [
     PricingServiceProvider::class,
     SellersServiceProvider::class,
     SettlementsServiceProvider::class,
-    ShippingServiceProvider::class,
-    ReturnsServiceProvider::class,
     BrandingServiceProvider::class,
     ContentServiceProvider::class,
     CouponsServiceProvider::class,

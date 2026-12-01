@@ -1,7 +1,5 @@
 <?php
 
-use App\Checkout\Models\CheckoutIntent;
-use App\Checkout\Services\CheckoutIntentService;
 use App\Coupons\Contracts\CouponEvaluatorInterface;
 use App\Coupons\DTOs\CartContext;
 use App\Coupons\DTOs\CartLineContext;
@@ -170,58 +168,6 @@ test('order placement with coupon applies discount, snapshots on items, and sati
         ->and($redemption->coupon_id)->toBe($coupon->id)
         ->and($redemption->discount_amount)->toBe(16000)
         ->and($redemption->order_reference)->toBe($order->order_number);
-});
-
-test('cart mutation dropping below min spend removes coupon from checkout intent', function () {
-    $catalog = setupCouponCheckoutCatalog();
-    $listing = $catalog['listing'];
-
-    $customer = User::factory()->create();
-
-    // Coupon with minimum spend of ₹1,000 (100,000 paise)
-    $coupon = Coupon::create([
-        'code' => 'MIN1000',
-        'name' => 'Min 1000',
-        'status' => CouponStatus::Active,
-        'discount_type' => DiscountType::Fixed,
-        'discount_value' => 20000,
-        'min_order_amount' => 100000,
-        'funded_by' => CouponFundedBy::Platform,
-    ]);
-
-    $checkoutService = app(CheckoutIntentService::class);
-
-    // Create intent with 2 units of ₹800 = ₹1,600 (meets ₹1,000 threshold)
-    $intent = CheckoutIntent::create([
-        'user_id' => $customer->id,
-        'source' => 'cart',
-        'lines' => [
-            [
-                'listing_id' => $listing->id,
-                'qty' => 2,
-                'unit_price' => 80000,
-            ],
-        ],
-        'status' => 'pending',
-        'coupon_code' => 'MIN1000',
-        'expires_at' => now()->addMinutes(30),
-    ]);
-
-    // 1st evaluation with 2 units: valid!
-    $eval1 = $checkoutService->evaluateIntent($intent);
-    expect($eval1['summary']['coupon_discount'])->toBe(20000)
-        ->and($eval1['coupon_revoked'])->toBeFalse()
-        ->and($intent->fresh()->coupon_code)->toBe('MIN1000');
-
-    // User reduces quantity to 1 unit = ₹800 (now below ₹1,000 threshold!)
-    $checkoutService->updateLineQty($intent, $listing->id, 1);
-
-    // 2nd evaluation: coupon becomes invalid, is removed, and revoked info returned
-    $eval2 = $checkoutService->evaluateIntent($intent);
-    expect($eval2['coupon_revoked'])->toBeTrue()
-        ->and($eval2['coupon_revoked_reason'])->toContain("Coupon 'MIN1000' was removed")
-        ->and($eval2['summary']['coupon_discount'])->toBe(0)
-        ->and($intent->fresh()->coupon_code)->toBeNull();
 });
 
 test('cancelling seller order releases allocated coupon discount back to redemption', function () {

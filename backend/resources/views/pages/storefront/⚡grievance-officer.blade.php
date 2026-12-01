@@ -87,7 +87,7 @@ new #[Layout('layouts.storefront')] class extends Component {
     <div class="space-y-3 rounded-2xl border border-zinc-200 bg-white p-6 text-sm text-zinc-700 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
         <h2 class="text-base font-bold text-zinc-900 dark:text-white">How to raise a complaint</h2>
         <ol class="list-decimal space-y-1.5 pl-5">
-            <li>Sign in and open <a href="{{ route('support.create') }}" class="font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400">Help &amp; Support</a>, choose the topic and the order, and describe the problem. You get a ticket number straight away.</li>
+            <li>Sign in and open <a href="{{ route('content.page', ['slug' => 'contact-us']) }}" class="font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400">Help &amp; Support</a>, choose the topic and the order, and describe the problem. You get a ticket number straight away.</li>
             <li>If you are not satisfied with the resolution, write to the Grievance Officer with your ticket number.</li>
         </ol>
         <p>We acknowledge every complaint within <strong>48 hours</strong> and resolve it within <strong>one month</strong> of receiving it.</p>

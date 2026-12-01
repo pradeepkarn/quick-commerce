@@ -44,7 +44,7 @@ class CustomerOrderConfirmationMail extends Mailable implements ShouldQueue
             view: 'emails.customer-order-confirmation',
             with: [
                 'order' => $this->order,
-                'viewUrl' => route('orders.show', ['order' => $this->order->order_number]),
+                'viewUrl' => route('home'),
                 'cancelLine' => $this->cancelLine(),
             ],
         );

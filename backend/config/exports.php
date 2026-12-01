@@ -4,8 +4,6 @@ use App\Orders\Exports\GstHsnReport;
 use App\Orders\Exports\GstSalesReport;
 use App\Orders\Exports\OrdersReport;
 use App\Orders\Exports\TcsReport;
-use App\Returns\Exports\ReturnsReport;
-use App\Returns\Exports\RtoReport;
 use App\Settlements\Exports\LedgerReport;
 use App\Settlements\Exports\PayoutsReport;
 use App\Settlements\Exports\SettlementsReport;
@@ -26,8 +24,6 @@ return [
         'payouts' => PayoutsReport::class,
         'ledger' => LedgerReport::class,
         'orders' => OrdersReport::class,
-        'returns' => ReturnsReport::class,
-        'rto' => RtoReport::class,
         'gst_sales' => GstSalesReport::class,
         'gst_hsn' => GstHsnReport::class,
         'tcs' => TcsReport::class,

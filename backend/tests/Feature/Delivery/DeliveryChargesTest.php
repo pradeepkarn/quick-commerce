@@ -1,6 +1,5 @@
 <?php
 
-use App\Checkout\Services\CheckoutIntentService;
 use App\Delivery\DeliveryChargeCalculator;
 use App\Delivery\DeliveryLine;
 use App\Delivery\Models\DeliveryChargeSetting;
@@ -22,16 +21,10 @@ use App\Models\Vertical;
 use App\Orders\DTOs\PlaceOrderData;
 use App\Orders\Models\Order;
 use App\Orders\Services\OrderService;
-use App\Services\CartService;
 use App\Services\UpidGenerator;
-use App\Settlements\Enums\LedgerEntryType;
-use App\Settlements\Models\SellerLedgerEntry;
-use App\Settlements\Models\SellerOrderSettlement;
-use App\Support\AdminPermissions;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
-use Spatie\Permission\Models\Role;
 
 // docs/prompts/delivery-charges.md (D1)
 
@@ -122,47 +115,11 @@ test('packages pay by weight, free delivery covers light parcels only, heavy ite
     expect($calc->total([deliveryLine(165, 200, package: 'a'), deliveryLine(600, 800, package: 'b')]))->toBe(9900);
 });
 
-test('with the switch off every package is free, as before', function () {
-    $calc = new DeliveryChargeCalculator;
-
-    expect($calc->enabled())->toBeFalse()
-        ->and($calc->total([deliveryLine(165, 200), deliveryLine(10, 9000, heavy: true, package: 'b')]))->toBe(0);
-
-    [$eval, $order] = deliveryCheckout([deliveryListing(165, 0.2)]);
-    expect($eval['summary']['delivery_charge'])->toBe(0)->and($eval['summary']['payable_total'])->toBe(16500)
-        ->and($order->delivery_fee)->toBe(0)->and($order->grand_total)->toBe(16500);
-});
-
 test('the size weight counts when it is more than the packed weight', function () {
     $variant = new ProductVariant(['weight' => 0.2, 'dimensions' => ['length' => 30, 'width' => 20, 'height' => 10]]);
     expect(DeliveryChargeCalculator::unitGrams($variant))->toBe(1200)
         ->and(DeliveryChargeCalculator::unitGrams(new ProductVariant(['weight' => 0.2])))->toBe(200)
         ->and(DeliveryChargeCalculator::unitGrams(new ProductVariant))->toBe(500);
-});
-
-test('checkout and the placed order charge the same delivery, per seller package', function () {
-    deliveryOn();
-    $lamp = deliveryListing(165, 0.2, 'Giftkidukan');
-    $toys = deliveryListing(600, 0.8, 'Hero Toys');
-
-    [$eval, $order] = deliveryCheckout([$lamp, $toys]);
-
-    expect($eval['summary']['delivery_charge'])->toBe(9900)
-        ->and($eval['summary']['payable_total'])->toBe(16500 + 60000 + 9900)
-        ->and(collect($eval['summary']['delivery_packages'])->firstWhere('seller_name', 'Giftkidukan')['add_for_free'])->toBe(33400);
-
-    expect($order->delivery_fee)->toBe(9900)->and($order->grand_total)->toBe(86400);
-    $packages = $order->sellerOrders()->withoutGlobalScopes()->get()->keyBy('seller_profile_id');
-    expect($packages[$lamp->seller_profile_id]->delivery_fee)->toBe(9900)
-        ->and($packages[$lamp->seller_profile_id]->grand_total)->toBe(16500) // the package's own total stays the items (D2)
-        ->and($packages[$toys->seller_profile_id]->delivery_fee)->toBe(0);
-
-    // D2: the lamp seller's settlement carries the delivery charge, less TCS and TDS
-    $settlement = SellerOrderSettlement::forSellerOrder((string) $packages[$lamp->seller_profile_id]->id)->first();
-    if ($settlement !== null) {
-        expect(SellerLedgerEntry::where('seller_order_id', $settlement->seller_order_id)->where('type', LedgerEntryType::DeliveryCharge)->value('amount'))->toBe(9900)
-            ->and($settlement->gross_amount)->toBe(16500 + 9900);
-    }
 });
 
 test('an order is refused if delivery changed since checkout showed the total', function () {
@@ -176,50 +133,6 @@ test('an order is refused if delivery changed since checkout showed the total', 
     )))->toThrow(DomainException::class, 'Price has changed');
 });
 
-test('the cart and checkout show the delivery charge and how much more brings free delivery', function () {
-    deliveryOn();
-    $lamp = deliveryListing(165, 0.2, 'Giftkidukan');
-    [$user] = deliveryCustomer();
-    $this->actingAs($user);
-
-    app(CartService::class)->add($lamp->id, 1);
-    $view = app(CartService::class)->view();
-    expect($view['delivery_charge'])->toBe(9900)->and($view['payable_total'])->toBe(26400);
-
-    Livewire::test('pages::storefront.cart')
-        ->assertSeeHtml('data-test="delivery-charge-total"')->assertSee('₹99')
-        ->assertSee('Add ₹334 more for free delivery')->assertSee('₹264');
-
-    $service = app(CheckoutIntentService::class);
-    $intent = $service->createFromCart($user, [$service->buildLineSnapshot($lamp, 1)]);
-    Livewire::test('pages::storefront.checkout-summary', ['intent' => $intent->id])
-        ->assertSeeHtml('data-test="delivery-charge-total"')->assertSee('₹264');
-});
-
-test('admin sets the delivery charges and sees what packages would pay', function () {
-    $admin = Admin::factory()->create(['is_active' => true]);
-    $role = Role::findOrCreate('Shipping '.uniqid(), 'admin');
-    $role->givePermissionTo([AdminPermissions::SHIPPING_VIEW, AdminPermissions::SHIPPING_MANAGE]);
-    $admin->assignRole($role);
-
-    Livewire::actingAs($admin->fresh(), 'admin')->test('pages::admin.delivery-charges')
-        ->assertSeeHtml('data-test="delivery-examples"')->assertSee('₹99')
-        ->set('first_slab_rupees', '79')->assertSee('₹79')
-        ->set('second_slab_grams', '400')->call('save')->assertHasErrors('second_slab_grams')
-        ->set('second_slab_grams', '1000')->set('enabled', true)->set('free_above_rupees', '')->call('save')->assertHasNoErrors();
-
-    $s = DeliveryChargeSetting::current();
-    expect($s->enabled)->toBeTrue()->and($s->first_slab_paise)->toBe(7900)->and($s->free_above_paise)->toBeNull();
-    expect((new DeliveryChargeCalculator)->forPackage('p', [deliveryLine(5000, 800)])->chargePaise)->toBe(12900); // never free
-
-    // Viewing needs shipping.view; saving needs shipping.manage
-    $viewer = Admin::factory()->create(['is_active' => true]);
-    $viewRole = Role::findOrCreate('Ship view '.uniqid(), 'admin');
-    $viewRole->givePermissionTo([AdminPermissions::SHIPPING_VIEW]);
-    $viewer->assignRole($viewRole);
-    Livewire::actingAs($viewer->fresh(), 'admin')->test('pages::admin.delivery-charges')->call('save')->assertForbidden();
-});
-
 test('a vertical can be marked heavy', function () {
     $admin = Admin::factory()->create(['is_active' => true]);
     $admin->assignRole('Super Admin');
@@ -230,15 +143,4 @@ test('a vertical can be marked heavy', function () {
         ->call('openEditModal', $vertical->id)->set('is_heavy', true)->call('saveVertical')->assertHasNoErrors();
 
     expect($vertical->fresh()->is_heavy)->toBeTrue();
-});
-
-test('the product page shows what delivery costs', function () {
-    $listing = deliveryListing(165, 0.2);
-    $product = $listing->variant->product;
-
-    $url = route('product.show', ['slug' => $product->slug, 'upid' => $listing->variant->upid]);
-    $this->get($url)->assertOk()->assertDontSee('data-test="product-delivery-note"', false);
-
-    DeliveryChargeSetting::query()->firstOrNew()->fill(['enabled' => true])->save();
-    $this->get($url)->assertOk()->assertSee('Delivery ₹99 · free on ₹499+ from this seller');
 });

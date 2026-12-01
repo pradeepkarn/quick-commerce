@@ -38,7 +38,7 @@ test('approved seller can view seller dashboard overview', function () {
     $response->assertOk()
         ->assertSee('Mega Toy Mart')
         ->assertSee('Store Active and Approved')
-        ->assertSee('Switch to customer');
+        ->assertDontSee('Switch to customer');
 });
 
 test('approved seller can edit store profile; slug, PAN and pickup address stay locked', function () {
@@ -89,17 +89,13 @@ test('the payout settings page shows the bank account masked and explains how to
         ->assertDontSeeHtml('data-test="bank-pending-check"');
 });
 
-test('dashboard navigation displays switch links according to role', function () {
+test('the web dashboard sends sellers to their panel and everyone else to apply', function () {
     $customer = User::factory()->create();
 
-    $response = $this->actingAs($customer)->get(route('dashboard'));
-    $response->assertOk()
-        ->assertSee('Become a seller');
+    $this->actingAs($customer)->get(route('dashboard'))->assertRedirect(route('seller.apply'));
 
     $seller = User::factory()->create();
     SellerProfile::factory()->approved()->create(['user_id' => $seller->id]);
 
-    $response2 = $this->actingAs($seller)->get(route('dashboard'));
-    $response2->assertOk()
-        ->assertSee('Switch to seller');
+    $this->actingAs($seller)->get(route('dashboard'))->assertRedirect(route('seller.dashboard'));
 });

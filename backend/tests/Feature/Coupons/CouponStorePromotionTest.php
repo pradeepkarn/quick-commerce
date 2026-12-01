@@ -21,16 +21,6 @@ function promoCoupon(array $attributes = []): Coupon
     ]);
 }
 
-test('the featured coupon shows in a bar on store pages while coupons are on', function () {
-    config(['coupons.enabled' => true]);
-    promoCoupon();
-
-    $this->get('/')->assertOk()
-        ->assertSeeHtml('data-test="coupon-promo-bar"')
-        ->assertSee('WELCOME10')
-        ->assertSee('10% off your first order on orders above ₹299');
-});
-
 test('nothing shows for a coupon that cannot be used', function (array $attributes) {
     config(['coupons.enabled' => true]);
     promoCoupon($attributes);
@@ -49,17 +39,6 @@ test('switched off: no bar even with a featured coupon', function () {
     promoCoupon();
 
     $this->get('/')->assertOk()->assertDontSeeHtml('data-test="coupon-promo-bar"');
-});
-
-test('one coupon is promoted at a time, with the admin message when given', function () {
-    config(['coupons.enabled' => true]);
-    $first = promoCoupon();
-    $second = promoCoupon(['code' => 'LAMP50', 'discount_type' => DiscountType::Fixed, 'discount_value' => 5000, 'first_order_only' => false, 'min_order_amount' => 49900, 'promo_text' => '₹50 off any lamp above ₹499']);
-
-    expect($first->fresh()->featured)->toBeFalse()
-        ->and(Coupon::featuredNow()?->id)->toBe($second->id)
-        ->and($second->storeMessage())->toBe('₹50 off any lamp above ₹499');
-    $this->get('/')->assertSee('LAMP50')->assertDontSee('WELCOME10');
 });
 
 test('an admin promotes a coupon from the coupon form, and can stop it', function () {

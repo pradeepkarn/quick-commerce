@@ -2,11 +2,8 @@
 
 use App\Catalog\Models\SellerProductDeclaration;
 use App\Enums\NetQuantityUnit;
-use App\Models\Admin;
 use App\Models\CustomerAddress;
-use App\Models\Listing;
 use App\Models\Product;
-use App\Models\SellerProfile;
 use App\Models\User;
 use App\Orders\DTOs\PlaceOrderData;
 use App\Orders\Models\OrderItem;
@@ -80,65 +77,6 @@ test('unit sale price is left out without a usable net quantity', function () {
         ->and(NetQuantityUnit::unitSalePrice(100000, '5', null))->toBeNull();
 });
 
-test('the product page shows the country of origin and the full declarations', function () {
-    $product = declaredProduct([
-        'country_of_origin' => 'VN',
-        'importer_name' => 'Asha Imports',
-        'importer_address' => '12 Market Road, Pune',
-        'packer_name' => 'Quick Pack',
-        'packer_address' => '4 Dock Lane, Thane',
-    ]);
-
-    declaredProductPage($product)
-        ->assertSee('Country of origin:')
-        ->assertSee('Manufacturing, packaging and import info')
-        ->assertSee('Pull along toy')
-        ->assertSee('1 N')
-        ->assertSee('MRP (inclusive of all taxes)')
-        ->assertSee('₹800.00')
-        ->assertSee('₹800.00 per piece')
-        ->assertSee('Vietnam')
-        ->assertSee('Toy Works Pvt Ltd, Plot 42, MIDC Industrial Area, Mumbai 400093')
-        ->assertSee('Quick Pack, 4 Dock Lane, Thane')
-        ->assertSee('Asha Imports, 12 Market Road, Pune')
-        ->assertSee('Consumer care')
-        ->assertSee(brand_name().' customer support')
-        ->assertDontSee('care@toyworks.example')
-        ->assertDontSee('1800 000 0000');
-});
-
-test('an undeclared listing shows what is known and leaves out the rest', function () {
-    $product = makeSearchableProduct(['title' => 'Wooden Train', 'mrp' => 80000]);
-    $product->forceFill(['generic_name' => 'Pull along toy', 'net_quantity' => 1, 'net_quantity_unit' => NetQuantityUnit::Count])->save();
-
-    declaredProductPage($product)
-        ->assertSee('Pull along toy')
-        ->assertSee('₹800.00 per piece')
-        ->assertDontSee('Country of origin')
-        ->assertDontSee('Manufacturer')
-        ->assertSee(brand_name().' customer support');
-});
-
-test('the declarations belong to the seller whose listing is shown', function () {
-    $product = declaredProduct(['manufacturer_name' => 'Costlier Seller Maker']);
-    $other = SellerProfile::factory()->create(['status' => 'approved']);
-    $listing = $product->listings()->first();
-
-    Listing::factory()->create([
-        'product_variant_id' => $listing->product_variant_id,
-        'seller_profile_id' => $other->id,
-        'status' => 'active',
-        'mrp' => $listing->mrp,
-        'selling_price' => (int) $listing->selling_price - 1000,
-        'stock' => 5,
-    ]);
-    SellerProductDeclaration::factory()->create(['seller_profile_id' => $other->id, 'product_id' => $product->id, 'manufacturer_name' => 'Cheaper Seller Maker']);
-
-    declaredProductPage($product)
-        ->assertSee('Cheaper Seller Maker')
-        ->assertDontSee('Costlier Seller Maker');
-});
-
 test('an order keeps what was declared, and later changes do not touch it', function () {
     $product = declaredProduct(['country_of_origin' => 'CN', 'importer_name' => 'Asha Imports', 'bis_licence' => 'CM/L-1234567']);
     orderOf($product);
@@ -164,22 +102,4 @@ test('an order of an undeclared product records that nothing was declared', func
 
     expect(OrderItem::sole()->declaration['country_of_origin'])->toBeNull()
         ->and(OrderItem::sole()->declaration['declared_at'])->toBeNull();
-});
-
-test('customers do not see the snapshot, and staff do', function () {
-    $product = declaredProduct(['country_of_origin' => 'CN', 'importer_name' => 'Asha Imports']);
-    orderOf($product);
-    $order = OrderItem::sole()->sellerOrder->order;
-
-    Livewire::actingAs(Admin::factory()->superAdmin()->create(), 'admin')
-        ->test('pages::admin.orders-show', ['order' => $order])
-        ->assertSee('Declared when ordered')
-        ->assertSee('China')
-        ->assertSee('Asha Imports');
-
-    Livewire::actingAs(User::findOrFail($order->user_id))
-        ->test('pages::storefront.order-show', ['order' => $order->order_number])
-        ->assertSee('Wooden Train')
-        ->assertDontSee('Declared when ordered')
-        ->assertDontSee('Asha Imports');
 });

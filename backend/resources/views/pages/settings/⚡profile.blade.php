@@ -136,7 +136,7 @@ new #[Title('Profile settings')] class extends Component {
         @elseif (! config('app.account_self_delete'))
             <p class="mt-10 text-sm text-zinc-600 dark:text-zinc-400" data-test="delete-account-ask">
                 {{ __('Want your account deleted?') }}
-                <a href="{{ route('support.create') }}" wire:navigate class="font-semibold text-zinc-900 underline dark:text-white">{{ __('Contact support') }}</a>
+                <a href="{{ route('content.page', ['slug' => 'contact-us']) }}" wire:navigate class="font-semibold text-zinc-900 underline dark:text-white">{{ __('Contact support') }}</a>
             </p>
         @endif
     </x-pages::settings.layout>

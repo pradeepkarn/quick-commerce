@@ -1,7 +1,5 @@
 <?php
 
-use App\Helpdesk\Enums\MessageAuthor;
-use App\Helpdesk\Enums\RequesterType;
 use App\Helpdesk\Enums\TicketCategory;
 use App\Helpdesk\Enums\TicketStatus;
 use App\Helpdesk\Models\SupportTicket;
@@ -37,52 +35,6 @@ test('anonymity guard blocks contact details and the other side\'s identity', fu
         ->and($guard->problems('Order KH-20261025-OL3MKL, ₹1,299, pincode 560001', $customer))->toBe([]);
 });
 
-test('staff ask the seller: seller ticket opened anonymously and customer ticket waits on the seller', function () {
-    $s = relayScenario();
-    $photoRef = $s['ticket']->messages()->first()->id.':0';
-
-    Livewire::actingAs($s['admin'], 'admin')
-        ->test('pages::admin.support-show', ['ticket' => $s['ticket']->ticket_number])
-        ->call('startAsking')
-        ->assertSet('askSellerOrderId', $s['sellerOrder']->id)
-        ->set('askBody', 'The customer reports size L instead of M. Do you have M in stock?')
-        ->set('askAttachments', [$photoRef])
-        ->call('askSeller')
-        ->assertHasNoErrors();
-
-    $customerTicket = $s['ticket']->fresh();
-    $sellerTicket = $customerTicket->linkedTicket;
-
-    expect($customerTicket->status)->toBe(TicketStatus::AwaitingSeller)
-        ->and($sellerTicket->requester_type)->toBe(RequesterType::Seller)
-        ->and($sellerTicket->user_id)->toBe($s['seller']->id)
-        ->and($sellerTicket->linked_ticket_id)->toBe($customerTicket->id)
-        ->and($sellerTicket->status)->toBe(TicketStatus::Pending)
-        ->and($sellerTicket->reply_due_at)->not->toBeNull();
-
-    $first = $sellerTicket->messages()->where('is_internal', false)->sole();
-    expect($first->author_type)->toBe(MessageAuthor::Staff)
-        ->and($first->attachments[0]['name'])->toBe('attachment-1.jpg');
-    Storage::disk('local')->assertExists($first->attachments[0]['path']);
-
-    // The seller sees only the marketplace
-    $this->actingAs($s['seller'], 'web')->get(route('seller.support.show', ['ticket' => $sellerTicket->ticket_number]))
-        ->assertOk()
-        ->assertSee('Support')
-        ->assertSee('Please reply by')
-        ->assertDontSee('Asha')
-        ->assertDontSee('asha@example.com')
-        ->assertDontSee($customerTicket->ticket_number)
-        ->assertDontSee('asha_box_photo');
-
-    Mail::assertQueued(SupportTicketMail::class, fn ($mail) => $mail->event === 'seller_action' && $mail->hasTo('owner@toykingdom.example'));
-
-    // The customer sees the status, not the seller
-    $this->actingAs($s['customer'], 'web')->get(route('support.show', ['ticket' => $customerTicket->ticket_number]))
-        ->assertSee('We are checking with the seller')
-        ->assertDontSee($sellerTicket->ticket_number);
-});
-
 test('asking the seller is refused when the text identifies the customer', function () {
     $s = relayScenario();
 
@@ -107,38 +59,6 @@ test('a seller reply brings the customer ticket back to staff marked "Seller rep
     Livewire::actingAs($s['admin'], 'admin')
         ->test('pages::admin.support-index')
         ->assertSee('Seller replied');
-});
-
-test('staff forward the seller\'s reply to the customer without the store name', function () {
-    $s = relayScenario();
-    $sellerTicket = askRelaySeller($s);
-    $reply = app(HelpdeskService::class)->replyAsRequester($sellerTicket, $s['seller'], 'Toy Kingdom here: M is out of stock, we can refund.');
-
-    // Forwarding as-is is blocked: it names the store
-    Livewire::actingAs($s['admin'], 'admin')
-        ->withQueryParams(['side' => 'seller'])
-        ->test('pages::admin.support-show', ['ticket' => $s['ticket']->ticket_number])
-        ->call('startForward', $reply->id)
-        ->assertSet('forwardBody', 'Toy Kingdom here: M is out of stock, we can refund.')
-        ->call('forward')
-        ->assertHasErrors('forward')
-        ->set('forwardBody', 'The seller has no size M left, so we will refund you in full.')
-        ->set('forwardStatusAfter', 'pending')
-        ->call('forward')
-        ->assertHasNoErrors();
-
-    $customerTicket = $s['ticket']->fresh();
-    expect($customerTicket->status)->toBe(TicketStatus::Pending)
-        ->and($customerTicket->attention)->toBeNull()
-        // The seller's reply is handled: their side no longer waits on staff
-        ->and($sellerTicket->fresh()->status)->toBe(TicketStatus::Answered);
-
-    $this->actingAs($s['customer'], 'web')->get(route('support.show', ['ticket' => $customerTicket->ticket_number]))
-        ->assertSee('we will refund you in full')
-        ->assertDontSee('Toy Kingdom here')
-        ->assertDontSee($sellerTicket->ticket_number);
-
-    Mail::assertQueued(SupportTicketMail::class, fn ($mail) => $mail->event === 'staff_reply' && $mail->hasTo('asha@example.com'));
 });
 
 test('forwarding the customer\'s follow-up to the seller parks the customer ticket again', function () {

@@ -3,6 +3,7 @@
 namespace App\Content\Services;
 
 use App\Catalog\Contracts\CatalogReadInterface;
+use App\Catalog\Support\CatalogPaths;
 use App\Content\DTOs\ResolvedLinkData;
 use App\Content\Enums\LinkType;
 use App\Content\Models\ContentPage;
@@ -54,7 +55,7 @@ class LinkResolverService
             return new ResolvedLinkData(url: null, isValid: false, isExternal: false, error: 'Category is inactive.');
         }
 
-        $url = route('products.index', ['category' => $category['slug']], false);
+        $url = CatalogPaths::products(['category' => $category['slug']]);
 
         return new ResolvedLinkData(url: $url, isValid: true, isExternal: false, label: $category['name']);
     }
@@ -75,7 +76,7 @@ class LinkResolverService
         }
 
         // The catalog filters brands by "brands[]"
-        $url = route('products.index', ['brands' => [$brand['slug']]], false);
+        $url = CatalogPaths::products(['brands' => [$brand['slug']]]);
 
         return new ResolvedLinkData(url: $url, isValid: true, isExternal: false, label: $brand['name']);
     }
@@ -99,7 +100,7 @@ class LinkResolverService
             return new ResolvedLinkData(url: null, isValid: false, isExternal: false, error: 'Product has no active variant UPID.');
         }
 
-        $url = route('product.show', ['slug' => $product['slug'], 'upid' => $product['upid']], false);
+        $url = CatalogPaths::product($product['slug'], $product['upid']);
 
         return new ResolvedLinkData(url: $url, isValid: true, isExternal: false, label: $product['title']);
     }
@@ -127,7 +128,7 @@ class LinkResolverService
     {
         $term = trim((string) $query);
         // The catalog's search box is "q"
-        $url = route('products.index', $term !== '' ? ['q' => $term] : [], false);
+        $url = CatalogPaths::products($term !== '' ? ['q' => $term] : []);
 
         return new ResolvedLinkData(url: $url, isValid: true, isExternal: false);
     }

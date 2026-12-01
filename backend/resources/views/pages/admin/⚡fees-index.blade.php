@@ -70,7 +70,6 @@ new #[Layout('layouts.admin')] #[Title('Fee Schedules')] class extends Component
                 Manage marketplace commission, closing fees, shipping weight slabs, and statutory tax rates.
             </p>
             <a href="{{ route('admin.fees.settlement-preview') }}" wire:navigate class="mt-1 inline-block text-sm font-medium text-sky-700 hover:underline dark:text-sky-400" data-test="settlement-preview-link">Try settlement pricing (what you get → customer price) →</a>
-            <a href="{{ route('admin.fees.shipping-rate') }}" wire:navigate class="ml-4 mt-1 inline-block text-sm font-medium text-sky-700 hover:underline dark:text-sky-400" data-test="shipping-rate-link">Shipping rate for sellers →</a>
         </div>
 
         @can('fees.manage')

@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Checkout\Models\CheckoutIntent;
 use App\Enums\BrandStatus;
 use App\Enums\ListingStatus;
 use App\Enums\NetQuantityUnit;
@@ -847,15 +846,9 @@ class MarketplaceDemoSeeder extends Seeder
 
             // Calculate expected total accurately
             $expectedTotal = 0;
-            $checkoutLines = [];
             foreach ($lines as $line) {
                 $lModel = Listing::find($line['listing_id']);
                 $expectedTotal += ((int) $lModel->selling_price) * $line['qty'];
-                $checkoutLines[] = [
-                    'listing_id' => $line['listing_id'],
-                    'qty' => $line['qty'],
-                    'unit_price' => (int) $lModel->selling_price,
-                ];
             }
 
             $source = ($i % 4 === 0) ? 'buy_now' : 'cart';
@@ -865,16 +858,8 @@ class MarketplaceDemoSeeder extends Seeder
                 // Wrap in Carbon::setTestNow and ensure finally resets it
                 Carbon::setTestNow($orderDate);
 
-                // Create CheckoutIntent with real ULID
+                // Each demo order gets its own idempotency key
                 $intentId = (string) Str::ulid();
-                $checkoutIntent = CheckoutIntent::create([
-                    'id' => $intentId,
-                    'user_id' => $customer->id,
-                    'source' => $source,
-                    'lines' => $checkoutLines,
-                    'status' => 'completed',
-                    'expires_at' => $orderDate->copy()->addHours(2),
-                ]);
 
                 // Place Order through real OrderService
                 $placeData = new PlaceOrderData(
@@ -883,7 +868,7 @@ class MarketplaceDemoSeeder extends Seeder
                     paymentMethod: 'cash_on_delivery',
                     lines: $lines,
                     expectedTotal: $expectedTotal,
-                    idempotencyKey: $checkoutIntent->id,
+                    idempotencyKey: $intentId,
                     source: $source
                 );
 

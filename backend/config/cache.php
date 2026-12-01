@@ -5,7 +5,6 @@ use App\Content\DTOs\ResolvedLinkData;
 use App\Content\DTOs\ResolvedMediaData;
 use App\Content\DTOs\ResolvedPageData;
 use App\Content\DTOs\ResolvedSectionData;
-use App\Shipping\DTOs\ServiceabilityResultDto;
 use Illuminate\Support\Str;
 
 return [
@@ -143,7 +142,6 @@ return [
         ResolvedItemData::class,
         ResolvedLinkData::class,
         ResolvedMediaData::class,
-        ServiceabilityResultDto::class,
     ],
 
 ];

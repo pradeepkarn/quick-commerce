@@ -3,14 +3,6 @@
 use App\Helpdesk\Services\GrievanceOfficerService;
 use App\Models\Admin;
 use App\Models\AdminActivityLog;
-use App\Models\SellerProfile;
-use App\Models\User;
-use App\Orders\Enums\OrderStatus;
-use App\Orders\Enums\PaymentMethod;
-use App\Orders\Enums\PaymentStatus;
-use App\Orders\Enums\SellerOrderStatus;
-use App\Orders\Models\Order;
-use App\Orders\Models\SellerOrder;
 use App\Support\AdminPermissions;
 use Illuminate\Support\Facades\Artisan;
 use Livewire\Livewire;
@@ -79,48 +71,4 @@ test('settings page needs support.settings', function () {
 
 test('storefront footer links to the grievance officer', function () {
     $this->get(route('grievance-officer'))->assertSee(route('grievance-officer'), false);
-});
-
-test('seller order page does not show the customer phone numbers', function () {
-    $sellerUser = User::factory()->create();
-    $profile = SellerProfile::factory()->approved()->create(['user_id' => $sellerUser->id]);
-    $order = Order::create([
-        'order_number' => 'KH-ORD-PHONE',
-        'user_id' => User::factory()->create()->id,
-        'checkout_intent_id' => 'intent-phone',
-        'status' => OrderStatus::Placed,
-        'delivery_address' => [
-            'name' => 'Asha Verma',
-            'phone' => '9876543210',
-            'alternate_phone' => '9123456780',
-            'address_line' => '14 Lake View Road',
-            'city' => 'Pune',
-            'pincode' => '411001',
-        ],
-        'delivery_state' => 'Maharashtra',
-        'payment_method' => PaymentMethod::CashOnDelivery,
-        'payment_status' => PaymentStatus::Pending,
-        'items_mrp_total' => 50000,
-        'discount_total' => 0,
-        'delivery_fee' => 0,
-        'grand_total' => 50000,
-        'placed_at' => now(),
-    ]);
-    $sellerOrder = SellerOrder::create([
-        'order_id' => $order->id,
-        'seller_profile_id' => $profile->id,
-        'seller_store_name' => $profile->store_name,
-        'status' => SellerOrderStatus::Placed,
-        'subtotal' => 50000,
-        'discount_total' => 0,
-        'grand_total' => 50000,
-        'placed_at' => now(),
-    ]);
-
-    $this->actingAs($sellerUser)->get(route('seller.orders.show', ['sellerOrder' => $sellerOrder->id]))
-        ->assertOk()
-        ->assertSee('Asha Verma')
-        ->assertSee('14 Lake View Road')
-        ->assertDontSee('9876543210')
-        ->assertDontSee('9123456780');
 });

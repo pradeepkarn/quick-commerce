@@ -12,9 +12,6 @@ use App\Orders\Events\SellerOrderReturnedToOrigin;
 use App\Orders\Models\CustomerRefund;
 use App\Orders\Models\Order;
 use App\Orders\Models\SellerOrder;
-use App\Returns\Events\ReturnRequested;
-use App\Returns\Models\ReturnRequest;
-use App\Shipping\Events\ShipmentDeliveryFailed;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -36,8 +33,6 @@ class OrderAlertSubscriber
             OrderPlaced::class => 'orderPlaced',
             SellerOrderCancelled::class => 'packageCancelled',
             CustomerRefundChanged::class => 'refundChanged',
-            ReturnRequested::class => 'returnRequested',
-            ShipmentDeliveryFailed::class => 'deliveryFailed',
             SellerOrderReturnedToOrigin::class => 'returnedToOrigin',
         ];
     }
@@ -121,40 +116,6 @@ class OrderAlertSubscriber
             }
 
             $this->alerts->send('refund', $order, $headline, $rows, $note);
-        });
-    }
-
-    public function returnRequested(ReturnRequested $event): void
-    {
-        $this->safely(function () use ($event) {
-            $return = ReturnRequest::with('items')->find($event->returnRequestId);
-            $order = $return ? Order::find($return->order_id) : null;
-            if (! $return || ! $order) {
-                return;
-            }
-            $package = SellerOrder::find($return->seller_order_id);
-
-            $this->alerts->send('return', $order, 'Return requested', [
-                'Seller' => (string) ($package->seller_store_name ?? '—'),
-                'Reason' => $return->reason->label(),
-                'Customer wants' => $return->preference === ReturnRequest::PREFERENCE_REPLACEMENT ? 'A replacement' : 'A refund',
-                'Units' => (string) $return->items->sum('units'),
-            ]);
-        });
-    }
-
-    public function deliveryFailed(ShipmentDeliveryFailed $event): void
-    {
-        $this->safely(function () use ($event) {
-            $package = SellerOrder::with('order')->find($event->sellerOrderId);
-            if (! $package?->order) {
-                return;
-            }
-
-            $this->alerts->send('delivery', $package->order, "Delivery failed (attempt {$event->attemptCount})", [
-                'Seller' => $package->seller_store_name,
-                'Courier said' => (string) ($event->reason ?: '—'),
-            ]);
         });
     }
 

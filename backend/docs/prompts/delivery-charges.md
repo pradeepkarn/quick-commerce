@@ -1,3 +1,11 @@
+# App order charges
+
+Sprynt receives the delivery fee, small-cart fee and handling fee. Show each charged amount on the customer's separate Sprynt fee invoice using the amounts recorded at checkout. The rider earns the entire tip. The seller invoices the goods and receives the goods proceeds less commission and existing seller fees. Exclude the three platform charges and rider tip from seller settlements.
+
+## Historical web order rules
+
+The following specification applies only to the retired web order design.
+
 # Delivery charges (buyer pays shipping)
 
 Status: approved 2026-11-24 with the defaults below; **D1 built** (2bd4bcb, branch `delivery-charges-d1`); **D2 built** on branch `delivery-charges-d2`. Switch off by default.

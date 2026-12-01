@@ -7,6 +7,7 @@ use App\Models\CustomerOrder;
 use App\Models\CustomerOrderDelivery;
 use App\Models\Rider;
 use App\Models\User;
+use App\Orders\Services\AppOrderCharges;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,7 @@ class RiderController
         /** @var Rider $rider */
         $rider = $request->user()->riderProfile;
         $deliveredCount = CustomerOrderDelivery::query()->where('rider_id', $rider->id)->where('status', 'delivered')->count();
-        $earningsPaise = (int) CustomerOrderDelivery::query()->where('rider_id', $rider->id)->where('status', 'delivered')->sum('rider_fee_paise');
+        $earningsPaise = (int) CustomerOrderDelivery::query()->where('rider_id', $rider->id)->where('status', 'delivered')->sum(DB::raw('rider_fee_paise + rider_tip_paise'));
 
         return response()->json([
             'data' => [
@@ -211,6 +212,7 @@ class RiderController
             if ($next === 'delivered') {
                 $order->delivered_at = now();
                 $deliveryUpdates['delivered_at'] = now();
+                $deliveryUpdates['rider_tip_paise'] = app(AppOrderCharges::class)->riderTip($order);
                 if ($order->payment_method === 'cod' && $order->payment_status === 'pending') {
                     $order->payment_status = 'paid';
                     $deliveryUpdates['cod_collected_paise'] = (int) $order->grand_total;

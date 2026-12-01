@@ -6,7 +6,6 @@ use App\Exports\Contracts\ExportReport;
 use App\Exports\DTOs\ExportFilters;
 use App\Exports\DTOs\ExportScope;
 use App\Exports\Support\Cell;
-use App\Orders\Contracts\OrderShipmentExportLookupInterface;
 use App\Orders\Enums\PaymentMethod;
 use App\Orders\Enums\SellerOrderStatus;
 use App\Orders\Models\OrderItem;
@@ -18,10 +17,6 @@ use Illuminate\Support\LazyCollection;
  */
 class OrdersReport implements ExportReport
 {
-    public function __construct(
-        private OrderShipmentExportLookupInterface $shipments,
-    ) {}
-
     public function label(): string
     {
         return 'Orders';
@@ -29,7 +24,7 @@ class OrdersReport implements ExportReport
 
     public function description(): string
     {
-        return 'One row per item ordered: SKU, quantity, price, GST, payment type, where it ships, courier and status dates.';
+        return 'One row per item ordered: SKU, quantity, price, GST, payment type, where it ships and status dates.';
     }
 
     public function options(): array
@@ -42,7 +37,7 @@ class OrdersReport implements ExportReport
         return [
             'Order number', 'Seller order ID', 'Order date', 'Status', 'Invoice number', 'Invoice date', 'SKU', 'UPID',
             'Product', 'Variant', 'Qty', 'MRP', 'Unit price', 'Line total', 'Coupon discount', 'Coupon funded by', 'HSN',
-            'GST rate', 'GST amount', 'Payment type', 'Ship to city', 'Ship to state', 'Ship to pincode', 'Courier', 'AWB',
+            'GST rate', 'GST amount', 'Payment type', 'Ship to city', 'Ship to state', 'Ship to pincode',
             'Confirmed on', 'Packed on', 'Shipped on', 'Delivered on', 'Cancelled on', 'Cancellation reason', 'Cancelled by',
         ];
     }
@@ -61,12 +56,10 @@ class OrdersReport implements ExportReport
         foreach ($sellerOrders->chunk($chunkSize) as $chunk) {
             /** @var LazyCollection<int, SellerOrder> $chunk */
             $chunk = $chunk->collect();
-            $shipments = $this->shipments->forwardShipmentsForSellerOrders($chunk->map(fn (SellerOrder $so) => (string) $so->id)->values()->all());
 
             foreach ($chunk as $sellerOrder) {
                 $order = $sellerOrder->order;
                 $address = (array) $order->delivery_address;
-                $shipment = $shipments[(string) $sellerOrder->id] ?? null;
 
                 foreach ($sellerOrder->items as $item) {
                     /** @var OrderItem $item */
@@ -94,8 +87,6 @@ class OrdersReport implements ExportReport
                         $address['city'] ?? null,
                         $order->delivery_state,
                         $address['pincode'] ?? null,
-                        $shipment?->courier,
-                        $shipment?->awb,
                         Cell::dateTime($sellerOrder->confirmed_at),
                         Cell::dateTime($sellerOrder->packed_at),
                         Cell::dateTime($sellerOrder->shipped_at),

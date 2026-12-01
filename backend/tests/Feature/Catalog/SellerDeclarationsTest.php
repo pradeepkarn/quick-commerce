@@ -12,8 +12,6 @@ use App\Models\ProductVariant;
 use App\Models\SellerProfile;
 use App\Models\User;
 use App\Models\Vertical;
-use App\Services\CartService;
-use App\Services\ProductBuyBoxService;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -275,28 +273,6 @@ test('before the date, undeclared listings keep selling; a blank date never stop
 
     config(['catalog.declarations_required_from' => now()->addDays(5)->toDateString()]);
     expect(app(DeclarationService::class)->enforced())->toBeFalse()->and($listing->meetsDeclarationRule())->toBeTrue();
-});
-
-test('after the date, an undeclared listing drops out of the buy box and cannot be bought', function () {
-    $product = makeSearchableProduct(['title' => 'Wooden Train']);
-    $listing = $product->fresh()->listings()->first();
-    $seller = SellerProfile::find($listing->seller_profile_id);
-    expect($product->fresh()->buy_box_listing_id)->toBe($listing->id);
-
-    enforceDeclarations();
-    app(ProductBuyBoxService::class)->refresh($product);
-
-    expect($product->fresh()->buy_box_listing_id)->toBeNull()
-        ->and($listing->isPubliclyVisible())->toBeFalse();
-
-    $added = app(CartService::class)->add($listing->id);
-    expect($added['success'])->toBeFalse();
-
-    // Declaring brings it straight back, with no wait for the nightly refresh
-    app(DeclarationService::class)->save($seller, $product->fresh(), validDeclaration());
-
-    expect($product->fresh()->buy_box_listing_id)->toBe($listing->id)
-        ->and($listing->meetsDeclarationRule())->toBeTrue();
 });
 
 test('after the date, the BIS licence counts too', function () {

@@ -2,6 +2,7 @@
 
 namespace App\Search\Services;
 
+use App\Catalog\Support\CatalogPaths;
 use App\Enums\ProductImageStatus;
 use App\Models\Category;
 use App\Models\Product;
@@ -89,7 +90,7 @@ class SuggestService implements SearchSuggestionsInterface
             ->map(fn (Vertical $vertical) => [
                 'label' => $normalized,
                 'context' => $vertical->name,
-                'url' => route('products.index', ['q' => $normalized, 'vertical' => $vertical->slug]),
+                'url' => url(CatalogPaths::products(['q' => $normalized, 'vertical' => $vertical->slug])),
             ])
             ->values()
             ->all();
@@ -115,7 +116,7 @@ class SuggestService implements SearchSuggestionsInterface
             ->map(fn (Category $category) => [
                 'label' => $category->name,
                 'context' => $category->parent?->name,
-                'url' => route('products.index', ['category' => $category->slug]),
+                'url' => url(CatalogPaths::products(['category' => $category->slug])),
             ]);
 
         $verticals = Vertical::query()
@@ -128,7 +129,7 @@ class SuggestService implements SearchSuggestionsInterface
             ->map(fn (Vertical $vertical) => [
                 'label' => $vertical->name,
                 'context' => $vertical->category?->name,
-                'url' => route('products.index', ['vertical' => $vertical->slug]),
+                'url' => url(CatalogPaths::products(['vertical' => $vertical->slug])),
             ]);
 
         return $categories->concat($verticals)->take($limit)->values()->all();
@@ -165,7 +166,7 @@ class SuggestService implements SearchSuggestionsInterface
                     'title' => (string) $product->title,
                     'price_paise' => $product->min_price !== null ? (int) $product->min_price : null,
                     'image_url' => $image?->url(320) ?? asset('storage/products/placeholder.svg'),
-                    'url' => route('product.show', ['slug' => $product->slug, 'upid' => $product->buyBoxListing->variant->upid]),
+                    'url' => url(CatalogPaths::product($product->slug, $product->buyBoxListing->variant->upid)),
                 ];
             })
             ->values()

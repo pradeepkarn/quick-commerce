@@ -11,8 +11,6 @@ use App\Http\Controllers\FeeInvoiceController;
 use App\Http\Middleware\AuthenticateAdminSession;
 use App\Http\Middleware\EnsureAdminIsActive;
 use App\Http\Middleware\EnsureAdminPasswordChanged;
-use App\Returns\Http\Controllers\ReturnPhotoController;
-use App\Returns\Http\Controllers\RtoPhotoController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -39,7 +37,6 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     // Sellers & KYC
     Route::livewire('sellers', 'pages::admin.sellers-index')->name('sellers.index')->middleware('can:sellers.view');
     Route::livewire('sellers/{sellerProfile}', 'pages::admin.sellers-show')->name('sellers.show')->middleware('can:sellers.view');
-    Route::livewire('sellers/{sellerProfile}/pickup', 'pages::admin.seller-pickup')->name('sellers.pickup')->middleware('can:shipping.view');
     Route::get('sellers/documents/{document}', [AdminSellerDocumentController::class, 'show'])->name('sellers.documents.show')->middleware('can:sellers.kyc');
 
     // Catalog & Brands
@@ -53,14 +50,11 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     Route::livewire('reviews', 'pages::admin.reviews-index')->name('reviews.index')->middleware('can:reviews.view');
 
     // Orders
-    Route::livewire('orders', 'pages::admin.orders-index')->name('orders.index')->middleware('can:orders.view');
     Route::livewire('app-orders', 'pages::admin.app-orders')->name('app-orders.index')->middleware('can:orders.view');
-    Route::livewire('orders/{order}', 'pages::admin.orders-show')->name('orders.show')->middleware('can:orders.view');
 
     // Fees & Commissions
     Route::livewire('fees', 'pages::admin.fees-index')->name('fees.index')->middleware('can:fees.view');
     Route::livewire('fees/settlement-preview', 'pages::admin.settlement-preview')->name('fees.settlement-preview')->middleware('can:fees.view');
-    Route::livewire('fees/shipping-rate', 'pages::admin.shipping-rate')->name('fees.shipping-rate')->middleware('can:fees.view');
     Route::livewire('fees/create', 'pages::admin.fees-edit')->name('fees.create')->middleware('can:fees.manage');
     Route::livewire('fees/{feeSchedule}', 'pages::admin.fees-show')->name('fees.show')->middleware('can:fees.view');
     Route::livewire('fees/{feeSchedule}/edit', 'pages::admin.fees-edit')->name('fees.edit')->middleware('can:fees.manage');
@@ -77,16 +71,9 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     Route::livewire('payouts', 'pages::admin.payouts-index')->name('payouts.index')->middleware('can:payouts.view');
 
     // Shipping & Shipments
-    Route::livewire('shipping/settings', 'pages::admin.shipping-settings')->name('shipping.settings')->middleware('can:shipping.view');
-    Route::livewire('shipping/delivery-charges', 'pages::admin.delivery-charges')->name('shipping.delivery-charges')->middleware('can:shipping.view');
-    Route::livewire('shipping/shipments', 'pages::admin.shipments-index')->name('shipments.index')->middleware('can:shipping.view');
-    Route::livewire('shipping/shipments/{shipment}', 'pages::admin.shipments-show')->name('shipments.show')->middleware('can:shipping.view');
 
     // Returns & Claims
-    Route::livewire('returns', 'pages::admin.returns-index')->name('returns.index')->middleware('can:returns.view');
-    Route::get('returns/requests/{request}/photos/{kind}/{index}', [ReturnPhotoController::class, 'admin'])->whereIn('kind', ['customer', 'seller'])->whereNumber('index')->name('returns.request-photo')->middleware('can:returns.view');
     Route::livewire('refunds', 'pages::admin.refunds-index')->name('refunds.index')->middleware('can:returns.view');
-    Route::get('returns/rto-reports/{report}/photos/{index}', [RtoPhotoController::class, 'admin'])->whereNumber('index')->name('returns.rto-photo')->middleware('can:returns.view');
 
     // Customer Support
     Route::livewire('support', 'pages::admin.support-index')->name('support.index')->middleware('can:support.view');

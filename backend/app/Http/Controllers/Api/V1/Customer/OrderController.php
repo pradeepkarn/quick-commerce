@@ -12,7 +12,7 @@ use App\Models\CustomerOrderTransaction;
 use App\Models\Listing;
 use App\Models\ProductVariant;
 use App\Models\User;
-use Illuminate\Database\QueryException;
+use App\Orders\Services\AppOrderCharges;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -539,6 +539,7 @@ class OrderController
             ...$this->serializeSummary($order),
             'items' => $items,
             'bill' => $order->bill_snapshot,
+            'platformFees' => app(AppOrderCharges::class)->platformFees($order),
             'address' => $order->address_snapshot,
             'paymentMethod' => $order->payment_method,
             'paymentStatus' => $order->payment_status,

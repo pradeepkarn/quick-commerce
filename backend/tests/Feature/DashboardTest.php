@@ -11,6 +11,6 @@ test('authenticated users can visit the dashboard', function () {
     $user = User::factory()->create();
     $this->actingAs($user);
 
-    $response = $this->get(route('dashboard'));
-    $response->assertOk();
+    // Customers shop in the app; on the web, /dashboard leads to the seller application
+    $this->get(route('dashboard'))->assertRedirect(route('seller.apply'));
 });

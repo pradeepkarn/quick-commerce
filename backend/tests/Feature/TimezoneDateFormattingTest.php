@@ -1,6 +1,5 @@
 <?php
 
-use App\Models\Admin;
 use App\Models\SellerProfile;
 use App\Models\User;
 use App\Orders\Enums\OrderStatus;
@@ -11,7 +10,6 @@ use App\Settlements\Contracts\PayoutServiceInterface;
 use App\Settlements\DTOs\PayoutBatchCreateInput;
 use App\Settlements\Enums\SettlementStatus;
 use App\Settlements\Models\SellerOrderSettlement;
-use App\Support\AdminPermissions;
 use App\Support\DateFormatter;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -19,7 +17,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Str;
-use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
@@ -78,46 +75,6 @@ test('Blade directive @datetime and @date render in India display timezone', fun
 
     $dateHtml = Blade::render('@date($date)', ['date' => $utcTimestamp]);
     expect(trim($dateHtml))->toBe('25 Oct 2026');
-});
-
-test('date filters (today) use India day boundaries', function () {
-    // Current time: 25 Oct 2026, 06:00:00 UTC = 11:30 AM IST (Sunday in India)
-    Carbon::setTestNow('2026-10-25 06:00:00');
-
-    try {
-        $user = User::factory()->create();
-
-        // Order 1: placed on 24 Oct 2026 19:30:00 UTC = 25 Oct 2026 01:00:00 IST (Today in India!)
-        $todayOrder = createTestOrderWithPlacedAt(CarbonImmutable::parse('2026-10-24 19:30:00', 'UTC'), $user);
-
-        // Order 2: placed on 24 Oct 2026 18:00:00 UTC = 24 Oct 2026 23:30:00 IST (Yesterday in India!)
-        $yesterdayOrder = createTestOrderWithPlacedAt(CarbonImmutable::parse('2026-10-24 18:00:00', 'UTC'), $user);
-
-        // Order 3: placed on 25 Oct 2026 19:00:00 UTC = 26 Oct 2026 00:30:00 IST (Tomorrow in India!)
-        $tomorrowOrder = createTestOrderWithPlacedAt(CarbonImmutable::parse('2026-10-25 19:00:00', 'UTC'), $user);
-
-        // Query using DateFormatter::todayRange()
-        [$startUtc, $endUtc] = DateFormatter::todayRange();
-        $results = Order::whereBetween('placed_at', [$startUtc, $endUtc])->pluck('id')->all();
-
-        expect($results)->toContain($todayOrder->id)
-            ->and($results)->not->toContain($yesterdayOrder->id)
-            ->and($results)->not->toContain($tomorrowOrder->id);
-
-        // Livewire Admin Orders component filter by today
-        $admin = Admin::factory()->create();
-        $admin->givePermissionTo(AdminPermissions::ORDERS_VIEW);
-
-        $component = Livewire::actingAs($admin, 'admin')
-            ->test('pages::admin.orders-index')
-            ->set('datePreset', 'today');
-
-        $component->assertSee($todayOrder->order_number)
-            ->assertDontSee($yesterdayOrder->order_number)
-            ->assertDontSee($tomorrowOrder->order_number);
-    } finally {
-        Carbon::setTestNow();
-    }
 });
 
 test('date filters (last 7 days) use India day boundaries', function () {

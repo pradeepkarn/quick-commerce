@@ -136,22 +136,6 @@ test('the backfill command resizes images that were never processed', function (
     Storage::disk('public')->assertExists('product-images/old-800.webp');
 });
 
-test('the product page serves the resized image with srcset and fetches it first', function () {
-    $product = makeSearchableProduct();
-    $variant = $product->variants()->firstOrFail();
-    storeTestPhoto('product-images/pdp.jpg', 2000, 2000);
-    ProductImage::factory()->create(['product_id' => $product->id, 'path' => 'product-images/pdp.jpg']);
-
-    $html = $this->get(route('product.show', ['slug' => $product->slug, 'upid' => $variant->upid]))
-        ->assertOk()
-        ->getContent();
-
-    expect($html)->toContain('src="'.asset('storage/product-images/pdp-960.webp').'"')
-        ->toContain('srcset="'.asset('storage/product-images/pdp-320.webp').' 320w')
-        ->toContain('fetchpriority="high"')
-        ->toContain('width="2000"');
-});
-
 test('seller photo uploads accept real images and reject HTML or SVG renamed to .jpg', function () {
     $user = User::factory()->create();
     SellerProfile::factory()->create(['user_id' => $user->id, 'status' => SellerStatus::Approved]);
