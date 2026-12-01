@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\SupportSessionController;
+use App\Http\Controllers\AppInvoiceController;
 use App\Http\Controllers\RobotsController;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -15,6 +16,9 @@ Route::livewire('pages/{slug}', 'pages::storefront.static-page')->name('content.
 Route::livewire('grievance-officer', 'pages::storefront.grievance-officer')->name('grievance-officer');
 // Support sign-in: the bar's "End session" (docs/prompts/support-sign-in.md)
 Route::post('support-session/end', [SupportSessionController::class, 'end'])->name('support-session.end');
+
+// An app order's GST invoice, through the signed link the app gets from the orders API
+Route::get('invoices/{invoice}', AppInvoiceController::class)->middleware(['signed', 'throttle:60,1'])->name('app-invoices.show');
 
 Route::livewire('welcome/{token}', 'pages::auth.welcome')->name('welcome');
 

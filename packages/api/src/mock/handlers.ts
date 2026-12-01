@@ -379,6 +379,11 @@ export const handlers: MockHandlers = {
   },
   'GET /orders/{id}': ({ params, ctx }) => ({ data: ctx.db.full(ctx.db.order(params.id, me(ctx))) }),
   'GET /orders/{id}/tracking': ({ params, ctx }) => ({ data: ctx.db.tracking(ctx.db.order(params.id, me(ctx))) }),
+  // Invoices are issued at delivery; the mock has none (the real backend renders them)
+  'GET /orders/{id}/invoices': ({ params, ctx }) => {
+    ctx.db.order(params.id, me(ctx));
+    return { data: [] };
+  },
   'POST /orders/{id}/cancel': ({ params, ctx }) => {
     const { db } = ctx;
     const o = db.order(params.id, me(ctx));

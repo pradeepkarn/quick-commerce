@@ -16,6 +16,7 @@ import type { ApplyCouponRequest, Cart, Coupon, SetCartAddressRequest, SetCartIt
 import type {
   CancelOrderRequest,
   Order,
+  OrderInvoice,
   OrderSummary,
   PlaceOrderRequest,
   PlaceOrderResponse,
@@ -93,6 +94,7 @@ export interface CustomerEndpoints {
   'GET /orders': Endpoint<None, Cursor, None, Page<OrderSummary>, 'required', false>;
   'GET /orders/{id}': Endpoint<{ id: Ulid }, None, None, Ok<Order>, 'required', false>;
   'GET /orders/{id}/tracking': Endpoint<{ id: Ulid }, None, None, Ok<Tracking>, 'required', false>;
+  'GET /orders/{id}/invoices': Endpoint<{ id: Ulid }, None, None, Ok<OrderInvoice[]>, 'required', false>;
   'POST /orders/{id}/cancel': Endpoint<{ id: Ulid }, None, CancelOrderRequest, Ok<Order>, 'required', false>;
   'POST /orders/{id}/reorder': Endpoint<{ id: Ulid }, None, None, Ok<Cart>, 'required', true>;
   'POST /orders/{id}/rating': Endpoint<{ id: Ulid }, None, RateOrderRequest, None, 'required', false>;

@@ -8,6 +8,7 @@ use App\Models\CustomerAddress;
 use App\Models\CustomerCart;
 use App\Models\CustomerCartItem;
 use App\Models\CustomerOrder;
+use App\Models\CustomerOrderInvoice;
 use App\Models\CustomerOrderItem;
 use App\Models\CustomerOrderTransaction;
 use App\Models\Listing;
@@ -23,6 +24,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
@@ -347,6 +349,33 @@ class OrderController
                 'razorpay' => $razorpay,
             ],
         ]);
+    }
+
+    /** GET /orders/{id}/invoices: the GST invoices issued at delivery, each with a signed link to view or print. */
+    public function invoices(Request $request, string $id): JsonResponse
+    {
+        $order = $this->findUserOrder($request, $id);
+        if (! $order) {
+            return $this->notFound();
+        }
+
+        $invoices = CustomerOrderInvoice::query()
+            ->where('customer_order_id', $order->id)
+            ->orderBy('kind')
+            ->orderBy('invoice_number')
+            ->get()
+            ->map(fn (CustomerOrderInvoice $invoice) => [
+                'id' => (string) $invoice->id,
+                'kind' => $invoice->kind,
+                'number' => $invoice->invoice_number,
+                'date' => $invoice->invoice_date->toDateString(),
+                'supplierName' => $invoice->supplier['legal_name'],
+                'total' => $invoice->total,
+                'url' => URL::temporarySignedRoute('app-invoices.show', now()->addDays(7), ['invoice' => $invoice->id]),
+            ])
+            ->values();
+
+        return response()->json(['data' => $invoices]);
     }
 
     public function tracking(Request $request, string $id): JsonResponse

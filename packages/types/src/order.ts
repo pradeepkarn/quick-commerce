@@ -19,6 +19,19 @@ export type PaymentMethod = 'upi' | 'card' | 'netbanking' | 'wallet' | 'cod';
 
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded' | 'partially_refunded';
 
+/** A GST tax invoice issued at delivery: one per seller for the goods, one from the platform for its fees. */
+export interface OrderInvoice {
+  id: Ulid;
+  kind: 'goods' | 'fees';
+  number: string;
+  /** YYYY-MM-DD */
+  date: string;
+  supplierName: string;
+  total: Paise;
+  /** Signed link to view or print it; valid for 7 days, ask again for a fresh one. */
+  url: string;
+}
+
 export interface OrderSummary {
   id: Ulid;
   /** Short number for the customer and support, e.g. "SP-48213". */

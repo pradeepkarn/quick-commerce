@@ -44,6 +44,7 @@ export const endpointMeta: Meta = {
   'GET /orders': { auth: 'required', store: false },
   'GET /orders/{id}': { auth: 'required', store: false },
   'GET /orders/{id}/tracking': { auth: 'required', store: false },
+  'GET /orders/{id}/invoices': { auth: 'required', store: false },
   'POST /orders/{id}/cancel': { auth: 'required', store: false },
   'POST /orders/{id}/reorder': { auth: 'required', store: true },
   'POST /orders/{id}/rating': { auth: 'required', store: false },

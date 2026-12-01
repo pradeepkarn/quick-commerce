@@ -1,8 +1,10 @@
 <?php
 
 use App\Models\CustomerOrder;
+use App\Models\CustomerOrderInvoice;
 use App\Models\Rider;
 use App\Models\User;
+use App\Orders\Services\AppOrderInvoiceService;
 use App\Services\CustomerApiTokenService;
 use App\Settlements\Enums\LedgerEntryType;
 use App\Settlements\Enums\SettlementStatus;
@@ -92,4 +94,64 @@ test('an order that is not delivered is not settled', function () {
 
     expect(app(AppOrderSettlementService::class)->settleDelivered((new CustomerOrder)->forceFill(['status' => 'accepted'])))->toBe([])
         ->and(SellerOrderSettlement::count())->toBe(0);
+});
+
+// GST invoices issued at delivery (App\Orders\Services\AppOrderInvoiceService, config/invoices.php)
+
+test('delivery issues the seller a goods invoice and the platform a fee invoice, without the tip', function () {
+    $order = deliveredAppOrder($this);
+    $year = AppOrderInvoiceService::financialYear(now());
+
+    $goods = CustomerOrderInvoice::where('kind', 'goods')->sole();
+    $fees = CustomerOrderInvoice::where('kind', 'fees')->sole();
+
+    // Goods: the seller (Maharashtra) supplies a customer in Uttar Pradesh, so IGST; ₹160 at 18% includes ₹24.41 GST
+    expect($goods->invoice_number)->toBe("SP{$year}-00001")
+        ->and($goods->seller_profile_id)->toBe($this->seller->id)
+        ->and($goods->supplier['gstin'])->toBe($this->seller->gstin)
+        ->and($goods->total)->toBe(16000)
+        ->and($goods->taxable_total)->toBe(13559)
+        ->and($goods->gst_total)->toBe(2441)
+        ->and($goods->inter_state)->toBeTrue()
+        ->and($goods->lines[0])->toMatchArray(['qty' => 2, 'code' => '8517', 'rate' => 18.0, 'total' => 16000]);
+
+    // Fees: the platform's own registration (OriginItems), delivery and handling only; the ₹20 tip is the rider's
+    $billFees = collect($order->bill_snapshot['lines'])->whereIn('code', ['delivery_fee', 'small_cart_fee', 'handling_fee'])->where('amount', '>', 0)->sum('amount');
+    expect($fees->invoice_number)->toBe("SF{$year}-00001")
+        ->and($fees->seller_profile_id)->toBeNull()
+        ->and($fees->supplier['gstin'])->toBe(config('invoices.platform.gstin'))
+        ->and($fees->total)->toBe($billFees)
+        ->and(collect($fees->lines)->pluck('code')->all())->toContain('996812')
+        ->and(collect($fees->lines)->pluck('description')->all())->not->toContain('Rider tip');
+});
+
+test('a seller in the customer\'s state charges CGST and SGST, and numbers follow on per supplier', function () {
+    $this->seller->update(['pickup_state' => 'Uttar Pradesh']);
+    deliveredAppOrder($this);
+    deliveredAppOrder($this);
+
+    $goods = CustomerOrderInvoice::where('kind', 'goods')->orderBy('invoice_number')->get();
+    expect($goods)->toHaveCount(2)
+        ->and($goods[0]->inter_state)->toBeFalse()
+        ->and($goods[1]->invoice_number)->toEndWith('-00002');
+
+    // Issuing again changes nothing
+    app(AppOrderInvoiceService::class)->issueForDelivered(CustomerOrder::findOrFail($goods[0]->customer_order_id));
+    expect(CustomerOrderInvoice::count())->toBe(4);
+});
+
+test('the app lists the invoices with signed links; the page needs the signature', function () {
+    $order = deliveredAppOrder($this);
+
+    $list = ($this->customerApi)()->getJson("/api/v1/customer/orders/{$order->id}/invoices")->assertOk()->json('data');
+    expect(collect($list)->pluck('kind')->all())->toBe(['fees', 'goods']);
+
+    $goods = collect($list)->firstWhere('kind', 'goods');
+    $this->get($goods['url'])->assertOk()->assertSee($goods['number'])->assertSee('IGST');
+    $this->get(route('app-invoices.show', ['invoice' => $goods['id']]))->assertForbidden();
+
+    // Someone else's order: not found
+    $other = User::factory()->create();
+    $this->withToken(app(CustomerApiTokenService::class)->issue($other, 'Other')['plain'])
+        ->getJson("/api/v1/customer/orders/{$order->id}/invoices")->assertNotFound();
 });

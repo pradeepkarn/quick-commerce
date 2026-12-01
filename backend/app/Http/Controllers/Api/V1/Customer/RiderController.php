@@ -8,6 +8,7 @@ use App\Models\CustomerOrderDelivery;
 use App\Models\Rider;
 use App\Models\User;
 use App\Orders\Services\AppOrderCharges;
+use App\Orders\Services\AppOrderInvoiceService;
 use App\Settlements\Services\AppOrderSettlementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -231,11 +232,18 @@ class RiderController
             return $result['error'];
         }
 
-        // Delivered: each seller's share of the goods goes into their settlement (paid out with the weekly payouts).
+        // Delivered: each seller's share of the goods goes into their settlement (paid out with the weekly payouts), and
+        // the GST invoices are issued.
         // A failure here must not undo the delivery the rider just confirmed; it is reported for the team instead
         if ($result['order']->status === 'delivered') {
             try {
                 app(AppOrderSettlementService::class)->settleDelivered($result['order']);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+            // GST invoices: each seller's for the goods, and the platform's for its fees
+            try {
+                app(AppOrderInvoiceService::class)->issueForDelivered($result['order']);
             } catch (\Throwable $e) {
                 report($e);
             }

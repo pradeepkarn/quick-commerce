@@ -47,6 +47,7 @@ Route::prefix('v1/customer')
             Route::post('orders', [OrderController::class, 'place'])->name('orders.place');
             Route::get('orders/{id}', [OrderController::class, 'show'])->name('orders.show');
             Route::get('orders/{id}/tracking', [OrderController::class, 'tracking'])->name('orders.tracking');
+            Route::get('orders/{id}/invoices', [OrderController::class, 'invoices'])->name('orders.invoices');
             Route::post('orders/{id}/payment/verify', [OrderController::class, 'verifyPayment'])->name('orders.payment.verify');
             Route::post('orders/{id}/payment/retry', [OrderController::class, 'retryPayment'])->name('orders.payment.retry');
             Route::post('orders/{id}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
