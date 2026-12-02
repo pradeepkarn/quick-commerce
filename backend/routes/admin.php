@@ -50,7 +50,9 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     Route::livewire('reviews', 'pages::admin.reviews-index')->name('reviews.index')->middleware('can:reviews.view');
 
     // Orders
-    Route::livewire('app-orders', 'pages::admin.app-orders')->name('app-orders.index')->middleware('can:orders.view');
+    Route::livewire('orders', 'pages::admin.orders-index')->name('orders.index')->middleware('can:orders.view');
+    Route::livewire('orders/{order}', 'pages::admin.orders-show')->name('orders.show')->middleware('can:orders.view');
+    Route::get('app-orders', fn () => redirect()->route('admin.orders.index', status: 301));
 
     // Fees & Commissions
     Route::livewire('fees', 'pages::admin.fees-index')->name('fees.index')->middleware('can:fees.view');

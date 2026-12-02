@@ -812,7 +812,7 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
             <!-- Seller Orders Paginated Table -->
             <div class="rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900 overflow-hidden">
                 <div class="p-4 border-b border-zinc-100 dark:border-zinc-800">
-                    <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400">App Orders</h3>
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Orders</h3>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
@@ -831,7 +831,7 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
                             @forelse ($this->sellerOrders as $sOrder)
                                 <tr class="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40 transition" data-test="seller-order-row">
                                     <td class="py-3 px-4">
-                                        <a href="{{ route('admin.app-orders.index', ['search' => $sOrder->order->order_number]) }}" wire:navigate class="font-bold text-zinc-900 hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400" data-test="order-number-link">
+                                        <a href="{{ route('admin.orders.show', $sOrder->order) }}" wire:navigate class="font-bold text-zinc-900 hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400" data-test="order-number-link">
                                             {{ $sOrder->order->order_number }}
                                         </a>
                                     </td>
@@ -861,7 +861,7 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
                                         </span>
                                     </td>
                                     <td class="py-3 px-4 text-right whitespace-nowrap">
-                                        <a href="{{ route('admin.app-orders.index', ['search' => $sOrder->order->order_number]) }}" wire:navigate class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:underline">
+                                        <a href="{{ route('admin.orders.show', $sOrder->order) }}" wire:navigate class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:underline">
                                             View Order &rarr;
                                         </a>
                                     </td>

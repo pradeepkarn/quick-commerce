@@ -3,8 +3,10 @@
 namespace App\Orders\Services;
 
 use App\Models\CustomerOrder;
+use App\Models\CustomerOrderCreditNote;
 use App\Models\CustomerOrderInvoice;
 use App\Models\CustomerOrderItem;
+use App\Models\CustomerOrderRefund;
 use App\Models\InvoiceSequence;
 use App\Models\Listing;
 use App\Models\Product;
@@ -127,12 +129,6 @@ class AppOrderInvoiceService
                 return $existing;
             }
 
-            $year = self::financialYear($date);
-            InvoiceSequence::query()->firstOrCreate(['series' => $series, 'financial_year' => $year], ['last_sequence' => 0]);
-            /** @var InvoiceSequence $sequence */
-            $sequence = InvoiceSequence::query()->where('series', $series)->where('financial_year', $year)->lockForUpdate()->firstOrFail();
-            $sequence->increment('last_sequence');
-
             $supplierCode = GstStateCodes::for($supplier['state']);
 
             return CustomerOrderInvoice::query()->create([
@@ -140,7 +136,7 @@ class AppOrderInvoiceService
                 'kind' => $kind,
                 'seller_profile_id' => $sellerId,
                 'series' => $series,
-                'invoice_number' => $prefix.$year.'-'.str_pad((string) $sequence->last_sequence, 5, '0', STR_PAD_LEFT),
+                'invoice_number' => $this->nextNumber($series, $prefix, $date),
                 'invoice_date' => $date->copy()->setTimezone('Asia/Kolkata')->toDateString(),
                 'supplier' => $supplier,
                 'recipient' => $recipient,
@@ -151,6 +147,79 @@ class AppOrderInvoiceService
                 'total' => array_sum(array_column($lines, 'total')),
             ]);
         });
+    }
+
+    /**
+     * The seller's credit note for items refunded after delivery, against its goods invoice: same supplier,
+     * customer and GST rates as the invoice, for the refunded units at the price invoiced. Safe to call twice.
+     *
+     * @param  array<int, int>  $unitsByItem  order item id => units refunded (all from this invoice's seller)
+     */
+    public function issueCreditNote(CustomerOrderRefund $refund, CustomerOrderInvoice $invoice, array $unitsByItem): CustomerOrderCreditNote
+    {
+        /** @var CustomerOrder $order */
+        $order = $refund->order()->with('items')->firstOrFail();
+        // The invoice's lines are this seller's items in the order's item order (issueForDelivered)
+        $sellerOf = Listing::query()->whereIn('id', $order->items->pluck('listing_id'))->pluck('seller_profile_id', 'id');
+        $items = $order->items->filter(fn (CustomerOrderItem $item) => (int) ($sellerOf[$item->listing_id] ?? 0) === (int) $invoice->seller_profile_id)->values();
+
+        $lines = [];
+        foreach ($items as $index => $item) {
+            $units = $unitsByItem[$item->id] ?? 0;
+            if ($units <= 0) {
+                continue;
+            }
+            $invoiced = $invoice->lines[$index] ?? null;
+            $lines[] = $this->line(
+                description: (string) ($invoiced['description'] ?? $item->product_snapshot['name'] ?? 'Item'),
+                detail: $invoiced['detail'] ?? (isset($item->variant_snapshot['label']) ? (string) $item->variant_snapshot['label'] : null),
+                code: $invoiced['code'] ?? null,
+                qty: $units,
+                rate: (float) ($invoiced['rate'] ?? 0),
+                total: (int) $item->unit_price * $units,
+            );
+        }
+
+        return DB::transaction(function () use ($refund, $invoice, $order, $lines) {
+            $existing = CustomerOrderCreditNote::query()->where('refund_id', $refund->id)->where('invoice_id', $invoice->id)->lockForUpdate()->first();
+            if ($existing !== null) {
+                return $existing;
+            }
+
+            $date = now();
+            $series = 'seller:'.$invoice->seller_profile_id.':cn';
+
+            return CustomerOrderCreditNote::query()->create([
+                'refund_id' => $refund->id,
+                'invoice_id' => $invoice->id,
+                'customer_order_id' => $order->id,
+                'seller_profile_id' => (int) $invoice->seller_profile_id,
+                'series' => $series,
+                'credit_note_number' => $this->nextNumber($series, (string) config('invoices.credit_note_prefix', 'SPC'), $date),
+                'credit_note_date' => $date->copy()->setTimezone('Asia/Kolkata')->toDateString(),
+                'supplier' => $invoice->supplier,
+                'recipient' => $invoice->recipient,
+                'lines' => $lines,
+                'inter_state' => $invoice->inter_state,
+                'taxable_total' => array_sum(array_column($lines, 'taxable')),
+                'gst_total' => array_sum(array_column($lines, 'gst')),
+                'total' => array_sum(array_column($lines, 'total')),
+            ]);
+        });
+    }
+
+    /**
+     * The next number in a series for the date's financial year: {prefix}{year}-{00001}. Call inside a transaction.
+     */
+    private function nextNumber(string $series, string $prefix, CarbonInterface $date): string
+    {
+        $year = self::financialYear($date);
+        InvoiceSequence::query()->firstOrCreate(['series' => $series, 'financial_year' => $year], ['last_sequence' => 0]);
+        /** @var InvoiceSequence $sequence */
+        $sequence = InvoiceSequence::query()->where('series', $series)->where('financial_year', $year)->lockForUpdate()->firstOrFail();
+        $sequence->increment('last_sequence');
+
+        return $prefix.$year.'-'.str_pad((string) $sequence->last_sequence, 5, '0', STR_PAD_LEFT);
     }
 
     /**

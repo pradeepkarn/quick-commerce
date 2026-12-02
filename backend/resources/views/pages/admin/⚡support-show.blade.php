@@ -742,7 +742,7 @@ new #[Layout('layouts.admin')] #[Title('Support Ticket')] class extends Componen
                     <div class="border-t border-zinc-100 pt-3 dark:border-zinc-800">
                         <p class="text-xs text-zinc-500 dark:text-zinc-400">Order</p>
                         @can(AdminPermissions::ORDERS_VIEW)
-                            <a href="{{ route('admin.app-orders.index') }}" wire:navigate class="font-medium text-sky-700 hover:text-sky-800 dark:text-sky-400">{{ $ticket->order_number }} &rarr;</a>
+                            <a href="{{ route('admin.orders.index') }}" wire:navigate class="font-medium text-sky-700 hover:text-sky-800 dark:text-sky-400">{{ $ticket->order_number }} &rarr;</a>
                         @else
                             <p class="font-medium text-zinc-900 dark:text-white">{{ $ticket->order_number }}</p>
                         @endcan

@@ -29,7 +29,7 @@ enum LedgerEntryType: string
             self::GstOnFees => 'GST on Marketplace Fees (18%)',
             self::Tcs => 'GST TCS (0.5%)',
             self::Tds => 'Income Tax TDS (Sec 194-O)',
-            self::Reversal => 'Order Cancellation Reversal',
+            self::Reversal => 'Refund Reversal',
             self::Payout => 'Bank Payout Disbursement',
             self::Adjustment => 'Ledger Adjustment',
         };

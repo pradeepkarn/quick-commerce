@@ -419,7 +419,7 @@ new #[Layout('layouts.admin')] #[Title('Customer Details')] class extends Compon
                                 @forelse ($this->customerOrders as $cOrder)
                                     <tr class="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40 transition" data-test="customer-order-row">
                                         <td class="py-3 px-4">
-                                            <a href="{{ route('admin.app-orders.index', ['search' => $cOrder->order_number]) }}" wire:navigate class="font-bold text-zinc-900 hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400" data-test="order-number-link">
+                                            <a href="{{ route('admin.orders.show', $cOrder) }}" wire:navigate class="font-bold text-zinc-900 hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400" data-test="order-number-link">
                                                 {{ $cOrder->order_number }}
                                             </a>
                                         </td>
@@ -441,7 +441,7 @@ new #[Layout('layouts.admin')] #[Title('Customer Details')] class extends Compon
                                             </span>
                                         </td>
                                         <td class="py-3 px-4 text-right whitespace-nowrap">
-                                            <a href="{{ route('admin.app-orders.index', ['search' => $cOrder->order_number]) }}" wire:navigate class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:underline">
+                                            <a href="{{ route('admin.orders.show', $cOrder) }}" wire:navigate class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:underline">
                                                 View Order &rarr;
                                             </a>
                                         </td>

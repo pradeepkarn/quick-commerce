@@ -66,8 +66,8 @@ new #[Layout('layouts.admin')] #[Title('Admin Dashboard')] class extends Compone
             <h2 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Sprynt Quick-Commerce Dashboard</h2>
             <p class="text-sm text-zinc-500 dark:text-zinc-400">Live overview of 10-minute app orders, customers, and catalogue.</p>
         </div>
-        <a href="{{ route('admin.app-orders.index') }}" wire:navigate class="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500">
-            Manage App Orders &rarr;
+        <a href="{{ route('admin.orders.index') }}" wire:navigate class="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500">
+            Manage Orders &rarr;
         </a>
     </div>
 
@@ -84,7 +84,7 @@ new #[Layout('layouts.admin')] #[Title('Admin Dashboard')] class extends Compone
             <p class="mt-1 text-xs text-zinc-400">Excluding cancelled &amp; refunded</p>
         </div>
         <div class="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-            <p class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Recent App Orders</p>
+            <p class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Recent Orders</p>
             @if ($this->recentAppOrders->isNotEmpty())
                 <div class="mt-2 space-y-1">
                     @foreach ($this->recentAppOrders->take(3) as $ao)

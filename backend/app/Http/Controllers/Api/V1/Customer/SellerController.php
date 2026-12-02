@@ -19,6 +19,7 @@ use App\Models\ProductVariant;
 use App\Models\SellerProfile;
 use App\Models\User;
 use App\Models\Vertical;
+use App\Orders\Services\AppOrderDelivered;
 use App\Services\ProductBuyBoxService;
 use App\Services\UpidGenerator;
 use App\Services\VariantKeyNormalizer;
@@ -480,6 +481,7 @@ class SellerController
             }
         }
         $order->save();
+        app(AppOrderDelivered::class)->handle($order);
 
         return response()->json(['data' => $this->serializeSellerOrder($order)]);
     }

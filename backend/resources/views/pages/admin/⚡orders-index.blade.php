@@ -1,10 +1,9 @@
 <?php
 
-namespace App\Livewire\Admin;
-
-use App\Delivery\DeliveryDispatcher;
 use App\Models\CustomerOrder;
 use App\Models\Rider;
+use App\Orders\Services\AppOrderAdminActions;
+use App\Services\AdminActivityLogger;
 use App\Support\AdminPermissions;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
@@ -14,7 +13,11 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Component
+/**
+ * Admin -> Orders: every order placed in the customer app, with quick actions to move one along or send a rider.
+ * Cancelling and refunds are on the order's own page.
+ */
+new #[Layout('layouts.admin')] #[Title('Orders')] class extends Component
 {
     use WithPagination;
 
@@ -26,19 +29,6 @@ new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Compo
 
     /** @var array<string, string> */
     public array $dispatchSelection = [];
-
-    private const FLOW = ['placed', 'accepted', 'picking', 'packed', 'rider_assigned', 'picked_up', 'arriving', 'delivered'];
-
-    private const LABELS = [
-        'placed' => 'Order placed',
-        'accepted' => 'Accepted by store',
-        'picking' => 'Packing your order',
-        'packed' => 'Packed & ready',
-        'rider_assigned' => 'Rider assigned',
-        'picked_up' => 'Out for delivery',
-        'arriving' => 'Arriving soon',
-        'delivered' => 'Delivered',
-    ];
 
     public function boot(): void
     {
@@ -57,85 +47,37 @@ new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Compo
 
     public function nextStatus(string $current): ?string
     {
-        $idx = array_search($current, self::FLOW, true);
-        if ($idx === false || $idx + 1 >= count(self::FLOW)) {
-            return null;
-        }
-
-        return self::FLOW[$idx + 1];
+        return AppOrderAdminActions::nextStatus($current);
     }
 
-    public function advanceStatus(string $orderId): void
+    public function advanceStatus(string $orderId, string $expectedStatus): void
     {
-        Gate::authorize(AdminPermissions::ORDERS_VIEW);
+        Gate::authorize(AdminPermissions::ORDERS_MANAGE);
+        $order = CustomerOrder::query()->findOrFail($orderId);
 
-        $order = CustomerOrder::query()->find($orderId);
-        if (! $order) {
+        try {
+            $order = app(AppOrderAdminActions::class)->advance($order, $expectedStatus);
+        } catch (DomainException $e) {
+            session()->flash('order_error', $order->order_number.': '.$e->getMessage());
+
             return;
         }
-
-        $next = $this->nextStatus($order->status);
-        if (! $next) {
-            return;
-        }
-
-        $timeline = $order->timeline ?? [];
-        $timeline[] = [
-            'status' => $next,
-            'label' => self::LABELS[$next] ?? ucfirst($next),
-            'at' => now()->toIso8601String(),
-        ];
-
-        $order->status = $next;
-        $order->timeline = $timeline;
-        if ($next === 'delivered') {
-            $order->delivered_at = now();
-            if ($order->payment_method === 'cod' && $order->payment_status === 'pending') {
-                $order->payment_status = 'paid';
-            }
-        }
-        $order->save();
+        AdminActivityLogger::log('app_orders.status_advanced', $order, ['status' => $order->status]);
     }
 
     public function assignDelivery(string $orderId): void
     {
-        Gate::authorize(AdminPermissions::ORDERS_VIEW);
+        Gate::authorize(AdminPermissions::ORDERS_MANAGE);
+        $order = CustomerOrder::query()->findOrFail($orderId);
 
-        $order = CustomerOrder::query()->find($orderId);
-        if (! $order || in_array($order->status, ['delivered', 'cancelled', 'refunded'], true)) {
+        try {
+            app(AppOrderAdminActions::class)->assignDelivery($order, (string) ($this->dispatchSelection[$orderId] ?? ''));
+        } catch (DomainException $e) {
+            session()->flash('order_error', $order->order_number.': '.$e->getMessage());
+
             return;
         }
-
-        $choice = $this->dispatchSelection[$orderId] ?? '';
-        if ($choice === '') {
-            return;
-        }
-
-        $dispatcher = app(DeliveryDispatcher::class);
-        if ($choice === 'shadowfax') {
-            $dispatcher->dispatch($order, 'shadowfax');
-        } elseif (str_starts_with($choice, 'rider:')) {
-            $riderId = (int) substr($choice, 6);
-            $rider = Rider::query()->where('is_active', true)->find($riderId);
-            if (! $rider) {
-                return;
-            }
-            $dispatcher->dispatch($order, 'own_rider', $rider);
-        } else {
-            return;
-        }
-
-        if (in_array($order->status, ['placed', 'accepted', 'picking', 'packed'], true)) {
-            $timeline = $order->timeline ?? [];
-            $timeline[] = [
-                'status' => 'rider_assigned',
-                'label' => self::LABELS['rider_assigned'],
-                'at' => now()->toIso8601String(),
-            ];
-            $order->status = 'rider_assigned';
-            $order->timeline = $timeline;
-            $order->save();
-        }
+        AdminActivityLogger::log('app_orders.delivery_assigned', $order, ['choice' => $this->dispatchSelection[$orderId] ?? '']);
     }
 
     #[Computed]
@@ -168,9 +110,9 @@ new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Compo
 <div class="space-y-6">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Sprynt App Orders</h1>
+            <h1 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Orders</h1>
             <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                Quick-commerce orders placed from the Sprynt mobile app (`customer_orders`).
+                Orders placed in the {{ brand_name() }} app. Open one to cancel it or refund items.
             </p>
         </div>
         <div class="flex items-center gap-3">
@@ -178,8 +120,12 @@ new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Compo
         </div>
     </div>
 
+    @if (session('order_error'))
+        <p class="rounded-lg bg-red-50 p-3 text-xs font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-300" data-test="order-error">{{ session('order_error') }}</p>
+    @endif
+
     <div class="flex flex-wrap gap-2">
-        @foreach (['all' => 'All', 'placed' => 'Placed', 'accepted' => 'Accepted', 'picking' => 'Picking', 'packed' => 'Packed', 'rider_assigned' => 'Rider Assigned', 'picked_up' => 'Picked Up', 'arriving' => 'Arriving', 'delivered' => 'Delivered', 'cancelled' => 'Cancelled'] as $key => $label)
+        @foreach (['all' => 'All', 'placed' => 'Placed', 'accepted' => 'Accepted', 'picking' => 'Picking', 'packed' => 'Packed', 'rider_assigned' => 'Rider Assigned', 'picked_up' => 'Picked Up', 'arriving' => 'Arriving', 'delivered' => 'Delivered', 'cancelled' => 'Cancelled', 'refunded' => 'Refunded'] as $key => $label)
             <button wire:click="$set('status', '{{ $key }}')" class="rounded-lg px-3 py-1.5 text-xs font-medium {{ $status === $key ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' : 'bg-white text-zinc-600 border border-zinc-200 dark:bg-zinc-900 dark:text-zinc-300 dark:border-zinc-700' }}">
                 {{ $label }}
             </button>
@@ -203,7 +149,7 @@ new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Compo
                     @forelse ($this->orders as $order)
                         <tr wire:key="app-order-{{ $order->id }}" class="align-top">
                             <td class="px-4 py-3">
-                                <div class="font-semibold text-zinc-900 dark:text-white">{{ $order->order_number }}</div>
+                                <a href="{{ route('admin.orders.show', $order) }}" wire:navigate class="font-semibold text-zinc-900 hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400" data-test="order-link">{{ $order->order_number }}</a>
                                 <div class="text-[11px] font-mono text-zinc-400">{{ $order->id }}</div>
                                 <div class="text-xs text-zinc-500 mt-1">{{ $order->created_at?->timezone('Asia/Kolkata')->format('d M Y, h:i A') }}</div>
                             </td>
@@ -228,7 +174,7 @@ new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Compo
                             </td>
                             <td class="px-4 py-3 text-xs">
                                 <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">
-                                    {{ $order->status }}
+                                    {{ str_replace('_', ' ', $order->status) }}
                                 </span>
                                 @if ($order->delivery_otp)
                                     <div class="text-[11px] text-zinc-400 mt-1">OTP: {{ $order->delivery_otp }}</div>
@@ -244,9 +190,10 @@ new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Compo
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-right space-y-2">
+                                @can('orders.manage')
                                 @if ($next = $this->nextStatus($order->status))
-                                    <button wire:click="advanceStatus('{{ $order->id }}')" class="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900">
-                                        Move to {{ $next }}
+                                    <button wire:click="advanceStatus('{{ $order->id }}', '{{ $order->status }}')" class="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900">
+                                        Move to {{ str_replace('_', ' ', $next) }}
                                     </button>
                                 @endif
                                 @if (! in_array($order->status, ['delivered', 'cancelled', 'refunded'], true))
@@ -263,11 +210,13 @@ new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Compo
                                         </button>
                                     </div>
                                 @endif
+                                @endcan
+                                <a href="{{ route('admin.orders.show', $order) }}" wire:navigate class="block text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400">Open &rarr;</a>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="px-4 py-10 text-center text-sm text-zinc-500">No app orders yet.</td>
+                            <td colspan="6" class="px-4 py-10 text-center text-sm text-zinc-500">No orders yet.</td>
                         </tr>
                     @endforelse
                 </tbody>

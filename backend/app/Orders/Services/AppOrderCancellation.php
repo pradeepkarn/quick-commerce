@@ -4,6 +4,7 @@ namespace App\Orders\Services;
 
 use App\Coupons\Contracts\CouponRedemptionInterface;
 use App\Models\CustomerOrder;
+use App\Models\CustomerOrderDelivery;
 use App\Models\Listing;
 use App\Payments\Services\AppOrderPaymentService;
 use App\Payments\Services\PaymentSettingsService;
@@ -27,18 +28,27 @@ class AppOrderCancellation
         private readonly PaymentSettingsService $settings,
     ) {}
 
+    /** Admin can also cancel once packed or a rider is on the way to the store, but not after pickup */
+    public const ADMIN_CANCELLABLE = ['placed', 'accepted', 'picking', 'packed', 'rider_assigned'];
+
     /**
      * Returns the cancelled order, or null when it can no longer be cancelled.
+     *
+     * @param  list<string>  $allowedStatuses  the customer's by default; admin passes ADMIN_CANCELLABLE
      */
-    public function cancel(CustomerOrder $order, string $reasonCode, ?string $note = null): ?CustomerOrder
+    public function cancel(CustomerOrder $order, string $reasonCode, ?string $note = null, array $allowedStatuses = self::CANCELLABLE): ?CustomerOrder
     {
-        $cancelled = DB::transaction(function () use ($order, $reasonCode, $note): ?CustomerOrder {
+        $cancelled = DB::transaction(function () use ($order, $reasonCode, $note, $allowedStatuses): ?CustomerOrder {
             /** @var CustomerOrder $locked */
             $locked = CustomerOrder::query()->whereKey($order->id)->with('items')->lockForUpdate()->firstOrFail();
 
-            if (! in_array($locked->status, self::CANCELLABLE, true)) {
+            if (! in_array($locked->status, $allowedStatuses, true)) {
                 return null;
             }
+
+            // A rider already assigned no longer has the order to collect
+            CustomerOrderDelivery::query()->where('customer_order_id', $locked->id)
+                ->whereIn('status', ['pending', 'assigned'])->update(['status' => 'cancelled']);
 
             foreach ($locked->items as $item) {
                 Listing::query()->whereKey($item->listing_id)->increment('stock', $item->qty);

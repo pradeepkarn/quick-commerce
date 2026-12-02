@@ -160,6 +160,47 @@ class SellerLedgerService implements SellerLedgerServiceInterface
         });
     }
 
+    public function reverseItemForRefund(string $sellerOrderId, int $orderItemId, int $unitsBefore, int $units, int $lineQty, string $refundId): int
+    {
+        $entries = SellerLedgerEntry::query()
+            ->where('seller_order_id', $sellerOrderId)
+            ->where('order_item_id', $orderItemId)
+            ->where('source_key', 'like', 'settlement:%')
+            ->orderBy('id')
+            ->get();
+        if ($entries->isEmpty()) {
+            throw new \DomainException('This item has no settlement yet, so it cannot be refunded from the seller.');
+        }
+
+        $now = CarbonImmutable::now();
+        $total = 0;
+        DB::transaction(function () use ($entries, $orderItemId, $unitsBefore, $units, $lineQty, $refundId, $now, &$total) {
+            foreach ($entries as $entry) {
+                // Units [before, before + units) of the line; the last unit refunded takes any rounding remainder
+                $share = self::scaleToUnits((int) $entry->amount, $unitsBefore + $units, $lineQty)
+                    - self::scaleToUnits((int) $entry->amount, $unitsBefore, $lineQty);
+                if ($share === 0) {
+                    continue;
+                }
+                // "reversal:{refund}:{type}:{item}" keeps the fee kind in the key, as FeeInvoiceService::kindOf reads it
+                $this->createEntryIfNotExists([
+                    'seller_profile_id' => $entry->seller_profile_id,
+                    'seller_order_id' => $entry->seller_order_id,
+                    'order_item_id' => $orderItemId,
+                    'payout_id' => null,
+                    'type' => LedgerEntryType::Reversal,
+                    'amount' => -$share,
+                    'description' => 'Refunded to customer: '.$entry->type->label(),
+                    'source_key' => "reversal:refund:{$refundId}:{$entry->type->value}:{$orderItemId}",
+                    'created_at' => $now,
+                ]);
+                $total -= $share;
+            }
+        });
+
+        return $total;
+    }
+
     /**
      * Share of a whole-line amount for some of its units; all units get the full amount (no rounding drift).
      */
@@ -188,16 +229,16 @@ class SellerLedgerService implements SellerLedgerServiceInterface
             ->where('status', PayoutStatus::Paid->value)
             ->sum('net_amount');
 
-        // Check for any negative adjustments or carried negative balance
-        // Ledger net of non-settlement adjustments or unassigned adjustments
-        $adjustmentsSum = (int) SellerLedgerEntry::where('seller_profile_id', $sellerId)
-            ->where('type', LedgerEntryType::Adjustment->value)
+        // Money the seller owes back: manual adjustments and refunds taken from them after delivery (reversals),
+        // less what earlier payouts already held back for it. A failed or cancelled payout held nothing back.
+        $owedPaise = -(int) SellerLedgerEntry::where('seller_profile_id', $sellerId)
+            ->whereIn('type', [LedgerEntryType::Adjustment->value, LedgerEntryType::Reversal->value])
             ->sum('amount');
+        $heldBackPaise = (int) SellerPayout::where('seller_profile_id', $sellerId)
+            ->where('status', '!=', PayoutStatus::Failed->value)
+            ->sum('carried_balance_deduction');
 
-        $carriedNegativePaise = 0;
-        if ($adjustmentsSum < 0) {
-            $carriedNegativePaise += abs($adjustmentsSum);
-        }
+        $carriedNegativePaise = max(0, $owedPaise - $heldBackPaise);
         if ($eligibleSettlementsPaise < 0) {
             $carriedNegativePaise += abs($eligibleSettlementsPaise);
         }

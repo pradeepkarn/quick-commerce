@@ -64,6 +64,24 @@ class CustomerOrder extends Model
         return $this->hasMany(CustomerOrderTransaction::class, 'customer_order_id');
     }
 
+    /** @return HasMany<CustomerOrderInvoice, $this> */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(CustomerOrderInvoice::class, 'customer_order_id');
+    }
+
+    /** @return HasMany<CustomerOrderRefund, $this> */
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(CustomerOrderRefund::class, 'customer_order_id');
+    }
+
+    /** @return HasMany<CustomerOrderCreditNote, $this> */
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(CustomerOrderCreditNote::class, 'customer_order_id');
+    }
+
     /** @return HasOne<CustomerOrderDelivery, $this> */
     public function delivery(): HasOne
     {

@@ -22,6 +22,8 @@ return [
     // Invoice numbers: {prefix}{financial year}-{00001}, one series per supplier ("SP2627-00001")
     'goods_prefix' => 'SP',
     'fees_prefix' => 'SF',
+    // A seller's credit notes for items refunded after delivery, one series per seller ("SPC2627-00001")
+    'credit_note_prefix' => 'SPC',
 
     'fees' => [
         'gst_rate' => (float) env('APP_FEES_GST_RATE', 18),

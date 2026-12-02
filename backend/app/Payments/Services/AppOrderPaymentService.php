@@ -32,6 +32,9 @@ class AppOrderPaymentService
 
     public const TYPE_REFUND = 'refund';
 
+    /** A refund the team pays by hand (cash on delivery orders), then marks paid */
+    public const GATEWAY_MANUAL = 'manual';
+
     public function __construct(
         private readonly PaymentSettingsService $settings,
         private readonly PaymentGatewayManager $gateways,
@@ -349,10 +352,117 @@ class AppOrderPaymentService
         }
     }
 
+    /**
+     * What the customer can still get back: what they paid (online charge, or cash on delivery) less refunds that
+     * have not failed.
+     */
+    public function refundableAmount(CustomerOrder $order): int
+    {
+        $charge = $this->charge($order);
+        if ($charge !== null && $charge->status === 'captured') {
+            $paid = (int) $charge->amount;
+        } elseif ($order->payment_method === 'cod' && in_array($order->payment_status, ['paid', 'partially_refunded'], true)) {
+            $paid = (int) $order->grand_total;
+        } else {
+            return 0;
+        }
+
+        return max(0, $paid - $this->refundedSoFar($order));
+    }
+
+    /**
+     * Pay part of a delivered order back (items missing or damaged). Online: through the gateway, at once. Cash on
+     * delivery: a manual refund the team pays (UPI or bank) and then marks paid. The caller makes sure it runs once.
+     *
+     * @throws DomainException when it is more than can be refunded, or the gateway refuses it
+     */
+    public function refundPart(CustomerOrder $order, int $amountPaise, string $receipt, string $reason): CustomerOrderTransaction
+    {
+        if ($amountPaise <= 0 || $amountPaise > $this->refundableAmount($order)) {
+            throw new DomainException('That is more than the customer can still get back.');
+        }
+
+        $charge = $this->charge($order);
+        if ($charge === null || $charge->status !== 'captured' || ! filled($charge->gateway_payment_id)) {
+            $transaction = CustomerOrderTransaction::query()->create([
+                'customer_order_id' => $order->id,
+                'type' => self::TYPE_REFUND,
+                'gateway' => self::GATEWAY_MANUAL,
+                'status' => 'pending',
+                'amount' => $amountPaise,
+                'meta' => ['reason' => $reason, 'receipt' => $receipt],
+            ]);
+            $this->syncRefundedStatus($order, $transaction);
+
+            return $transaction;
+        }
+
+        try {
+            $refund = $this->online($charge->gateway)->refund((string) $charge->gateway_payment_id, $amountPaise, $receipt, $this->modeOf($charge));
+        } catch (Throwable $e) {
+            Log::warning("App part refund failed for order {$order->order_number}: {$e->getMessage()}");
+
+            throw new DomainException('The payment gateway did not accept the refund. Nothing was refunded; try again.');
+        }
+
+        $transaction = CustomerOrderTransaction::query()->create([
+            'customer_order_id' => $order->id,
+            'type' => self::TYPE_REFUND,
+            'gateway' => $charge->gateway,
+            'status' => $this->refundStatus($refund),
+            'amount' => $refund->amountPaise,
+            'gateway_order_id' => $charge->gateway_order_id,
+            'gateway_payment_id' => $charge->gateway_payment_id,
+            'gateway_refund_id' => $refund->gatewayRefundId,
+            'meta' => ['reason' => $reason, 'receipt' => $receipt, 'error' => $refund->error],
+        ]);
+        $this->syncRefundedStatus($order, $transaction);
+
+        return $transaction;
+    }
+
+    /**
+     * The team paid a manual (cash on delivery) refund: record how, e.g. the UPI reference.
+     */
+    public function markManualRefundPaid(CustomerOrderTransaction $refund, string $reference): void
+    {
+        if ($refund->type !== self::TYPE_REFUND || $refund->gateway !== self::GATEWAY_MANUAL || $refund->status === 'processed') {
+            return;
+        }
+
+        $refund->forceFill(['status' => 'processed', 'meta' => [...(array) $refund->meta, 'reference' => $reference, 'paid_at' => now()->toIso8601String()]])->save();
+        /** @var CustomerOrder $order */
+        $order = CustomerOrder::query()->findOrFail($refund->customer_order_id);
+        $this->syncRefundedStatus($order, $refund);
+    }
+
+    private function refundedSoFar(CustomerOrder $order): int
+    {
+        return (int) CustomerOrderTransaction::query()
+            ->where('customer_order_id', $order->id)
+            ->where('type', self::TYPE_REFUND)
+            ->where('status', '!=', 'failed')
+            ->sum('amount');
+    }
+
+    /**
+     * Refunded in full once refunds paid out cover what the customer paid; partly refunded before that.
+     */
     private function syncRefundedStatus(CustomerOrder $order, CustomerOrderTransaction $refund): void
     {
-        if ($refund->status === 'processed') {
+        $order->refresh();
+        $charge = $this->charge($order);
+        $paid = $charge !== null && $charge->status === 'captured' ? (int) $charge->amount : (int) $order->grand_total;
+        $processed = (int) CustomerOrderTransaction::query()
+            ->where('customer_order_id', $order->id)
+            ->where('type', self::TYPE_REFUND)
+            ->where('status', 'processed')
+            ->sum('amount');
+
+        if ($processed >= $paid && $processed > 0) {
             $order->forceFill(['payment_status' => 'refunded'])->save();
+        } elseif ($processed > 0 && in_array($order->payment_status, ['paid', 'partially_refunded'], true)) {
+            $order->forceFill(['payment_status' => 'partially_refunded'])->save();
         }
     }
 

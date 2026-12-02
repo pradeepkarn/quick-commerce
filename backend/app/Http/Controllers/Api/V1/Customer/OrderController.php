@@ -573,9 +573,32 @@ class OrderController
             'canCancel' => $canCancel,
             'canRate' => $canRate,
             'invoiceUrl' => null,
-            'refund' => $order->payment_status === 'refunded'
-                ? ['amount' => (int) $order->grand_total, 'status' => 'done', 'toMethod' => strtoupper($order->payment_method)]
-                : null,
+            'refund' => $this->serializeRefund($order),
+        ];
+    }
+
+    /**
+     * Money given back on the order (cancelled, or items refunded after delivery): done once every refund is paid.
+     *
+     * @return array{amount: int, status: string, toMethod: string}|null
+     */
+    private function serializeRefund(CustomerOrder $order): ?array
+    {
+        $refunds = CustomerOrderTransaction::query()
+            ->where('customer_order_id', $order->id)
+            ->where('type', AppOrderPaymentService::TYPE_REFUND)
+            ->where('status', '!=', 'failed')
+            ->get();
+        if ($refunds->isEmpty()) {
+            return null;
+        }
+
+        $manual = $refunds->contains(fn (CustomerOrderTransaction $t) => $t->gateway === AppOrderPaymentService::GATEWAY_MANUAL);
+
+        return [
+            'amount' => (int) $refunds->sum('amount'),
+            'status' => $refunds->every(fn (CustomerOrderTransaction $t) => $t->status === 'processed') ? 'done' : 'processing',
+            'toMethod' => $order->payment_method === 'cod' || $manual ? 'UPI / bank transfer' : strtoupper($order->payment_method),
         ];
     }
 
