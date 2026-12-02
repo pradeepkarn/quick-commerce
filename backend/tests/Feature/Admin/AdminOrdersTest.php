@@ -131,14 +131,33 @@ test('an order already out for delivery cannot be cancelled', function () {
     expect($order->fresh()->status)->toBe('picked_up');
 });
 
-test('the seller app marking an order delivered also settles the seller', function () {
+test('the seller app cannot mark an arriving order delivered, while admin advancing to delivered settles the seller', function () {
     $seller = SellerProfile::factory()->create(['status' => SellerStatus::Approved]);
     $order = appTestOrder($this->customer, $seller, 'arriving');
-    $token = app(CustomerApiTokenService::class)->issue($seller->user, 'Seller phone')['plain'];
+    $token = app(CustomerApiTokenService::class)->issue($seller->user, 'Seller phone', 'seller')['plain'];
 
     $this->withToken($token)->withHeader('X-Store-Id', 'store-1')
-        ->postJson("/api/v1/customer/seller/orders/{$order->id}/advance")->assertOk();
+        ->postJson("/api/v1/seller/orders/{$order->id}/advance")->assertStatus(409);
+
+    expect($order->fresh()->status)->toBe('arriving');
+
+    Livewire::actingAs($this->admin, 'admin')->test('pages::admin.orders-show', ['order' => $order])
+        ->call('advance')->assertHasNoErrors();
 
     expect($order->fresh()->status)->toBe('delivered')
         ->and(SellerOrderSettlement::where('order_id', $order->id)->count())->toBe(1);
+});
+
+test('an unpaid online order cannot be moved on or given a rider by admin', function () {
+    $order = appTestOrder($this->customer, null, 'placed');
+    $order->forceFill(['payment_method' => 'upi', 'payment_status' => 'pending'])->save();
+    $riderUser = User::factory()->create(['phone' => '9876577777']);
+    $rider = Rider::create(['user_id' => $riderUser->id, 'name' => 'Amit', 'phone' => '9876577777', 'is_online' => true, 'is_active' => true]);
+
+    Livewire::actingAs($this->admin, 'admin')->test('pages::admin.orders-show', ['order' => $order])
+        ->call('advance')->assertSee('not paid yet')
+        ->set('dispatchChoice', 'rider:'.$rider->id)->call('assignDelivery')->assertSee('not paid yet');
+
+    expect($order->fresh()->status)->toBe('placed')
+        ->and($order->fresh()->delivery)->toBeNull();
 });

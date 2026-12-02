@@ -1,4 +1,4 @@
-import type { CustomerEndpointKey, CustomerEndpoints } from '@sprynt/types';
+import type { AppName, CustomerEndpointKey, CustomerEndpoints } from '@sprynt/types';
 
 type Meta = { [K in CustomerEndpointKey]: { auth: CustomerEndpoints[K]['auth']; store: CustomerEndpoints[K]['store'] } };
 
@@ -72,14 +72,17 @@ export const endpointMeta: Meta = {
   'POST /rider/orders/{id}/status': { auth: 'required', store: false },
 };
 
-/** `GET /products/{id}` → method "GET", path "/products/p1". */
-export function splitKey(key: CustomerEndpointKey, params: Record<string, string> | undefined): { method: string; path: string } {
+/** `GET /products/{id}` → method "GET", path "/products/p1". Strips the app prefix for seller/rider mounts. */
+export function splitKey(key: CustomerEndpointKey, params: Record<string, string> | undefined, app: AppName = 'customer'): { method: string; path: string } {
   const space = key.indexOf(' ');
   const method = key.slice(0, space);
-  const path = key.slice(space + 1).replace(/\{(\w+)\}/g, (_, name: string) => {
+  let path = key.slice(space + 1).replace(/\{(\w+)\}/g, (_, name: string) => {
     const value = params?.[name];
     if (value === undefined) throw new Error(`Missing path param "${name}" for ${key}`);
     return encodeURIComponent(value);
   });
+  if (app !== 'customer' && path.startsWith(`/${app}/`)) {
+    path = path.slice(app.length + 1);
+  }
   return { method, path };
 }

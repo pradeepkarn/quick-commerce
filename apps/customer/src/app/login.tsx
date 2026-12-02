@@ -66,7 +66,7 @@ export default function Login() {
   const verify = (code: string) =>
     run(async () => {
       if (!req) return;
-      const r = (await api.request('POST /auth/otp/verify', { body: { phone, requestId: req.requestId, otp: code, deviceName: `${Platform.OS} phone` } })).data;
+      const r = (await api.request('POST /auth/otp/verify', { body: { phone, requestId: req.requestId, otp: code, deviceName: `${Platform.OS} phone`, app: 'customer' } })).data;
       useSession.getState().signIn(r.token, r.user);
       if (r.isNewUser || !r.user.name) setStep('name');
       else done();

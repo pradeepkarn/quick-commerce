@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Http\Resources\Api\V1;
+
+use App\Enums\ListingStatus;
+use App\Enums\NetQuantityUnit;
+use App\Models\Listing;
+use App\Models\ProductImage;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/** @mixin Listing */
+class SellerListingResource extends JsonResource
+{
+    /** @return array<string, mixed> */
+    public function toArray(Request $request): array
+    {
+        $variant = $this->variant;
+        $product = $variant->product;
+        /** @var ProductImage|null $photo */
+        $photo = $product->images->firstWhere('is_primary', true) ?? $product->images->first();
+        $imgUrl = $photo?->url() ?? asset('catalog-placeholder.png');
+        $thumbUrl = $photo?->url(320) ?? $imgUrl;
+
+        return [
+            'listingId' => (string) $this->id,
+            'productId' => (string) $product->id,
+            'variantId' => (string) $variant->id,
+            'title' => (string) $product->title,
+            'variantLabel' => NetQuantityUnit::shopperLabel($variant->net_quantity ?? $product->net_quantity, $variant->net_quantity_unit ?? $product->net_quantity_unit) ?? '1 piece',
+            'barcode' => $variant->barcode,
+            'sku' => (string) $this->sku,
+            'image' => ['url' => $imgUrl, 'thumbUrl' => $thumbUrl, 'alt' => (string) $product->title],
+            'mrp' => (int) $this->mrp,
+            'price' => (int) $this->selling_price,
+            'stock' => (int) $this->stock,
+            'status' => $this->status === ListingStatus::Inactive && $this->paused_at !== null
+                ? 'paused'
+                : $this->status->value,
+        ];
+    }
+}

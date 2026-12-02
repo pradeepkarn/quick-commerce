@@ -74,12 +74,19 @@ class AuthController extends Controller
             'requestId' => ['required', 'string', 'max:100'],
             'otp' => ['required', 'string', 'digits:'.(int) config('sms.otp_length', 6)],
             'deviceName' => ['required', 'string', 'min:1', 'max:100'],
+            'app' => ['sometimes', 'string', Rule::in(CustomerApiToken::APPS)],
         ]);
 
         if ($validator->fails()) {
             return $this->validationError($validator->errors()->toArray());
         }
 
+        // The API signed into decides the token's app (/api/v1/seller/... gives a seller token); "app" in the body,
+        // if sent, must agree
+        $app = (string) $request->attributes->get('api_app', CustomerApiToken::APP_CUSTOMER);
+        if ($request->filled('app') && $request->string('app')->toString() !== $app) {
+            return $this->validationError(['app' => ["Sign in to the {$request->string('app')} app through its own API."]]);
+        }
         $phone = PhoneOtpService::normalize($request->string('phone')->toString());
         if (! $phone) {
             return $this->validationError(['phone' => ['Enter a valid Indian mobile number.']]);
@@ -115,7 +122,15 @@ class AuthController extends Controller
             return $this->error(403, 'forbidden', 'This account needs an additional verification step that is not available in the app yet.');
         }
 
-        $token = DB::transaction(function () use ($phone, $request, $tokens, &$user) {
+        if ($app === CustomerApiToken::APP_SELLER && (! $user || ! $user->isSeller())) {
+            return $this->error(403, 'forbidden', 'Seller access is only available for approved seller accounts.');
+        }
+
+        if ($app === CustomerApiToken::APP_RIDER && (! $user || ! $user->isRider())) {
+            return $this->error(403, 'forbidden', 'Rider access is only available for active riders.');
+        }
+
+        $token = DB::transaction(function () use ($phone, $request, $tokens, $app, &$user) {
             if (! $user) {
                 $user = User::create([
                     'name' => null,
@@ -129,7 +144,7 @@ class AuthController extends Controller
                 $user->forceFill(['phone_verified_at' => now()])->save();
             }
 
-            return $tokens->issue($user, $request->string('deviceName')->toString());
+            return $tokens->issue($user, $request->string('deviceName')->toString(), $app);
         });
 
         return response()->json([

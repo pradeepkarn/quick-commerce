@@ -5,6 +5,7 @@ namespace App\Payments\Services;
 use App\Models\CustomerOrder;
 use App\Models\CustomerOrderTransaction;
 use App\Models\User;
+use App\Orders\Services\OrderStateMachine;
 use App\Payments\Contracts\OnlinePaymentGatewayInterface;
 use App\Payments\DTOs\GatewayPaymentDto;
 use App\Payments\DTOs\GatewayRefundDto;
@@ -332,13 +333,10 @@ class AppOrderPaymentService
             }
 
             $locked->payment_status = 'paid';
-            if ($locked->status === 'placed') {
-                $locked->status = 'accepted';
-                $timeline = (array) $locked->timeline;
-                $timeline[] = ['status' => 'accepted', 'label' => 'Order confirmed', 'at' => now()->toIso8601String()];
-                $locked->timeline = $timeline;
-            }
             $locked->save();
+            if ($locked->status === 'placed') {
+                app(OrderStateMachine::class)->transition($locked, 'accepted', OrderStateMachine::ACTOR_SYSTEM);
+            }
 
             return false;
         });

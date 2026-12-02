@@ -18,10 +18,24 @@ use Illuminate\Support\Facades\Route;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
-        api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: function () {
+            Route::middleware('api')
+                ->prefix('api/v1/customer')
+                ->name('api.v1.customer.')
+                ->group(base_path('routes/api/customer.php'));
+
+            Route::middleware('api')
+                ->prefix('api/v1/seller')
+                ->name('api.v1.seller.')
+                ->group(base_path('routes/api/seller.php'));
+
+            Route::middleware('api')
+                ->prefix('api/v1/rider')
+                ->name('api.v1.rider.')
+                ->group(base_path('routes/api/rider.php'));
+
             Route::middleware('web')
                 ->prefix((string) config('admin.path', 'admin'))
                 ->name('admin.')

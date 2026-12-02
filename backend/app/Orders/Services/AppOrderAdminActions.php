@@ -4,10 +4,8 @@ namespace App\Orders\Services;
 
 use App\Delivery\DeliveryDispatcher;
 use App\Models\CustomerOrder;
-use App\Models\CustomerOrderDelivery;
 use App\Models\Rider;
 use DomainException;
-use Illuminate\Support\Facades\DB;
 
 /**
  * What the admin team can do to an app order from Admin -> Orders: move it along, send a rider, or cancel it.
@@ -15,19 +13,6 @@ use Illuminate\Support\Facades\DB;
  */
 class AppOrderAdminActions
 {
-    public const FLOW = ['placed', 'accepted', 'picking', 'packed', 'rider_assigned', 'picked_up', 'arriving', 'delivered'];
-
-    public const LABELS = [
-        'placed' => 'Order placed',
-        'accepted' => 'Accepted by store',
-        'picking' => 'Packing your order',
-        'packed' => 'Packed & ready',
-        'rider_assigned' => 'Rider assigned',
-        'picked_up' => 'Out for delivery',
-        'arriving' => 'Arriving soon',
-        'delivered' => 'Delivered',
-    ];
-
     public const CANCEL_REASONS = [
         'out_of_stock' => 'Items out of stock at the store',
         'store_closed' => 'Store closed or unable to pack',
@@ -40,15 +25,13 @@ class AppOrderAdminActions
 
     public function __construct(
         private readonly AppOrderCancellation $cancellation,
-        private readonly AppOrderDelivered $delivered,
+        private readonly OrderStateMachine $stateMachine,
         private readonly DeliveryDispatcher $dispatcher,
     ) {}
 
     public static function nextStatus(string $current): ?string
     {
-        $index = array_search($current, self::FLOW, true);
-
-        return $index === false || $index + 1 >= count(self::FLOW) ? null : self::FLOW[$index + 1];
+        return OrderStateMachine::nextForActor($current, OrderStateMachine::ACTOR_ADMIN);
     }
 
     /**
@@ -58,40 +41,14 @@ class AppOrderAdminActions
      */
     public function advance(CustomerOrder $order, string $expectedStatus): CustomerOrder
     {
-        $order = DB::transaction(function () use ($order, $expectedStatus): CustomerOrder {
-            /** @var CustomerOrder $locked */
-            $locked = CustomerOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
-            if ($locked->status !== $expectedStatus) {
-                throw new DomainException('The order has changed since you opened it. Check it and try again.');
-            }
-            $next = self::nextStatus($locked->status);
-            if ($next === null) {
-                throw new DomainException('This order cannot move any further.');
-            }
+        $next = self::nextStatus($expectedStatus);
+        if ($next === null) {
+            throw new DomainException('This order cannot move any further.');
+        }
 
-            $this->addStep($locked, $next);
-            $delivery = CustomerOrderDelivery::query()->where('customer_order_id', $locked->id)->first();
-            if (in_array($next, ['picked_up', 'arriving', 'delivered'], true) && $delivery !== null) {
-                $delivery->forceFill(array_filter([
-                    'status' => $next,
-                    'picked_up_at' => $next === 'picked_up' ? now() : null,
-                    'delivered_at' => $next === 'delivered' ? now() : null,
-                ]))->save();
-            }
-            if ($next === 'delivered') {
-                $locked->delivered_at = now();
-                if ($locked->payment_method === 'cod' && $locked->payment_status === 'pending') {
-                    $locked->payment_status = 'paid';
-                }
-            }
-            $locked->save();
-
-            return $locked;
-        });
-
-        $this->delivered->handle($order);
-
-        return $order;
+        return $this->stateMachine->transition($order, $next, OrderStateMachine::ACTOR_ADMIN, [
+            'expected_status' => $expectedStatus,
+        ]);
     }
 
     /**
@@ -103,6 +60,9 @@ class AppOrderAdminActions
     {
         if (in_array($order->status, ['picked_up', 'arriving', 'delivered', 'cancelled', 'refunded'], true)) {
             throw new DomainException('A rider can only be assigned before pickup.');
+        }
+        if ($order->status === 'placed' && $order->payment_method !== 'cod') {
+            throw new DomainException('This online order is not paid yet, so no rider can be sent.');
         }
 
         if ($choice === 'shadowfax') {
@@ -119,8 +79,7 @@ class AppOrderAdminActions
 
         $order->refresh();
         if (in_array($order->status, ['placed', 'accepted', 'picking', 'packed'], true)) {
-            $this->addStep($order, 'rider_assigned');
-            $order->save();
+            $order = $this->stateMachine->transition($order, 'rider_assigned', OrderStateMachine::ACTOR_ADMIN);
         }
 
         return $order;
@@ -137,19 +96,11 @@ class AppOrderAdminActions
             throw new DomainException('Choose why the order is cancelled.');
         }
 
-        $cancelled = $this->cancellation->cancel($order, $reasonCode, $note, AppOrderCancellation::ADMIN_CANCELLABLE);
+        $cancelled = $this->cancellation->cancel($order, $reasonCode, $note, AppOrderCancellation::ADMIN_CANCELLABLE, OrderStateMachine::ACTOR_ADMIN);
         if ($cancelled === null) {
             throw new DomainException('This order can no longer be cancelled: it has left the store. Refund items after delivery instead.');
         }
 
         return $cancelled;
-    }
-
-    private function addStep(CustomerOrder $order, string $status): void
-    {
-        $timeline = (array) $order->timeline;
-        $timeline[] = ['status' => $status, 'label' => self::LABELS[$status] ?? ucfirst($status), 'at' => now()->toIso8601String()];
-        $order->status = $status;
-        $order->timeline = $timeline;
     }
 }

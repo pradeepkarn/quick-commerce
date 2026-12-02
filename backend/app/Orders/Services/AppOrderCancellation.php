@@ -6,6 +6,7 @@ use App\Coupons\Contracts\CouponRedemptionInterface;
 use App\Models\CustomerOrder;
 use App\Models\CustomerOrderDelivery;
 use App\Models\Listing;
+use App\Orders\Events\OrderStatusChanged;
 use App\Payments\Services\AppOrderPaymentService;
 use App\Payments\Services\PaymentSettingsService;
 use DomainException;
@@ -36,15 +37,23 @@ class AppOrderCancellation
      *
      * @param  list<string>  $allowedStatuses  the customer's by default; admin passes ADMIN_CANCELLABLE
      */
-    public function cancel(CustomerOrder $order, string $reasonCode, ?string $note = null, array $allowedStatuses = self::CANCELLABLE): ?CustomerOrder
-    {
-        $cancelled = DB::transaction(function () use ($order, $reasonCode, $note, $allowedStatuses): ?CustomerOrder {
+    public function cancel(
+        CustomerOrder $order,
+        string $reasonCode,
+        ?string $note = null,
+        array $allowedStatuses = self::CANCELLABLE,
+        string $actor = OrderStateMachine::ACTOR_CUSTOMER,
+    ): ?CustomerOrder {
+        /** @var array{order: CustomerOrder, from: string}|null $cancelled */
+        $cancelled = DB::transaction(function () use ($order, $reasonCode, $note, $allowedStatuses): ?array {
             /** @var CustomerOrder $locked */
             $locked = CustomerOrder::query()->whereKey($order->id)->with('items')->lockForUpdate()->firstOrFail();
 
             if (! in_array($locked->status, $allowedStatuses, true)) {
                 return null;
             }
+
+            $from = (string) $locked->status;
 
             // A rider already assigned no longer has the order to collect
             CustomerOrderDelivery::query()->where('customer_order_id', $locked->id)
@@ -59,29 +68,32 @@ class AppOrderCancellation
             $locked->cancel_reason_code = $reasonCode;
             $locked->cancel_note = $note;
             $timeline = (array) $locked->timeline;
-            $timeline[] = ['status' => 'cancelled', 'label' => 'Cancelled', 'at' => now()->toIso8601String()];
+            $timeline[] = ['status' => 'cancelled', 'label' => OrderStateMachine::label('cancelled'), 'at' => now()->toIso8601String()];
             $locked->timeline = $timeline;
             $locked->save();
 
-            return $locked;
+            return ['order' => $locked, 'from' => $from];
         });
 
         if ($cancelled === null) {
             return null;
         }
 
+        $cancelledOrder = $cancelled['order'];
+        OrderStatusChanged::dispatch($cancelledOrder, $cancelled['from'], 'cancelled', $actor);
+
         // A coupon used on the order can be used again
-        $this->coupons->release(self::couponReference((string) $cancelled->id));
+        $this->coupons->release(self::couponReference((string) $cancelledOrder->id));
 
         // Paid online: the money goes back through the gateway. If the gateway is down, the order stays cancelled and
         // the charge stays captured, so the team can see the refund is still owed
         try {
-            $this->payments->refund($cancelled, $reasonCode);
+            $this->payments->refund($cancelledOrder, $reasonCode);
         } catch (DomainException $e) {
             report($e);
         }
 
-        return $cancelled->fresh(['items']) ?? $cancelled;
+        return $cancelledOrder->fresh(['items']) ?? $cancelledOrder;
     }
 
     /**

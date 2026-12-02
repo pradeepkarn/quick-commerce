@@ -1,23 +1,24 @@
-import type { ApiError as ApiErrorBody } from '@sprynt/types';
+import type { ApiError as ApiErrorBody, AppName } from '@sprynt/types';
 
 import type { RawRequest, Transport } from './client';
 import { ApiError } from './errors';
 import { splitKey } from './meta';
 
 export interface HttpOptions {
-  /** e.g. "https://api.example.com" (no trailing slash). Requests go to `${baseUrl}/api/v1/customer/...`. */
+  /** e.g. "https://api.example.com" (no trailing slash). Requests go to `${baseUrl}/api/v1/${app}/...`. */
   baseUrl: string;
+  app?: AppName;
   timeoutMs?: number;
 }
 
-/** The real backend. Not usable until the backend exists (step 6). */
-export function httpTransport({ baseUrl, timeoutMs = 15000 }: HttpOptions): Transport {
+/** The real backend. */
+export function httpTransport({ baseUrl, app = 'customer', timeoutMs = 15000 }: HttpOptions): Transport {
   return {
     async send({ key, params, query, body, session }: RawRequest) {
-      const { method, path } = splitKey(key, params);
+      const { method, path } = splitKey(key, params, app);
       const qs = new URLSearchParams();
       for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined) qs.set(k, String(v));
-      const url = `${baseUrl}/api/v1/customer${path}${qs.size ? `?${qs}` : ''}`;
+      const url = `${baseUrl}/api/v1/${app}${path}${qs.size ? `?${qs}` : ''}`;
 
       const headers: Record<string, string> = {
         Accept: 'application/json',

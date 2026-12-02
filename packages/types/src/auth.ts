@@ -3,6 +3,8 @@ import type { Id, IsoDateTime } from './common';
 /** Indian mobile number as 10 digits, no +91 (e.g. `9876543210`). */
 export type Phone = string;
 
+export type AppName = 'customer' | 'seller' | 'rider';
+
 // POST /auth/otp/send
 export interface SendOtpRequest {
   phone: Phone;
@@ -23,6 +25,8 @@ export interface VerifyOtpRequest {
   otp: string;
   /** Shown in "signed in devices" later, e.g. "Pixel 8". */
   deviceName: string;
+  /** Which app is requesting the token (defaults to "customer" on the server). */
+  app?: AppName;
 }
 export interface VerifyOtpResponse {
   token: string;

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { type ApiClient, ApiError, createApiClient, endpointMeta, mockTransport, type Session, STORE_ID } from '../src';
+import { splitKey } from '../src/meta';
 
 let clock = Date.UTC(2026, 10, 28, 6, 0, 0); // 11:30 AM India time
 let session: Session;
@@ -11,7 +12,7 @@ const home = { lat: 28.5355, lng: 77.391 };
 
 async function signIn(phone = '9876543210') {
   const sent = await api.request('POST /auth/otp/send', { body: { phone } });
-  const res = await api.request('POST /auth/otp/verify', { body: { phone, requestId: sent.data.requestId, otp: '123456', deviceName: 'Test phone' } });
+  const res = await api.request('POST /auth/otp/verify', { body: { phone, requestId: sent.data.requestId, otp: '123456', deviceName: 'Test phone', app: 'customer' } });
   session.token = res.data.token;
   return res.data;
 }
@@ -196,5 +197,12 @@ describe('mock API', () => {
     expect(t.data.messages.map((m) => m.from)).toEqual(['customer', 'support']);
     const r = await api.request('POST /tickets/{id}/messages', { params: { id: t.data.id }, body: { body: 'Thanks' } });
     expect(r.data.messages).toHaveLength(3);
+  });
+
+  it('resolves app-scoped paths for customer, seller and rider transports', () => {
+    expect(splitKey('GET /orders', undefined, 'customer')).toEqual({ method: 'GET', path: '/orders' });
+    expect(splitKey('GET /seller/orders', undefined, 'seller')).toEqual({ method: 'GET', path: '/orders' });
+    expect(splitKey('POST /seller/orders/{id}/advance', { id: 'o1' }, 'seller')).toEqual({ method: 'POST', path: '/orders/o1/advance' });
+    expect(splitKey('POST /rider/orders/{id}/status', { id: 'o1' }, 'rider')).toEqual({ method: 'POST', path: '/orders/o1/status' });
   });
 });

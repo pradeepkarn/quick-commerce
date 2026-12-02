@@ -57,7 +57,7 @@ beforeEach(function () {
     $this->customerToken = app(CustomerApiTokenService::class)->issue($this->customer, 'Customer phone')['plain'];
     $riderUser = User::factory()->create(['phone' => '9876544444']);
     Rider::create(['user_id' => $riderUser->id, 'name' => 'Ravi', 'phone' => '9876544444', 'is_online' => true, 'is_active' => true]);
-    $this->riderToken = app(CustomerApiTokenService::class)->issue($riderUser, 'Rider phone')['plain'];
+    $this->riderToken = app(CustomerApiTokenService::class)->issue($riderUser, 'Rider phone', 'rider')['plain'];
 
     // ₹80 a piece, two in the cart
     $this->product = makeSearchableProduct(['selling_price' => 8000, 'mrp' => 9000]);
@@ -87,9 +87,9 @@ function refundTestDeliveredOrder($test, string $method = 'cod'): CustomerOrder
         ])->assertOk();
     }
 
-    ($test->riderApi)()->postJson("/api/v1/customer/rider/orders/{$orderId}/accept")->assertOk();
-    ($test->riderApi)()->postJson("/api/v1/customer/rider/orders/{$orderId}/status", ['status' => 'picked_up'])->assertOk();
-    ($test->riderApi)()->postJson("/api/v1/customer/rider/orders/{$orderId}/status", [
+    ($test->riderApi)()->postJson("/api/v1/rider/orders/{$orderId}/accept")->assertOk();
+    ($test->riderApi)()->postJson("/api/v1/rider/orders/{$orderId}/status", ['status' => 'picked_up'])->assertOk();
+    ($test->riderApi)()->postJson("/api/v1/rider/orders/{$orderId}/status", [
         'status' => 'delivered', 'deliveryOtp' => CustomerOrder::findOrFail($orderId)->delivery_otp,
     ])->assertOk();
 

@@ -15,7 +15,7 @@ const CATALOG_PREVIEW = process.env.EXPO_PUBLIC_CATALOG_PREVIEW === 'true';
 if ((!USE_MOCK || CATALOG_PREVIEW) && !API_URL) throw new Error('EXPO_PUBLIC_API_URL is required for the Laravel API');
 
 const mock = mockTransport({ orderSpeed: Number(process.env.EXPO_PUBLIC_MOCK_ORDER_SPEED ?? 1) });
-const live = httpTransport({ baseUrl: API_URL });
+const live = httpTransport({ baseUrl: API_URL, app: 'customer' });
 const previewLocationEndpoints = ['GET /serviceability', 'GET /geo/reverse', 'GET /geo/autocomplete', 'GET /geo/place/{placeId}'];
 
 /** A 401 means the token is gone (expired, or the mock restarted): sign out so screens ask again. */

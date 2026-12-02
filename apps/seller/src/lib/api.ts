@@ -5,7 +5,7 @@ import { createApiClient, httpTransport, isApiError, type Transport } from '@spr
 import { useSession } from './session';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://192.168.1.2:8000';
-const live = httpTransport({ baseUrl: API_URL });
+const live = httpTransport({ baseUrl: API_URL, app: 'seller' });
 
 const transport: Transport = {
   async send(req) {

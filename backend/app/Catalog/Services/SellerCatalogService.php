@@ -1,0 +1,294 @@
+<?php
+
+namespace App\Catalog\Services;
+
+use App\Catalog\Models\SellerProductDeclaration;
+use App\Enums\BrandStatus;
+use App\Enums\FoodMark;
+use App\Enums\ListingStatus;
+use App\Enums\NetQuantityUnit;
+use App\Enums\ProductImageStatus;
+use App\Enums\ProductQcStatus;
+use App\Enums\VariantQcStatus;
+use App\Http\Resources\Api\V1\SellerListingResource;
+use App\Models\Brand;
+use App\Models\CustomerOrder;
+use App\Models\Listing;
+use App\Models\Product;
+use App\Models\ProductImage;
+use App\Models\ProductVariant;
+use App\Models\SellerProfile;
+use App\Models\Vertical;
+use App\Services\ProductBuyBoxService;
+use App\Services\UpidGenerator;
+use App\Services\VariantKeyNormalizer;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Pagination\Cursor;
+use Illuminate\Pagination\CursorPaginator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class SellerCatalogService
+{
+    public function __construct(
+        private readonly ProductBuyBoxService $buyBox,
+    ) {}
+
+    /** @return array<string, mixed> */
+    public function dashboard(SellerProfile $seller): array
+    {
+        return [
+            'storeName' => (string) $seller->store_name,
+            'activeListings' => Listing::query()->where('seller_profile_id', $seller->id)->where('status', ListingStatus::Active)->count(),
+            'pausedListings' => Listing::query()->where('seller_profile_id', $seller->id)->where('status', ListingStatus::Inactive)->whereNotNull('paused_at')->count(),
+            'lowStockCount' => Listing::query()->where('seller_profile_id', $seller->id)->where('status', ListingStatus::Active)->whereBetween('stock', [1, 5])->count(),
+            'outOfStockCount' => Listing::query()->where('seller_profile_id', $seller->id)->where('status', ListingStatus::Active)->where('stock', '<=', 0)->count(),
+            'appOrdersCount' => CustomerOrder::query()->count(),
+        ];
+    }
+
+    /** @return CursorPaginator<int, Listing> */
+    public function products(SellerProfile $seller, string $q, string $filter, ?string $encodedCursor): CursorPaginator
+    {
+        $cursor = is_string($encodedCursor) && strlen($encodedCursor) <= 512 ? Cursor::fromEncoded($encodedCursor) : null;
+
+        return Listing::query()
+            ->where('seller_profile_id', $seller->id)
+            ->with([
+                'variant.product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
+            ])
+            ->when($filter === 'active', fn (Builder $query) => $query->where('status', ListingStatus::Active))
+            ->when($filter === 'low_stock', fn (Builder $query) => $query->where('status', ListingStatus::Active)->whereBetween('stock', [1, 5]))
+            ->when($filter === 'out_of_stock', fn (Builder $query) => $query->where('status', ListingStatus::Active)->where('stock', '<=', 0))
+            ->when($filter === 'paused', fn (Builder $query) => $query->where('status', ListingStatus::Inactive)->whereNotNull('paused_at'))
+            ->when($q !== '', function (Builder $query) use ($q): void {
+                $query->where(function (Builder $sub) use ($q): void {
+                    $sub->where('sku', 'like', "%{$q}%")
+                        ->orWhereHas('variant', fn (Builder $v) => $v->where('barcode', 'like', "%{$q}%"))
+                        ->orWhereHas('variant.product', fn (Builder $p) => $p->where('title', 'like', "%{$q}%"));
+                });
+            })
+            ->orderByDesc('id')
+            ->cursorPaginate(24, ['*'], 'cursor', $cursor);
+    }
+
+    /** @return array<string, mixed> */
+    public function barcode(SellerProfile $seller, string $code): array
+    {
+        $barcode = trim($code);
+
+        $variant = ProductVariant::query()
+            ->where('barcode', $barcode)
+            ->with([
+                'product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
+            ])
+            ->first();
+
+        if (! $variant) {
+            return [
+                'barcode' => $barcode,
+                'listing' => null,
+                'catalogProduct' => null,
+            ];
+        }
+
+        $listing = Listing::query()
+            ->where('seller_profile_id', $seller->id)
+            ->where('product_variant_id', $variant->id)
+            ->with([
+                'variant.product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
+            ])
+            ->first();
+
+        $product = $variant->product;
+        /** @var ProductImage|null $photo */
+        $photo = $product->images->firstWhere('is_primary', true) ?? $product->images->first();
+        $imgUrl = $photo?->url() ?? asset('catalog-placeholder.png');
+        $thumbUrl = $photo?->url(320) ?? $imgUrl;
+
+        return [
+            'barcode' => $barcode,
+            'listing' => $listing ? (new SellerListingResource($listing))->resolve() : null,
+            'catalogProduct' => $product->qc_status === ProductQcStatus::Approved
+                ? [
+                    'productId' => (string) $product->id,
+                    'variantId' => (string) $variant->id,
+                    'title' => (string) $product->title,
+                    'variantLabel' => NetQuantityUnit::shopperLabel($variant->net_quantity ?? $product->net_quantity, $variant->net_quantity_unit ?? $product->net_quantity_unit) ?? '1 piece',
+                    'image' => ['url' => $imgUrl, 'thumbUrl' => $thumbUrl, 'alt' => (string) $product->title],
+                ]
+                : null,
+        ];
+    }
+
+    /** @param array<string, mixed> $data */
+    public function updateListing(SellerProfile $seller, string $id, array $data): ?Listing
+    {
+        $listing = ctype_digit($id)
+            ? Listing::query()->where('seller_profile_id', $seller->id)->find((int) $id)
+            : null;
+
+        if (! $listing) {
+            return null;
+        }
+
+        $nextMrp = array_key_exists('mrp', $data) ? (int) $data['mrp'] : $listing->mrp;
+        $nextPrice = array_key_exists('price', $data) ? (int) $data['price'] : $listing->selling_price;
+        if ($nextPrice > $nextMrp) {
+            throw new HttpResponseException(response()->json([
+                'error' => [
+                    'code' => 'validation_failed',
+                    'message' => 'Selling price cannot exceed MRP.',
+                    'fields' => ['price' => ['Selling price cannot exceed MRP.']],
+                ],
+            ], 422));
+        }
+
+        DB::transaction(function () use ($data, $listing, $nextMrp, $nextPrice): void {
+            $updates = [
+                'mrp' => $nextMrp,
+                'selling_price' => $nextPrice,
+            ];
+            if (array_key_exists('stock', $data)) {
+                $updates['stock'] = (int) $data['stock'];
+            }
+            if (array_key_exists('status', $data)) {
+                $isPaused = $data['status'] === 'paused';
+                $updates['status'] = $isPaused ? ListingStatus::Inactive : ListingStatus::Active;
+                $updates['paused_at'] = $isPaused ? now() : null;
+            }
+            $listing->update($updates);
+        });
+
+        $listing->load([
+            'variant.product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
+        ]);
+
+        $this->buyBox->refresh($listing->variant->product);
+
+        return $listing;
+    }
+
+    /** @return list<array{id: string, name: string, slug: string, categoryName: string, requiresFssai: bool}> */
+    public function productTypes(): array
+    {
+        return array_values(Vertical::query()
+            ->where('is_active', true)
+            ->with('category')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (Vertical $v) => [
+                'id' => (string) $v->id,
+                'name' => (string) $v->name,
+                'slug' => (string) $v->slug,
+                'categoryName' => (string) ($v->category->name ?: 'General'),
+                'requiresFssai' => (bool) $v->requires_fssai,
+            ])
+            ->all());
+    }
+
+    /** @param array<string, mixed> $data */
+    public function createProduct(SellerProfile $seller, array $data): Listing
+    {
+        $mrp = (int) $data['mrp'];
+        $price = (int) $data['price'];
+        if ($price > $mrp) {
+            throw new HttpResponseException(response()->json([
+                'error' => [
+                    'code' => 'validation_failed',
+                    'message' => 'Selling price cannot exceed MRP.',
+                    'fields' => ['price' => ['Selling price cannot exceed MRP.']],
+                ],
+            ], 422));
+        }
+
+        $vertical = Vertical::query()->findOrFail((int) $data['verticalId']);
+        $unit = NetQuantityUnit::from((string) $data['netQuantityUnit']);
+        $qty = (float) $data['netQuantity'];
+        $packLabel = NetQuantityUnit::shopperLabel($qty, $unit) ?? ($qty.' '.$unit->value);
+
+        $listing = DB::transaction(function () use ($data, $seller, $vertical, $unit, $qty, $packLabel, $mrp, $price): Listing {
+            $brandName = trim((string) ($data['brandName'] ?? '')) ?: ($seller->store_name ?: 'Sprynt Fresh');
+            $brand = Brand::query()->firstOrCreate(
+                ['slug' => Str::slug($brandName)],
+                ['name' => $brandName, 'status' => BrandStatus::Approved],
+            );
+
+            $title = trim((string) $data['title']);
+            $slugBase = Str::slug($title) ?: 'product';
+            $slug = Product::query()->where('slug', $slugBase)->exists()
+                ? $slugBase.'-'.Str::lower(Str::random(4))
+                : $slugBase;
+
+            $foodMarkVal = $data['foodMark'] ?? null;
+            $foodMark = is_string($foodMarkVal) && $foodMarkVal !== '' ? FoodMark::from($foodMarkVal) : null;
+
+            $product = Product::query()->create([
+                'vertical_id' => $vertical->id,
+                'brand_id' => $brand->id,
+                'title' => $title,
+                'slug' => $slug,
+                'description' => trim((string) ($data['description'] ?? '')) ?: $title,
+                'highlights' => [$packLabel, $vertical->name],
+                'specs' => [],
+                'food_mark' => $foodMark,
+                'net_quantity' => $qty,
+                'net_quantity_unit' => $unit,
+                'qc_status' => ProductQcStatus::Approved,
+            ]);
+
+            ProductImage::query()->create([
+                'product_id' => $product->id,
+                'sort_order' => 1,
+                'path' => 'products/grocery-fresh-vegetables.png',
+                'is_primary' => true,
+                'status' => ProductImageStatus::Live,
+            ]);
+
+            SellerProductDeclaration::query()->create([
+                'seller_profile_id' => $seller->id,
+                'product_id' => $product->id,
+                'country_of_origin' => 'India',
+                'manufacturer_name' => $brand->name,
+                'manufacturer_address' => $seller->pickup_address_line1 ?: 'India',
+                'consumer_care' => $seller->support_phone ?: ($seller->support_email ?: 'support@sprynt.in'),
+                'fssai_licence' => $vertical->requires_fssai ? '11524001000123' : null,
+                'declared_at' => now(),
+            ]);
+
+            $attrs = ['pack_size' => $packLabel];
+            $variant = ProductVariant::query()->create([
+                'product_id' => $product->id,
+                'upid' => UpidGenerator::generate(),
+                'variant_key' => VariantKeyNormalizer::normalize($attrs),
+                'variant_attributes' => $attrs,
+                'barcode' => trim((string) ($data['barcode'] ?? '')) ?: null,
+                'net_quantity' => $qty,
+                'net_quantity_unit' => $unit,
+                'weight' => 0.5,
+                'dimensions' => ['length' => 15, 'width' => 12, 'height' => 8],
+                'qc_status' => VariantQcStatus::Approved,
+            ]);
+
+            return Listing::query()->create([
+                'seller_profile_id' => $seller->id,
+                'product_variant_id' => $variant->id,
+                'sku' => 'SPRYNT-M-'.$product->id.'-'.strtoupper(Str::random(4)),
+                'mrp' => $mrp,
+                'selling_price' => $price,
+                'stock' => (int) $data['stock'],
+                'max_per_order' => (int) ($data['maxPerOrder'] ?? 8),
+                'status' => ListingStatus::Active,
+            ]);
+        });
+
+        $listing->load([
+            'variant.product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
+        ]);
+
+        $this->buyBox->refresh($listing->variant->product);
+
+        return $listing;
+    }
+}

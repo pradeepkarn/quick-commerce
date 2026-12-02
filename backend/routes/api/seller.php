@@ -1,0 +1,24 @@
+<?php
+
+use App\Http\Controllers\Api\V1\Customer\AuthController;
+use App\Http\Controllers\Api\V1\Customer\SellerController;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware('customer.api.token:seller,optional')->group(function () {
+    Route::post('auth/otp/send', [AuthController::class, 'sendOtp'])->middleware('throttle:30,1')->name('auth.otp.send');
+    Route::post('auth/otp/verify', [AuthController::class, 'verifyOtp'])->middleware('throttle:30,1')->name('auth.otp.verify');
+});
+
+Route::middleware('customer.api.token:seller,required')->group(function () {
+    Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
+    Route::get('me', [AuthController::class, 'me'])->name('me.show');
+    Route::patch('me', [AuthController::class, 'updateMe'])->name('me.update');
+    Route::get('dashboard', [SellerController::class, 'dashboard'])->name('dashboard');
+    Route::get('orders', [SellerController::class, 'orders'])->name('orders.index');
+    Route::post('orders/{id}/advance', [SellerController::class, 'advanceOrder'])->name('orders.advance');
+    Route::get('product-types', [SellerController::class, 'productTypes'])->name('product-types');
+    Route::get('products', [SellerController::class, 'products'])->name('products.index');
+    Route::post('products', [SellerController::class, 'createProduct'])->name('products.store');
+    Route::get('products/barcode/{code}', [SellerController::class, 'barcode'])->name('products.barcode');
+    Route::patch('listings/{id}', [SellerController::class, 'updateListing'])->name('listings.update');
+});
