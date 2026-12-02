@@ -368,7 +368,7 @@ class SellerProfile extends Model
     public function hasOpenOrders(): bool
     {
         return $this->sellerOrders()
-            ->whereNotIn('status', ['delivered', 'cancelled'])
+            ->whereNotIn('status', ['delivered', 'cancelled', 'refunded'])
             ->exists();
     }
 

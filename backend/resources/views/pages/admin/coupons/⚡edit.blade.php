@@ -5,10 +5,9 @@ namespace App\Livewire\Admin\Coupons;
 use App\Coupons\Enums\CouponStatus;
 use App\Coupons\Models\Coupon;
 use App\Coupons\Models\CouponRedemption;
-use App\Orders\Models\Order;
-use App\Orders\Services\CouponOrderReportingService;
 use App\Services\AdminActivityLogger;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -71,27 +70,10 @@ new #[Layout('layouts.admin')] #[Title('Edit Coupon')] class extends Component {
     #[Computed]
     public function totalDiscountGiven(): int
     {
-        return app(CouponOrderReportingService::class)->getTotalDiscountGiven($this->coupon->id);
-    }
-
-    /**
-     * @return array<int, array{label: string, badge_class: string, discount_given: int}>
-     */
-    #[Computed]
-    public function redemptionStatuses(): array
-    {
-        $reporting = app(CouponOrderReportingService::class);
-        /** @var array<string> $orderNumbers */
-        $orderNumbers = $this->redemptions->pluck('order_reference')->unique()->all();
-        $orders = Order::with('sellerOrders')->whereIn('order_number', $orderNumbers)->get()->keyBy('order_number');
-
-        $map = [];
-        foreach ($this->redemptions as $redemption) {
-            $order = $orders->get($redemption->order_reference);
-            $map[$redemption->id] = $reporting->getRedemptionDisplayStatus($redemption, $order);
-        }
-
-        return $map;
+        // What the coupon actually took off orders: redeemed less what cancellations gave back.
+        return (int) CouponRedemption::query()
+            ->where('coupon_id', $this->coupon->id)
+            ->sum(DB::raw('discount_amount - released_amount'));
     }
 
     public function update(): void
@@ -437,10 +419,9 @@ new #[Layout('layouts.admin')] #[Title('Edit Coupon')] class extends Component {
                 <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
                     @forelse ($this->redemptions as $redemption)
                         @php
-                            $statusInfo = $this->redemptionStatuses[$redemption->id] ?? null;
-                            $displayLabel = $statusInfo['label'] ?? $redemption->status->label();
-                            $badgeClass = $statusInfo['badge_class'] ?? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300';
-                            $discountGiven = $statusInfo['discount_given'] ?? max(0, (int) $redemption->discount_amount - (int) $redemption->released_amount);
+                            $displayLabel = $redemption->status->label();
+                            $badgeClass = $redemption->released_amount > 0 ? 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300';
+                            $discountGiven = max(0, (int) $redemption->discount_amount - (int) $redemption->released_amount);
                         @endphp
                         <tr class="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/25 transition">
                             <td class="px-6 py-3 font-mono font-bold text-zinc-900 dark:text-white">

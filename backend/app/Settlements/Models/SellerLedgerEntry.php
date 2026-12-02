@@ -3,7 +3,6 @@
 namespace App\Settlements\Models;
 
 use App\Settlements\Enums\LedgerEntryType;
-use App\Shared\Concerns\ExcludesHiddenOrders;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,11 +22,6 @@ use Illuminate\Support\Carbon;
  */
 class SellerLedgerEntry extends Model
 {
-    use ExcludesHiddenOrders;
-
-    /** Test and archived orders are hidden from everyone but admin (docs/prompts/order-admin-actions.md). */
-    public const HIDDEN_ORDER_LINK = 'seller_order_id';
-
     public $timestamps = false;
 
     protected $table = 'seller_ledger_entries';

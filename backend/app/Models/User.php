@@ -142,7 +142,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function hasOpenOrders(): bool
     {
         return $this->orders()
-            ->whereNotIn('status', ['delivered', 'cancelled'])
+            ->whereNotIn('status', ['delivered', 'cancelled', 'refunded'])
             ->exists();
     }
 

@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -15,13 +14,6 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
-
         // Sprynt's starter product types and their form fields: needed on every install, safe to run again
         $this->call(StarterProductTypesSeeder::class);
 
@@ -29,12 +21,14 @@ class DatabaseSeeder extends Seeder
             $this->call([
                 AdminSeeder::class,
                 AdminRoleSeeder::class,
-                SellerSeeder::class,
                 CatalogSeeder::class,
-                ProductSeeder::class,
-                ContentSeeder::class,
+                // The two demo stores and their grocery and household items
+                OriginItemsSellersSeeder::class,
+                GroceryProductSeeder::class,
                 // Commission and fees: without a schedule, delivered orders can't settle the seller
                 FeeScheduleSeeder::class,
+                // Phone logins for the customer, seller and rider apps (backend/README.md)
+                AppTestAccountsSeeder::class,
             ]);
         }
     }

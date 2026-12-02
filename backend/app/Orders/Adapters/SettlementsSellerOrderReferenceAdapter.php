@@ -2,34 +2,52 @@
 
 namespace App\Orders\Adapters;
 
-use App\Orders\Models\OrderItem;
-use App\Orders\Models\SellerOrder;
+use App\Models\CustomerOrder;
+use App\Models\CustomerOrderInvoice;
+use App\Models\CustomerOrderItem;
 use App\Settlements\Contracts\SellerOrderReferenceLookupInterface;
 use App\Settlements\DTOs\SellerOrderReferenceDto;
 
+/**
+ * Order details for Settlements' exports. A seller's part of an app order is keyed "app:{order id}:{seller id}" (the
+ * settlement's seller_order_id); its invoice is that seller's goods invoice.
+ */
 class SettlementsSellerOrderReferenceAdapter implements SellerOrderReferenceLookupInterface
 {
     public function forSellerOrders(array $sellerOrderIds): array
     {
-        if ($sellerOrderIds === []) {
+        $parts = [];
+        foreach (array_unique($sellerOrderIds) as $key) {
+            if (preg_match('/^app:([0-9A-Za-z]{26}):(\d+)$/', (string) $key, $m)) {
+                $parts[(string) $key] = [$m[1], (int) $m[2]];
+            }
+        }
+        if ($parts === []) {
             return [];
         }
 
-        $refs = [];
+        $orderIds = array_values(array_unique(array_column($parts, 0)));
+        $orders = CustomerOrder::query()->whereIn('id', $orderIds)->get(['id', 'order_number', 'created_at', 'delivered_at'])->keyBy('id');
+        $invoices = CustomerOrderInvoice::query()
+            ->whereIn('customer_order_id', $orderIds)
+            ->where('kind', CustomerOrderInvoice::KIND_GOODS)
+            ->get(['customer_order_id', 'seller_profile_id', 'invoice_number'])
+            ->mapWithKeys(fn (CustomerOrderInvoice $i) => [$i->customer_order_id.':'.$i->seller_profile_id => $i->invoice_number]);
 
-        SellerOrder::query()
-            ->with('order:id,order_number')
-            ->whereIn('id', array_values(array_unique($sellerOrderIds)))
-            ->get(['id', 'order_id', 'invoice_number', 'placed_at', 'delivered_at'])
-            ->each(function (SellerOrder $sellerOrder) use (&$refs) {
-                $refs[(string) $sellerOrder->id] = new SellerOrderReferenceDto(
-                    sellerOrderId: (string) $sellerOrder->id,
-                    orderNumber: (string) $sellerOrder->order->order_number,
-                    invoiceNumber: $sellerOrder->invoice_number,
-                    placedAt: $sellerOrder->placed_at,
-                    deliveredAt: $sellerOrder->delivered_at,
-                );
-            });
+        $refs = [];
+        foreach ($parts as $key => [$orderId, $sellerId]) {
+            $order = $orders->get($orderId);
+            if ($order === null) {
+                continue;
+            }
+            $refs[$key] = new SellerOrderReferenceDto(
+                sellerOrderId: $key,
+                orderNumber: $order->order_number,
+                invoiceNumber: $invoices->get($orderId.':'.$sellerId),
+                placedAt: $order->created_at,
+                deliveredAt: $order->delivered_at,
+            );
+        }
 
         return $refs;
     }
@@ -41,9 +59,10 @@ class SettlementsSellerOrderReferenceAdapter implements SellerOrderReferenceLook
         }
 
         /** @var array<int, string> */
-        return OrderItem::query()
-            ->whereIn('id', array_values(array_unique($orderItemIds)))
-            ->pluck('sku', 'id')
+        return CustomerOrderItem::query()
+            ->join('listings', 'listings.id', '=', 'customer_order_items.listing_id')
+            ->whereIn('customer_order_items.id', array_values(array_unique($orderItemIds)))
+            ->pluck('listings.sku', 'customer_order_items.id')
             ->all();
     }
 }

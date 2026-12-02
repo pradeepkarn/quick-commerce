@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\CustomerOrder;
 use App\Enums\ProductQcStatus;
 use App\Enums\SellerStatus;
 use App\Mail\SellerApplicationApproved;
@@ -7,9 +8,6 @@ use App\Mail\SellerApplicationRejected;
 use App\Models\Admin;
 use App\Models\Product;
 use App\Models\SellerProfile;
-use App\Orders\Enums\SellerOrderStatus;
-use App\Orders\Models\OrderItem;
-use App\Orders\Models\SellerOrder;
 use App\Sellers\Data\SellerBusinessDetails;
 use App\Sellers\Models\SellerProfileChange;
 use App\Sellers\Services\SellerBusinessDetailsService;
@@ -120,7 +118,7 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
      */
     protected function applySellerDateRange($q, string $prefix = ''): void
     {
-        $column = $prefix.'placed_at';
+        $column = $prefix.'created_at';
         if ($this->ordersDatePreset === 'today') {
             [$start, $end] = DateFormatter::todayRange();
             $q->whereBetween($column, [$start, $end]);
@@ -142,6 +140,20 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
         }
     }
 
+    /**
+     * This seller's lines on app orders (an order's items are matched to the seller through the listing sold).
+     */
+    protected function sellerLines(): \Illuminate\Database\Query\Builder
+    {
+        $query = DB::table('customer_order_items as i')
+            ->join('listings as l', 'l.id', '=', 'i.listing_id')
+            ->join('customer_orders as o', 'o.id', '=', 'i.customer_order_id')
+            ->where('l.seller_profile_id', $this->sellerProfile->id);
+        $this->applySellerDateRange($query, 'o.');
+
+        return $query;
+    }
+
     #[Computed]
     public function sellerOrdersSummary(): array
     {
@@ -155,34 +167,22 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
             ];
         }
 
-        $base = DB::table('seller_orders')
-            ->where('seller_profile_id', $this->sellerProfile->id);
-        $this->applySellerDateRange($base);
-
-        $totals = (clone $base)->selectRaw('
-            COUNT(*) as total_orders,
-            COALESCE(SUM(grand_total), 0) as gross_value,
-            COALESCE(SUM(CASE WHEN status = "cancelled" THEN grand_total ELSE 0 END), 0) as cancelled_value
-        ')->first();
+        $totals = $this->sellerLines()->selectRaw("
+            COUNT(DISTINCT o.id) as total_orders,
+            COALESCE(SUM(i.line_total), 0) as gross_value,
+            COALESCE(SUM(CASE WHEN o.status IN ('cancelled', 'refunded') THEN i.line_total ELSE 0 END), 0) as cancelled_value,
+            COALESCE(SUM(CASE WHEN o.status IN ('cancelled', 'refunded') THEN 0 ELSE i.qty END), 0) as items_sold
+        ")->first();
 
         $grossValue = (int) ($totals->gross_value ?? 0);
         $cancelledValue = (int) ($totals->cancelled_value ?? 0);
-        $netValue = max(0, $grossValue - $cancelledValue);
-        $totalOrders = (int) ($totals->total_orders ?? 0);
-
-        $itemsQuery = DB::table('order_items')
-            ->join('seller_orders', 'order_items.seller_order_id', '=', 'seller_orders.id')
-            ->where('seller_orders.seller_profile_id', $this->sellerProfile->id)
-            ->where('seller_orders.status', '!=', 'cancelled');
-        $this->applySellerDateRange($itemsQuery, 'seller_orders.');
-        $itemsSold = (int) $itemsQuery->sum('order_items.qty');
 
         return [
-            'total_orders' => $totalOrders,
+            'total_orders' => (int) ($totals->total_orders ?? 0),
             'gross_value' => $grossValue,
             'cancelled_value' => $cancelledValue,
-            'net_value' => $netValue,
-            'items_sold' => $itemsSold,
+            'net_value' => max(0, $grossValue - $cancelledValue),
+            'items_sold' => (int) ($totals->items_sold ?? 0),
         ];
     }
 
@@ -193,21 +193,18 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
             return collect();
         }
 
-        $query = DB::table('order_items')
-            ->join('seller_orders', 'order_items.seller_order_id', '=', 'seller_orders.id')
-            ->where('seller_orders.seller_profile_id', $this->sellerProfile->id)
-            ->where('seller_orders.status', '!=', 'cancelled');
-        $this->applySellerDateRange($query, 'seller_orders.');
-
-        return $query
+        return $this->sellerLines()
+            ->join('product_variants as v', 'v.id', '=', 'i.product_variant_id')
+            ->join('products as p', 'p.id', '=', 'i.product_id')
+            ->whereNotIn('o.status', ['cancelled', 'refunded'])
             ->selectRaw('
-                order_items.upid,
-                MAX(order_items.title) as title,
-                MAX(order_items.sku) as sku,
-                SUM(order_items.qty) as units_sold,
-                SUM(order_items.line_total) as revenue
+                v.upid,
+                MAX(p.title) as title,
+                MAX(l.sku) as sku,
+                SUM(i.qty) as units_sold,
+                SUM(i.line_total) as revenue
             ')
-            ->groupBy('order_items.upid')
+            ->groupBy('v.upid')
             ->orderByDesc('units_sold')
             ->limit(5)
             ->get();
@@ -220,17 +217,17 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
             return [];
         }
 
-        $query = DB::table('seller_orders')
-            ->where('seller_profile_id', $this->sellerProfile->id);
-        $this->applySellerDateRange($query);
-
-        return $query
+        return DB::query()
+            ->fromSub($this->sellerLines()->select('o.id', 'o.status')->distinct(), 'so')
             ->selectRaw('status, count(*) as count')
             ->groupBy('status')
             ->pluck('count', 'status')
             ->all();
     }
 
+    /**
+     * The app orders with this seller's items, newest first, with this seller's share of each.
+     */
     #[Computed]
     public function sellerOrders()
     {
@@ -238,11 +235,20 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
             abort(403);
         }
 
-        $query = SellerOrder::where('seller_profile_id', $this->sellerProfile->id)
-            ->with(['order.user', 'items']);
-        $this->applySellerDateRange($query);
+        $page = $this->sellerLines()
+            ->selectRaw('o.id, MAX(o.created_at) as created_at, SUM(i.line_total) as seller_total, COUNT(*) as line_count')
+            ->groupBy('o.id')
+            ->orderByDesc('created_at')
+            ->paginate(10, pageName: 'seller-orders-page');
 
-        return $query->orderByDesc('placed_at')->paginate(10, pageName: 'seller-orders-page');
+        $orders = CustomerOrder::query()->with(['user', 'items'])->whereIn('id', collect($page->items())->pluck('id'))->get()->keyBy('id');
+        $page->setCollection(collect($page->items())->map(fn ($row) => (object) [
+            'order' => $orders->get($row->id),
+            'seller_total' => (int) $row->seller_total,
+            'line_count' => (int) $row->line_count,
+        ])->filter(fn ($row) => $row->order !== null)->values());
+
+        return $page;
     }
 
     public function approveApplication(): void
@@ -760,10 +766,10 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
             <!-- Orders by Status Breakdown -->
             @if (!empty($this->sellerStatusBreakdown))
                 <div class="flex flex-wrap items-center gap-2 text-xs">
-                    <span class="font-semibold text-zinc-400 mr-1">Packages by Status:</span>
+                    <span class="font-semibold text-zinc-400 mr-1">Orders by Status:</span>
                     @foreach ($this->sellerStatusBreakdown as $statusName => $count)
                         <span class="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 font-medium text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-                            <span class="capitalize">{{ $statusName }}:</span>
+                            <span class="capitalize">{{ str_replace('_', ' ', $statusName) }}:</span>
                             <strong class="font-bold text-zinc-900 dark:text-white">{{ $count }}</strong>
                         </span>
                     @endforeach
@@ -806,7 +812,7 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
             <!-- Seller Orders Paginated Table -->
             <div class="rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900 overflow-hidden">
                 <div class="p-4 border-b border-zinc-100 dark:border-zinc-800">
-                    <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Seller Fulfillment Packages</h3>
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400">App Orders</h3>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
@@ -816,7 +822,7 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
                                 <th class="py-3 px-4">Date</th>
                                 <th class="py-3 px-4">Customer</th>
                                 <th class="py-3 px-4">Items</th>
-                                <th class="py-3 px-4 text-right">Package Amount</th>
+                                <th class="py-3 px-4 text-right">Seller's Items</th>
                                 <th class="py-3 px-4">Status</th>
                                 <th class="py-3 px-4 text-right">Action</th>
                             </tr>
@@ -825,40 +831,37 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
                             @forelse ($this->sellerOrders as $sOrder)
                                 <tr class="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40 transition" data-test="seller-order-row">
                                     <td class="py-3 px-4">
-                                        <a href="{{ route('admin.app-orders.index') }}" wire:navigate class="font-bold text-zinc-900 hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400" data-test="order-number-link">
+                                        <a href="{{ route('admin.app-orders.index', ['search' => $sOrder->order->order_number]) }}" wire:navigate class="font-bold text-zinc-900 hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400" data-test="order-number-link">
                                             {{ $sOrder->order->order_number }}
                                         </a>
                                     </td>
                                     <td class="py-3 px-4 text-zinc-500 whitespace-nowrap">
-                                        @datetime($sOrder->placed_at)
+                                        @datetime($sOrder->order->created_at)
                                     </td>
                                     <td class="py-3 px-4 text-zinc-700 dark:text-zinc-300">
-                                        @if ($sOrder->order?->user?->isAnonymized())
+                                        @if ($sOrder->order->user?->isAnonymized())
                                             <span class="text-zinc-500 italic">Deleted user</span>
-                                        @elseif ($this->canViewCustomers() && $sOrder->order?->user_id)
+                                        @elseif ($this->canViewCustomers() && $sOrder->order->user_id)
                                             <a href="{{ route('admin.customers.show', $sOrder->order->user_id) }}" wire:navigate class="hover:underline font-medium">
                                                 {{ $sOrder->order->user?->name ?? 'Deleted user' }}
                                             </a>
                                         @else
-                                            <span>{{ $sOrder->order?->user?->name ?? 'Deleted user' }}</span>
+                                            <span>{{ $sOrder->order->user?->name ?? 'Deleted user' }}</span>
                                         @endif
                                     </td>
                                     <td class="py-3 px-4">
-                                        <span class="font-semibold text-zinc-900 dark:text-white">{{ $sOrder->items->count() }}</span>
-                                        <span class="text-zinc-400 text-[11px]">
-                                            ({{ \Illuminate\Support\Str::limit($sOrder->items->first()?->title ?? '', 20) }})
-                                        </span>
+                                        <span class="font-semibold text-zinc-900 dark:text-white">{{ $sOrder->line_count }}</span>
                                     </td>
                                     <td class="py-3 px-4 text-right font-bold text-zinc-900 dark:text-white whitespace-nowrap">
-                                        ₹{{ number_format($sOrder->grand_total / 100) }}
+                                        ₹{{ number_format($sOrder->seller_total / 100) }}
                                     </td>
                                     <td class="py-3 px-4">
-                                        <span class="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold uppercase {{ $sOrder->status->value === 'cancelled' ? 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300' : ($sOrder->status->value === 'delivered' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300') }}">
-                                            {{ $sOrder->status->label() }}
+                                        <span class="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold uppercase {{ in_array($sOrder->order->status, ['cancelled', 'refunded'], true) ? 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300' : ($sOrder->order->status === 'delivered' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300') }}">
+                                            {{ str_replace('_', ' ', $sOrder->order->status) }}
                                         </span>
                                     </td>
                                     <td class="py-3 px-4 text-right whitespace-nowrap">
-                                        <a href="{{ route('admin.app-orders.index') }}" wire:navigate class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:underline">
+                                        <a href="{{ route('admin.app-orders.index', ['search' => $sOrder->order->order_number]) }}" wire:navigate class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:underline">
                                             View Order &rarr;
                                         </a>
                                     </td>
@@ -866,7 +869,7 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
                             @empty
                                 <tr>
                                     <td colspan="7" class="py-8 text-center text-xs text-zinc-400">
-                                        No fulfillment packages found for this seller.
+                                        No app orders with this seller's items yet.
                                     </td>
                                 </tr>
                             @endforelse

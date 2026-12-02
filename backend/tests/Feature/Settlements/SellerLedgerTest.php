@@ -85,43 +85,6 @@ test('recordEntriesForSettlement creates exact signed ledger entries summing to 
     expect(SellerLedgerEntry::where('seller_order_id', 'SO-TEST-001')->count())->toBe(8);
 });
 
-test('recordReversalsForSettlement creates exact opposite entries making ledger sum 0', function () {
-    $seller = SellerProfile::factory()->approved()->create();
-    $ledgerService = app(SellerLedgerServiceInterface::class);
-
-    $settlement = SellerOrderSettlement::create([
-        'seller_order_id' => 'SO-TEST-REV',
-        'order_id' => 'ORD-TEST-REV',
-        'seller_profile_id' => $seller->id,
-        'gross_amount' => 100000,
-        'total_deductions' => 24206,
-        'net_payout' => 75794,
-        'claimable_credits' => 5206,
-        'status' => SettlementStatus::Pending,
-        'return_window_days' => 7,
-    ]);
-
-    $snapshot = createMockFeeBreakdownDto(202);
-    $ledgerService->recordEntriesForSettlement($settlement, [$snapshot]);
-
-    // Initial sum is +75794
-    expect((int) SellerLedgerEntry::where('seller_order_id', 'SO-TEST-REV')->sum('amount'))->toBe(75794);
-
-    // Record reversals
-    $ledgerService->recordReversalsForSettlement($settlement);
-
-    // Entries count doubled (8 originals + 8 reversals)
-    $allEntries = SellerLedgerEntry::where('seller_order_id', 'SO-TEST-REV')->get();
-    expect($allEntries)->toHaveCount(16);
-
-    // Total sum across all entries for this order package is exactly 0
-    expect((int) $allEntries->sum('amount'))->toBe(0);
-
-    // Idempotency: duplicate call to recordReversalsForSettlement does not duplicate reversals
-    $ledgerService->recordReversalsForSettlement($settlement);
-    expect(SellerLedgerEntry::where('seller_order_id', 'SO-TEST-REV')->count())->toBe(16);
-});
-
 test('getSellerBalance correctly computes on hold, eligible, in payout, and carried negative balances', function () {
     $seller = SellerProfile::factory()->approved()->create();
     $ledgerService = app(SellerLedgerServiceInterface::class);

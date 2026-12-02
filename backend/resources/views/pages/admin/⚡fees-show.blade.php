@@ -275,7 +275,7 @@ new #[Layout('layouts.admin')] #[Title('Fee Schedule Details')] class extends Co
                 @forelse ($sched->collectionRules as $rule)
                     <tr>
                         <td class="px-6 py-3 font-bold text-zinc-900 dark:text-white uppercase">
-                            {{ $rule->payment_method === 'cod' ? 'Cash on Delivery' : (\App\Orders\Enums\PaymentMethod::tryFrom($rule->payment_method)?->label() ?? $rule->payment_method) }}
+                            {{ $rule->payment_method === 'cod' ? 'Cash on Delivery' : (\App\Payments\Enums\PaymentMethod::tryFrom($rule->payment_method)?->label() ?? $rule->payment_method) }}
                         </td>
                         <td class="px-6 py-3 font-mono text-zinc-600 dark:text-zinc-400">
                             {{ number_format($rule->rate_bps / 100, 2) }}% ({{ $rule->rate_bps }} bps)

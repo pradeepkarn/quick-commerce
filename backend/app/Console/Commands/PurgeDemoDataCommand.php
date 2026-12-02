@@ -32,15 +32,14 @@ class PurgeDemoDataCommand extends Command
     protected const TABLES = [
         // Children before the rows they point at, so the order is safe even with foreign keys enforced
         'support_ticket_reads', 'support_ticket_messages', 'support_tickets',
-        'customer_refund_items', 'customer_refunds', 'return_request_items', 'return_requests', 'platform_losses',
-        'courier_claims', 'rto_intake_reports', 'undelivered_items', 'shipment_events', 'shipment_items', 'shipments',
-        'seller_ledger_entries', 'seller_payouts', 'seller_payout_batches', 'seller_order_settlements',
-        'order_item_fee_snapshots', 'order_status_histories', 'coupon_redemptions', 'order_items', 'seller_orders', 'orders',
+        'seller_ledger_entries', 'seller_payouts', 'seller_payout_batches', 'seller_order_settlements', 'seller_fee_invoices',
+        'coupon_redemptions', 'customer_order_invoices', 'customer_order_deliveries', 'customer_order_transactions',
+        'customer_order_items', 'customer_orders', 'riders',
         'customer_cart_items', 'customer_carts',
         'product_reviews', 'review_summaries', 'search_documents', 'product_offers', 'product_images', 'listings',
         'product_variants', 'products', 'vertical_attributes', 'verticals', 'categories', 'brands',
-        'seller_documents', 'seller_shipping_profiles', 'seller_invoice_sequences', 'seller_profiles',
-        'customer_addresses', 'passkeys', 'customer_welcome_tokens', 'password_reset_tokens', 'sessions', 'users',
+        'seller_documents', 'seller_profile_changes', 'seller_product_declarations', 'listing_price_changes', 'seller_profiles',
+        'customer_addresses', 'customer_api_tokens', 'passkeys', 'customer_welcome_tokens', 'password_reset_tokens', 'sessions', 'users',
         'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'admin_activity_logs',
     ];
 
@@ -49,7 +48,7 @@ class PurgeDemoDataCommand extends Command
      */
     protected const PUBLIC_FOLDERS = ['product-images', 'seller-logos', 'seller-banners', 'brand-logos'];
 
-    protected const PRIVATE_FOLDERS = ['kyc-documents', 'seller-documents', 'return_photos', 'rto_photos', 'shipping_labels', 'support_attachments', 'livewire-tmp'];
+    protected const PRIVATE_FOLDERS = ['kyc-documents', 'seller-documents', 'support_attachments', 'livewire-tmp'];
 
     /**
      * Execute the console command.
@@ -113,19 +112,15 @@ class PurgeDemoDataCommand extends Command
     }
 
     /**
-     * Proof that real customers have used this shop: money taken by a live payment gateway, or a package
-     * booked with a real courier. Either one blocks the purge whatever the switch says.
+     * Proof that real customers have used this shop: an app order paid through the gateway in live mode. It blocks
+     * the purge whatever the switch says.
      */
     private function realActivity(): ?string
     {
-        if (Schema::hasTable('payments')
-            && DB::table('payments')->where('mode', 'live')->whereNotNull('captured_at')->exists()) {
-            return 'payments captured in live mode';
-        }
-
-        if (Schema::hasTable('shipments')
-            && DB::table('shipments')->whereNotIn('provider', ['fake', 'manual'])->whereNotNull('awb')->exists()) {
-            return 'packages booked with a courier';
+        if (Schema::hasTable('customer_order_transactions')
+            && DB::table('customer_order_transactions')->where('type', 'charge')->where('status', 'captured')
+                ->where('meta', 'like', '%"mode":"live"%')->exists()) {
+            return 'app orders paid in live mode';
         }
 
         return null;

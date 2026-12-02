@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -17,8 +18,10 @@ new #[Layout('layouts.admin')] #[Title('Sprynt App Orders')] class extends Compo
 {
     use WithPagination;
 
+    #[Url]
     public string $status = 'all';
 
+    #[Url]
     public string $search = '';
 
     /** @var array<string, string> */

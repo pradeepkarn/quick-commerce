@@ -116,13 +116,11 @@ dataset('admin_protected_routes', [
     ['admin.staff', AdminPermissions::ADMINS_VIEW],
     ['admin.roles', AdminPermissions::ROLES_MANAGE],
     ['admin.activity-logs', AdminPermissions::AUDIT_VIEW],
-    ['admin.refunds.index', AdminPermissions::RETURNS_VIEW],
     ['admin.settings.branding', AdminPermissions::BRANDING_VIEW],
     ['admin.support.index', AdminPermissions::SUPPORT_VIEW],
     ['admin.support.show', AdminPermissions::SUPPORT_VIEW],
     ['admin.support.settings', AdminPermissions::SUPPORT_SETTINGS],
     ['admin.payments.settings', AdminPermissions::PAYMENTS_MANAGE],
-    ['admin.payments.index', AdminPermissions::PAYMENTS_VIEW],
     ['admin.support.report', AdminPermissions::SUPPORT_VIEW],
 ]);
 

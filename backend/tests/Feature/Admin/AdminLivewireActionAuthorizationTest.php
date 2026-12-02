@@ -11,7 +11,6 @@ use App\Models\Vertical;
 use App\Models\VerticalAttribute;
 use App\Shared\Enums\FeeScheduleStatus;
 use App\Support\AdminPermissions;
-use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -466,15 +465,3 @@ test('returns permissions are registered and synced to the admin guard', functio
         ->and(Role::findByName('Super Admin', 'admin')->hasPermissionTo(AdminPermissions::REFUNDS_MANAGE))->toBeTrue()
         ->and(Role::findByName('Super Admin', 'admin')->hasPermissionTo(AdminPermissions::RETURNS_MANAGE))->toBeTrue();
 });
-
-test('staff without refunds.manage cannot record refund payouts or failures', function (string $method) {
-    $staff = Admin::factory()->create();
-    $role = Role::findOrCreate('Returns Manager No Refunds', 'admin');
-    $role->syncPermissions([AdminPermissions::RETURNS_VIEW, AdminPermissions::RETURNS_MANAGE]);
-    $staff->assignRole($role);
-
-    Livewire::actingAs($staff, 'admin')
-        ->test('pages::admin.refunds-index')
-        ->call($method, (string) Str::ulid())
-        ->assertForbidden();
-})->with(['markRefundPaid', 'markRefundFailed']);

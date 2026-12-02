@@ -25,22 +25,4 @@ interface FeeCalculatorInterface
      * otherwise the national rate. Couriers' own costs are internal and never shown to sellers.
      */
     public function shippingRateWithGst(int $chargeableGrams, ?DateTimeInterface $date = null): int;
-
-    /**
-     * Calculate fees for a seller package containing one or more items.
-     * Shipping fee is calculated once on package total weight and allocated by weight share.
-     *
-     * @param  array<int, FeeQuoteInput>  $items
-     * @return array<int, FeeBreakdownDto>
-     */
-    public function calculateForSellerPackage(
-        array $items,
-        string $pickupState,
-        ?string $pickupPincode,
-        ?string $deliveryState,
-        ?string $deliveryPincode,
-        string $paymentMethod,
-        bool $sellerHasPan,
-        DateTimeInterface $effectiveDate,
-    ): array;
 }

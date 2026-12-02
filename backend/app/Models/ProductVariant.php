@@ -170,10 +170,6 @@ class ProductVariant extends Model
      */
     public function hasHistory(): bool
     {
-        if (Schema::hasTable('order_items') && DB::table('order_items')->where('product_variant_id', $this->id)->exists()) {
-            return true;
-        }
-
         foreach (['customer_order_items', 'customer_cart_items'] as $table) {
             if (Schema::hasTable($table) && DB::table($table)->where('product_variant_id', $this->id)->exists()) {
                 return true;

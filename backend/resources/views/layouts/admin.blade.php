@@ -210,17 +210,6 @@
                     </a>
                     @endcan
 
-                    @can('payments.view')
-                    <a href="{{ route('admin.payments.index') }}"
-                       wire:navigate
-                       class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition {{ request()->routeIs('admin.payments.index') ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white font-semibold' : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-white' }}">
-                        <svg class="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                        </svg>
-                        <span>Payments</span>
-                    </a>
-                    @endcan
-
                     @can('payments.manage')
                     <a href="{{ route('admin.payments.settings') }}"
                        wire:navigate
@@ -251,19 +240,6 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
                         </svg>
                         <span>Payouts</span>
-                    </a>
-                    @endcan
-
-
-                    @can('returns.view')
-
-                    <a href="{{ route('admin.refunds.index') }}"
-                       wire:navigate
-                       class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition {{ request()->routeIs('admin.refunds.*') ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white font-semibold' : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-white' }}">
-                        <svg class="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 14l-4-4 4-4m-4 4h11a4 4 0 010 8h-1"/>
-                        </svg>
-                        <span>Refunds</span>
                     </a>
                     @endcan
 
@@ -307,9 +283,6 @@
                         <span>Email</span>
                     </a>
                     @endcan
-
-
-
 
                     @can('audit.view')
                     <a href="{{ route('admin.activity-logs') }}"
@@ -579,18 +552,6 @@
                     </a>
                     @endcan
 
-                    @can('payments.view')
-                    <a href="{{ route('admin.payments.index') }}"
-                       @click="mobileMenuOpen = false"
-                       wire:navigate
-                       class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition {{ request()->routeIs('admin.payments.index') ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white font-semibold' : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-white' }}">
-                        <svg class="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                        </svg>
-                        <span>Payments</span>
-                    </a>
-                    @endcan
-
                     @can('payments.manage')
                     <a href="{{ route('admin.payments.settings') }}"
                        @click="mobileMenuOpen = false"
@@ -624,19 +585,6 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
                         </svg>
                         <span>Payouts</span>
-                    </a>
-                    @endcan
-
-
-                    @can('returns.view')
-
-                    <a href="{{ route('admin.refunds.index') }}"
-                       wire:navigate
-                       class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition {{ request()->routeIs('admin.refunds.*') ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white font-semibold' : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-white' }}">
-                        <svg class="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 14l-4-4 4-4m-4 4h11a4 4 0 010 8h-1"/>
-                        </svg>
-                        <span>Refunds</span>
                     </a>
                     @endcan
 
@@ -681,9 +629,6 @@
                         <span>Email</span>
                     </a>
                     @endcan
-
-
-
 
                     @can('audit.view')
                     <a href="{{ route('admin.activity-logs') }}"

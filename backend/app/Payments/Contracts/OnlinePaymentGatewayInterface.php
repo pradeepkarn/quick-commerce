@@ -2,7 +2,6 @@
 
 namespace App\Payments\Contracts;
 
-use App\Orders\Models\Order;
 use App\Payments\DTOs\GatewayOrderDto;
 use App\Payments\DTOs\GatewayPaymentDto;
 use App\Payments\DTOs\GatewayRefundDto;
@@ -28,18 +27,6 @@ interface OnlinePaymentGatewayInterface extends PaymentGatewayInterface
      * The public key the customer's checkout (the app's SDK or the browser script) opens with. Never the secret.
      */
     public function publicKey(PaymentMode $mode): ?string;
-
-    /**
-     * Options the gateway's checkout script needs in the browser (public key, gateway order id, ...). Never secrets.
-     *
-     * @return array<string, mixed>
-     */
-    public function checkoutOptions(Order $order, string $gatewayOrderId, int $amountPaise, PaymentMode $mode): array;
-
-    /**
-     * Script URL of the gateway's checkout, loaded on the pay page.
-     */
-    public function checkoutScriptUrl(): string;
 
     /**
      * Read the browser's return after paying. Null when the signature does not match the gateway order.

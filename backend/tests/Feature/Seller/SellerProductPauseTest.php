@@ -81,11 +81,6 @@ test('a paused or out-of-stock product is not flagged as needing an update; a pr
     expect($product->fresh()->variantIssues())->toBe([])
         ->and($product->fresh()->flagNeedsUpdate())->toBeFalse();
 
-    // A product flagged under the old rule is cleared by the data fix
-    $product->update(['needs_update' => true, 'needs_update_reason' => [['variant_id' => null, 'code' => 'no_active_variants', 'message' => 'Product has no valid active variants listed.']]]);
-    (require database_path('migrations/2026_11_09_000002_clear_needs_update_on_paused_products.php'))->up();
-    expect($product->fresh()->needs_update)->toBeFalse();
-
     // Still a fault: the only offer is unfinished
     $listing->update(['status' => ListingStatus::Draft]);
     expect(collect($product->fresh()->variantIssues())->pluck('code')->all())->toContain('no_active_variants');

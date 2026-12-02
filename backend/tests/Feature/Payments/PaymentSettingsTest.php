@@ -1,36 +1,17 @@
 <?php
 
-use App\Enums\BrandStatus;
-use App\Enums\ListingStatus;
-use App\Enums\ProductQcStatus;
-use App\Enums\SellerStatus;
-use App\Enums\VariantQcStatus;
 use App\Models\Admin;
 use App\Models\AdminActivityLog;
-use App\Models\Brand;
-use App\Models\Category;
-use App\Models\CustomerAddress;
-use App\Models\Listing;
-use App\Models\Product;
-use App\Models\ProductVariant;
-use App\Models\SellerProfile;
-use App\Models\User;
-use App\Models\Vertical;
-use App\Orders\DTOs\PlaceOrderData;
-use App\Orders\Enums\PaymentMethod;
-use App\Orders\Models\Order;
-use App\Orders\Services\OrderService;
 use App\Payments\Contracts\PaymentGatewayInterface;
+use App\Payments\Enums\PaymentMethod;
 use App\Payments\Enums\PaymentMode;
 use App\Payments\Models\PaymentSetting;
 use App\Payments\Services\PaymentGatewayManager;
 use App\Payments\Services\PaymentSettingsService;
-use App\Services\UpidGenerator;
 use App\Support\AdminPermissions;
 use App\Support\SchedulerHeartbeat;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -79,42 +60,6 @@ function paymentsAdmin(array $permissions = [AdminPermissions::PAYMENTS_MANAGE])
     $admin->assignRole($role);
 
     return $admin->fresh();
-}
-
-/**
- * One active listing at ₹1,499 and a customer with an address.
- *
- * @return array{listing: Listing, customer: User, address: CustomerAddress}
- */
-function paymentsCheckoutSetup(): array
-{
-    $brand = Brand::create(['name' => 'PayToys', 'slug' => 'paytoys-'.uniqid(), 'status' => BrandStatus::Approved]);
-    $cat = Category::create(['name' => 'Toys', 'slug' => 'toys-'.uniqid()]);
-    $vert = Vertical::create(['category_id' => $cat->id, 'name' => 'Blocks', 'slug' => 'blocks-'.uniqid(), 'hsn_code' => '9503', 'gst_rate' => 18.0]);
-    $seller = SellerProfile::factory()->create(['user_id' => User::factory()->create()->id, 'status' => SellerStatus::Approved, 'pickup_state' => 'Karnataka']);
-    $product = Product::create(['vertical_id' => $vert->id, 'brand_id' => $brand->id, 'title' => 'Wooden Blocks', 'slug' => 'wooden-blocks-'.uniqid(), 'description' => 'Blocks', 'qc_status' => ProductQcStatus::Approved]);
-    $variant = ProductVariant::create(['product_id' => $product->id, 'upid' => UpidGenerator::generate(), 'variant_attributes' => [], 'attribute_snapshot' => [], 'qc_status' => VariantQcStatus::Approved]);
-    $listing = Listing::create(['seller_profile_id' => $seller->id, 'product_variant_id' => $variant->id, 'sku' => 'SKU-'.uniqid(), 'mrp' => 200000, 'selling_price' => 149900, 'stock' => 10, 'status' => ListingStatus::Active]);
-
-    $customer = User::factory()->create();
-    $address = CustomerAddress::create([
-        'user_id' => $customer->id, 'name' => 'Asha Rao', 'phone' => '9876543210', 'pincode' => '560001', 'locality' => 'MG Road',
-        'address_line' => 'Flat 1', 'city' => 'Bengaluru', 'state' => 'Karnataka', 'type' => 'home', 'is_default' => true,
-    ]);
-
-    return compact('listing', 'customer', 'address');
-}
-
-function paymentsPlaceData(array $ctx, string $method = 'cash_on_delivery'): PlaceOrderData
-{
-    return new PlaceOrderData(
-        userId: $ctx['customer']->id,
-        addressId: $ctx['address']->id,
-        paymentMethod: $method,
-        lines: [['listing_id' => $ctx['listing']->id, 'qty' => 1]],
-        expectedTotal: 149900,
-        idempotencyKey: (string) Str::ulid(),
-    );
 }
 
 function paymentsSettingsInput(array $overrides = []): array
@@ -235,38 +180,4 @@ test('the settings page shows whether the scheduler is running', function () {
 
     $this->travel(SchedulerHeartbeat::STALE_AFTER_MINUTES + 1)->minutes();
     expect(SchedulerHeartbeat::isHealthy())->toBeFalse();
-});
-
-test('placing an order over the COD limit is refused and nothing is created', function () {
-    PaymentSetting::create(['cod_enabled' => true, 'cod_max_order_paise' => 100000, 'online_enabled' => false, 'mode' => 'test', 'pending_expiry_minutes' => 30]);
-    $ctx = paymentsCheckoutSetup();
-
-    expect(fn () => app(OrderService::class)->place(paymentsPlaceData($ctx)))
-        ->toThrow(DomainException::class, 'Cash on Delivery is available on orders up to ₹1,000.');
-
-    expect(Order::count())->toBe(0)
-        ->and($ctx['listing']->fresh()->stock)->toBe(10);
-});
-
-test('placing a COD order is refused when COD is switched off', function () {
-    PaymentSetting::create(['cod_enabled' => false, 'online_enabled' => false, 'mode' => 'test', 'pending_expiry_minutes' => 30]);
-    $ctx = paymentsCheckoutSetup();
-
-    expect(fn () => app(OrderService::class)->place(paymentsPlaceData($ctx)))
-        ->toThrow(DomainException::class, 'Cash on Delivery is not available right now.');
-});
-
-test('an unknown payment method is refused', function () {
-    $ctx = paymentsCheckoutSetup();
-
-    expect(fn () => app(OrderService::class)->place(paymentsPlaceData($ctx, 'bitcoin')))
-        ->toThrow(DomainException::class, 'Please choose a payment method.');
-});
-
-test('the order stores the payment method it was placed with', function () {
-    $ctx = paymentsCheckoutSetup();
-
-    $order = app(OrderService::class)->place(paymentsPlaceData($ctx));
-
-    expect($order->fresh()->payment_method)->toBe(PaymentMethod::CashOnDelivery);
 });

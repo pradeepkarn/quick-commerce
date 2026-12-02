@@ -1,9 +1,8 @@
 <?php
 
 use App\Mail\PasswordChangedByAdminMail;
+use App\Models\CustomerOrder;
 use App\Models\User;
-use App\Orders\Models\Order;
-use App\Orders\Models\SellerOrder;
 use App\Services\AdminActivityLogger;
 use App\Support\AdminPermissions;
 use App\Support\PasswordGenerator;
@@ -81,39 +80,23 @@ new #[Layout('layouts.admin')] #[Title('Customer Details')] class extends Compon
             ];
         }
 
-        $totalOrders = Order::where('user_id', $this->user->id)->count();
+        // App orders: one row per order; a cancelled or refunded one does not count towards spend.
+        $totals = CustomerOrder::query()->where('user_id', $this->user->id)->selectRaw("
+                COUNT(*) as total_orders,
+                COALESCE(SUM(grand_total), 0) as gross_value,
+                COALESCE(SUM(CASE WHEN status IN ('cancelled', 'refunded') THEN grand_total ELSE 0 END), 0) as cancelled_value,
+                COALESCE(SUM(CASE WHEN status IN ('cancelled', 'refunded') THEN 1 ELSE 0 END), 0) as cancelled_orders_count,
+                MAX(created_at) as last_order_at
+            ")->toBase()->first();
 
-        $sellerTotals = DB::table('seller_orders')
-            ->join('orders', 'seller_orders.order_id', '=', 'orders.id')
-            ->where('orders.user_id', $this->user->id)
-            ->selectRaw('
-                COALESCE(SUM(seller_orders.grand_total), 0) as gross_value,
-                COALESCE(SUM(CASE WHEN seller_orders.status = "cancelled" THEN seller_orders.grand_total ELSE 0 END), 0) as cancelled_value
-            ')
-            ->first();
-
-        $grossValue = (int) ($sellerTotals->gross_value ?? 0);
-        $cancelledValue = (int) ($sellerTotals->cancelled_value ?? 0);
-        $netValue = max(0, $grossValue - $cancelledValue);
-        $totalSpent = $netValue;
-
-        $cancelledOrdersCount = Order::where('user_id', $this->user->id)
-            ->where('status', 'cancelled')
-            ->count();
-
-        $lastOrderAt = Order::where('user_id', $this->user->id)->max('placed_at');
-
-        $activeOrdersCount = DB::table('orders')
-            ->where('orders.user_id', $this->user->id)
-            ->whereExists(function ($q) {
-                $q->select(DB::raw(1))
-                    ->from('seller_orders')
-                    ->whereColumn('seller_orders.order_id', 'orders.id')
-                    ->where('seller_orders.status', '!=', 'cancelled');
-            })
-            ->count();
-
-        $aov = $activeOrdersCount > 0 ? (int) round($netValue / $activeOrdersCount) : 0;
+        $totalOrders = (int) ($totals->total_orders ?? 0);
+        $grossValue = (int) ($totals->gross_value ?? 0);
+        $cancelledValue = (int) ($totals->cancelled_value ?? 0);
+        $cancelledOrdersCount = (int) ($totals->cancelled_orders_count ?? 0);
+        $totalSpent = max(0, $grossValue - $cancelledValue);
+        $activeOrdersCount = $totalOrders - $cancelledOrdersCount;
+        $lastOrderAt = $totals->last_order_at ?? null;
+        $aov = $activeOrdersCount > 0 ? (int) round($totalSpent / $activeOrdersCount) : 0;
 
         return [
             'total_orders' => $totalOrders,
@@ -133,9 +116,8 @@ new #[Layout('layouts.admin')] #[Title('Customer Details')] class extends Compon
             abort(403);
         }
 
-        return Order::where('user_id', $this->user->id)
-            ->with(['sellerOrders.items', 'sellerOrders.sellerProfile'])
-            ->orderByDesc('placed_at')
+        return CustomerOrder::where('user_id', $this->user->id)
+            ->orderByDesc('created_at')
             ->paginate(10, pageName: 'customer-orders-page');
     }
 
@@ -426,7 +408,7 @@ new #[Layout('layouts.admin')] #[Title('Customer Details')] class extends Compon
                                 <tr>
                                     <th class="py-3 px-4">Order #</th>
                                     <th class="py-3 px-4">Date</th>
-                                    <th class="py-3 px-4">Sellers Involved</th>
+                                    <th class="py-3 px-4">Payment</th>
                                     <th class="py-3 px-4">Items</th>
                                     <th class="py-3 px-4 text-right">Grand Total</th>
                                     <th class="py-3 px-4">Status</th>
@@ -437,37 +419,29 @@ new #[Layout('layouts.admin')] #[Title('Customer Details')] class extends Compon
                                 @forelse ($this->customerOrders as $cOrder)
                                     <tr class="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40 transition" data-test="customer-order-row">
                                         <td class="py-3 px-4">
-                                            <a href="{{ route('admin.app-orders.index') }}" wire:navigate class="font-bold text-zinc-900 hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400" data-test="order-number-link">
+                                            <a href="{{ route('admin.app-orders.index', ['search' => $cOrder->order_number]) }}" wire:navigate class="font-bold text-zinc-900 hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400" data-test="order-number-link">
                                                 {{ $cOrder->order_number }}
                                             </a>
                                         </td>
                                         <td class="py-3 px-4 text-zinc-500 whitespace-nowrap">
-                                            @datetime($cOrder->placed_at)
+                                            @datetime($cOrder->created_at)
                                         </td>
-                                        <td class="py-3 px-4 text-zinc-700 dark:text-zinc-300">
-                                            @php
-                                                $stores = $cOrder->sellerOrders->pluck('seller_store_name')->filter()->unique();
-                                            @endphp
-                                            @if ($stores->count() <= 2)
-                                                <span>{{ $stores->implode(', ') }}</span>
-                                            @else
-                                                <span>{{ $stores->first() }}</span>
-                                                <span class="text-zinc-400 text-[11px]">+{{ $stores->count() - 1 }} more</span>
-                                            @endif
+                                        <td class="py-3 px-4 text-zinc-700 dark:text-zinc-300 uppercase">
+                                            {{ $cOrder->payment_method }} · {{ $cOrder->payment_status }}
                                         </td>
                                         <td class="py-3 px-4 font-semibold text-zinc-900 dark:text-white">
-                                            {{ $cOrder->sellerOrders->sum(fn ($so) => $so->items->count()) }}
+                                            {{ $cOrder->item_count }}
                                         </td>
                                         <td class="py-3 px-4 text-right font-bold text-zinc-900 dark:text-white whitespace-nowrap">
                                             ₹{{ number_format($cOrder->grand_total / 100) }}
                                         </td>
                                         <td class="py-3 px-4">
-                                            <span class="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold uppercase {{ $cOrder->status->value === 'cancelled' ? 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300' : ($cOrder->status->value === 'completed' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200') }}">
-                                                {{ $cOrder->status->label() }}
+                                            <span class="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold uppercase {{ in_array($cOrder->status, ['cancelled', 'refunded'], true) ? 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300' : ($cOrder->status === 'delivered' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200') }}">
+                                                {{ str_replace('_', ' ', $cOrder->status) }}
                                             </span>
                                         </td>
                                         <td class="py-3 px-4 text-right whitespace-nowrap">
-                                            <a href="{{ route('admin.app-orders.index') }}" wire:navigate class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:underline">
+                                            <a href="{{ route('admin.app-orders.index', ['search' => $cOrder->order_number]) }}" wire:navigate class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:underline">
                                                 View Order &rarr;
                                             </a>
                                         </td>

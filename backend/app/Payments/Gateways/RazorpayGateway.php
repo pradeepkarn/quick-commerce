@@ -2,14 +2,13 @@
 
 namespace App\Payments\Gateways;
 
-use App\Orders\Enums\PaymentMethod;
-use App\Orders\Models\Order;
 use App\Payments\Contracts\OnlinePaymentGatewayInterface;
 use App\Payments\DTOs\GatewayOrderDto;
 use App\Payments\DTOs\GatewayPaymentDto;
 use App\Payments\DTOs\GatewayRefundDto;
 use App\Payments\DTOs\WebhookEventDto;
 use App\Payments\Enums\PaymentAttemptStatus;
+use App\Payments\Enums\PaymentMethod;
 use App\Payments\Enums\PaymentMode;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -75,36 +74,9 @@ class RazorpayGateway implements OnlinePaymentGatewayInterface
         return new GatewayOrderDto((string) $data['id'], (int) $data['amount'], (string) ($data['currency'] ?? 'INR'));
     }
 
-    public function checkoutOptions(Order $order, string $gatewayOrderId, int $amountPaise, PaymentMode $mode): array
-    {
-        /** @var array<string, mixed> $address */
-        $address = (array) $order->delivery_address;
-
-        return [
-            'key' => $this->keyId($mode),
-            'amount' => $amountPaise,
-            'currency' => 'INR',
-            'order_id' => $gatewayOrderId,
-            'name' => (string) config('app.name'),
-            'description' => 'Order '.$order->order_number,
-            'prefill' => array_filter([
-                'name' => $address['name'] ?? null,
-                'email' => $order->user->email,
-                'contact' => $address['phone'] ?? $order->user->phone,
-            ]),
-            'notes' => ['order_number' => $order->order_number],
-            'theme' => ['color' => '#ea580c'],
-        ];
-    }
-
     public function publicKey(PaymentMode $mode): ?string
     {
         return $this->keyId($mode);
-    }
-
-    public function checkoutScriptUrl(): string
-    {
-        return 'https://checkout.razorpay.com/v1/checkout.js';
     }
 
     public function verifyReturn(string $gatewayOrderId, array $payload, PaymentMode $mode): ?string

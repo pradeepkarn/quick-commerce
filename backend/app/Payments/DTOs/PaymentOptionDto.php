@@ -2,7 +2,7 @@
 
 namespace App\Payments\DTOs;
 
-use App\Orders\Enums\PaymentMethod;
+use App\Payments\Enums\PaymentMethod;
 
 readonly class PaymentOptionDto
 {

@@ -1,11 +1,8 @@
 <?php
 
+use App\Models\CustomerOrder;
 use App\Models\SellerProfile;
 use App\Models\User;
-use App\Orders\Enums\OrderStatus;
-use App\Orders\Enums\PaymentMethod;
-use App\Orders\Enums\PaymentStatus;
-use App\Orders\Models\Order;
 use App\Settlements\Contracts\PayoutServiceInterface;
 use App\Settlements\DTOs\PayoutBatchCreateInput;
 use App\Settlements\Enums\SettlementStatus;
@@ -16,7 +13,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Blade;
-use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
 
@@ -24,32 +20,12 @@ beforeEach(function () {
     Artisan::call('permissions:sync');
 });
 
-function createTestOrderWithPlacedAt(CarbonImmutable $placedAt, ?User $user = null): Order
+function createTestOrderWithPlacedAt(CarbonImmutable $placedAt, ?User $user = null): CustomerOrder
 {
-    $user ??= User::factory()->create();
+    $order = appTestOrder($user ?? User::factory()->create());
+    $order->forceFill(['created_at' => $placedAt])->saveQuietly();
 
-    return Order::create([
-        'order_number' => 'ORD-'.Str::upper(Str::random(8)),
-        'user_id' => $user->id,
-        'checkout_intent_id' => (string) Str::ulid(),
-        'status' => OrderStatus::Placed,
-        'delivery_address' => [
-            'name' => 'Test User',
-            'phone' => '9876543210',
-            'address_line_1' => 'MG Road',
-            'city' => 'Bengaluru',
-            'state' => 'Karnataka',
-            'pincode' => '560001',
-        ],
-        'delivery_state' => 'Karnataka',
-        'payment_method' => PaymentMethod::CashOnDelivery,
-        'payment_status' => PaymentStatus::Pending,
-        'items_mrp_total' => 100000,
-        'discount_total' => 0,
-        'delivery_fee' => 0,
-        'grand_total' => 100000,
-        'placed_at' => $placedAt,
-    ]);
+    return $order;
 }
 
 test('UTC 12:00 timestamp renders as 5:30 PM IST via formatter and helper', function () {
@@ -91,7 +67,7 @@ test('date filters (last 7 days) use India day boundaries', function () {
         $outsideOrder = createTestOrderWithPlacedAt(CarbonImmutable::parse('2026-10-17 18:00:00', 'UTC'), $user);
 
         [$startUtc, $endUtc] = DateFormatter::lastDaysRange(7);
-        $results = Order::whereBetween('placed_at', [$startUtc, $endUtc])->pluck('id')->all();
+        $results = CustomerOrder::whereBetween('created_at', [$startUtc, $endUtc])->pluck('id')->all();
 
         expect($results)->toContain($insideOrder->id)
             ->and($results)->not->toContain($outsideOrder->id);

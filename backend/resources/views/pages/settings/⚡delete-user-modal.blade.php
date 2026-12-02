@@ -32,7 +32,12 @@ new class extends Component {
         }
 
         // Refunds in progress need the account (to pay the customer back)
-        if (app(\App\Orders\Contracts\CustomerRefundServiceInterface::class)->hasOpenRefunds($user->id)) {
+        $refundPending = \App\Models\CustomerOrderTransaction::query()
+            ->where('type', 'refund')
+            ->where('status', 'pending')
+            ->whereHas('order', fn ($q) => $q->where('user_id', $user->id))
+            ->exists();
+        if ($refundPending) {
             $this->addError('password', 'You can delete your account once any refund owed to you has been paid. We are working on it now.');
 
             return;

@@ -1,7 +1,5 @@
 <?php
 
-use App\Alerts\Models\OrderAlertSetting;
-use App\Alerts\OrderAlerts;
 use App\Services\AdminActivityLogger;
 use App\Support\AdminPermissions;
 use App\Support\MailTester;
@@ -19,41 +17,10 @@ new #[Layout('layouts.admin')] #[Title('Email Settings')] class extends Componen
 
     public bool $sent = false;
 
-    /** Order alerts (docs/prompts/order-alerts.md, R3): addresses as typed, and the kinds switched on */
-    public string $alertRecipients = '';
-
-    /** @var list<string> */
-    public array $alertKinds = [];
-
     public function mount(): void
     {
         $this->authorize(AdminPermissions::BRANDING_VIEW);
         $this->testTo = (string) (auth('admin')->user()->email ?? '');
-
-        $alerts = OrderAlertSetting::current();
-        $this->alertRecipients = implode(', ', $alerts->recipientList());
-        $this->alertKinds = $alerts->kinds === null ? array_keys(OrderAlerts::KINDS) : array_values((array) $alerts->kinds);
-    }
-
-    public function saveAlerts(): void
-    {
-        $this->authorize(AdminPermissions::BRANDING_MANAGE);
-
-        try {
-            $recipients = OrderAlerts::parseRecipients($this->alertRecipients);
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            $this->addError('alertRecipients', collect($e->errors())->flatten()->first() ?? 'Check the addresses.');
-
-            return;
-        }
-        $kinds = array_values(array_intersect(array_keys(OrderAlerts::KINDS), $this->alertKinds));
-
-        $setting = OrderAlertSetting::query()->first() ?? new OrderAlertSetting;
-        $setting->fill(['recipients' => $recipients, 'kinds' => $kinds])->save();
-
-        $this->alertRecipients = implode(', ', $recipients);
-        AdminActivityLogger::log('settings.order_alerts', null, ['recipients' => count($recipients), 'kinds' => $kinds]);
-        session()->flash('alerts_saved', $recipients === [] ? 'Saved. No address is set, so no order alerts are sent.' : 'Saved. Order alerts go to '.implode(', ', $recipients).'.');
     }
 
     public function sendTest(MailTester $tester): void
@@ -120,40 +87,5 @@ new #[Layout('layouts.admin')] #[Title('Email Settings')] class extends Componen
             @endcan
             <p class="text-[11px] text-zinc-500">From the server: <code>php artisan mail:test you@example.com</code></p>
         </div>
-    </div>
-
-    {{-- The owner's order alerts (docs/prompts/order-alerts.md, R3) --}}
-    <div class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 space-y-4" data-test="order-alerts">
-        <div class="border-b border-zinc-100 pb-3 dark:border-zinc-800">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Order alerts</h3>
-            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">An email to you for each order event below, with a link to the order in admin. Customers and sellers get their own emails as before.</p>
-        </div>
-
-        @if (session('alerts_saved'))
-            <p class="rounded-lg bg-emerald-50 p-2 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" data-test="order-alerts-saved">{{ session('alerts_saved') }}</p>
-        @endif
-
-        <div>
-            <label for="alert-recipients" class="text-xs font-bold text-zinc-800 dark:text-zinc-200">Send alerts to (up to {{ \App\Alerts\OrderAlerts::MAX_RECIPIENTS }} addresses, separated by commas)</label>
-            <input id="alert-recipients" type="text" wire:model="alertRecipients" @cannot('branding.manage') disabled @endcannot placeholder="you@example.com" data-test="order-alert-recipients"
-                   class="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
-            @error('alertRecipients') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-        </div>
-
-        <fieldset class="space-y-2">
-            <legend class="text-xs font-bold text-zinc-800 dark:text-zinc-200">Send an alert for</legend>
-            @foreach (\App\Alerts\OrderAlerts::KINDS as $kind => $label)
-                <label class="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
-                    <input type="checkbox" wire:model="alertKinds" value="{{ $kind }}" @cannot('branding.manage') disabled @endcannot class="rounded border-zinc-300 dark:border-zinc-600" />
-                    {{ $label }}
-                </label>
-            @endforeach
-        </fieldset>
-
-        @can('branding.manage')
-            <button type="button" wire:click="saveAlerts" data-test="order-alerts-save" class="rounded-lg bg-zinc-900 px-4 py-2 text-xs font-bold uppercase tracking-wider text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900">Save order alerts</button>
-        @else
-            <p class="text-xs text-zinc-500">Changing these needs the Branding: manage permission.</p>
-        @endcan
     </div>
 </div>

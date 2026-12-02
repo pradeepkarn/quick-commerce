@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
-use App\Orders\Models\Order;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -29,7 +28,7 @@ class PruneUnverifiedUsersCommand extends Command
             ->whereNull('phone_verified_at')
             ->where('created_at', '<', now()->subDays($days))
             // Hidden (test or archived) orders count too: those accounts are kept
-            ->whereDoesntHave('orders', fn ($q) => $q->withoutGlobalScope(Order::HIDDEN_ORDERS_SCOPE))
+            ->whereDoesntHave('orders')
             ->whereDoesntHave('sellerProfile');
 
         $users = $query->get(['id', 'name', 'email', 'created_at']);

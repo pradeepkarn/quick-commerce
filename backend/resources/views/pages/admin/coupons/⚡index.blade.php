@@ -5,7 +5,7 @@ namespace App\Livewire\Admin\Coupons;
 use App\Coupons\Enums\CouponStatus;
 use App\Coupons\Models\Coupon;
 use App\Coupons\Models\CouponScope;
-use App\Orders\Services\CouponOrderReportingService;
+use App\Coupons\Models\CouponRedemption;
 use App\Services\AdminActivityLogger;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
@@ -65,7 +65,14 @@ new #[Layout('layouts.admin')] #[Title('Coupons & Promotions')] class extends Co
         /** @var array<int> $ids */
         $ids = $this->coupons->pluck('id')->all();
 
-        return app(CouponOrderReportingService::class)->getTotalDiscountsGivenForCoupons($ids);
+        // What each coupon actually took off orders: redeemed less what cancellations gave back.
+        return CouponRedemption::query()
+            ->whereIn('coupon_id', $ids)
+            ->groupBy('coupon_id')
+            ->selectRaw('coupon_id, SUM(discount_amount - released_amount) as given')
+            ->pluck('given', 'coupon_id')
+            ->map(fn ($given): int => (int) $given)
+            ->all();
     }
 
     public function toggleStatus(int $couponId): void

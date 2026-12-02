@@ -2,8 +2,7 @@
 
 use App\Models\Admin;
 use App\Models\AdminActivityLog;
-use App\Payments\Enums\PaymentAttemptStatus;
-use App\Payments\Models\Payment;
+use App\Models\CustomerOrder;
 use App\Services\AdminActivityLogger;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -13,10 +12,10 @@ test('activity log subject ids are text so ULID subjects fit (MariaDB refused th
 });
 
 test('logging an action on a ULID subject keeps the whole id', function () {
-    $payment = new Payment(['gateway' => 'razorpay', 'status' => PaymentAttemptStatus::Captured]);
-    $payment->id = strtolower((string) Str::ulid());
+    $order = new CustomerOrder;
+    $order->id = strtolower((string) Str::ulid());
 
-    $log = AdminActivityLogger::log('payments.rechecked', $payment, ['status' => 'captured'], Admin::factory()->create());
+    $log = AdminActivityLogger::log('app_orders.status_advanced', $order, ['status' => 'accepted'], Admin::factory()->create());
 
-    expect(AdminActivityLog::findOrFail($log->id)->subject_id)->toBe($payment->id);
+    expect(AdminActivityLog::findOrFail($log->id)->subject_id)->toBe($order->id);
 });

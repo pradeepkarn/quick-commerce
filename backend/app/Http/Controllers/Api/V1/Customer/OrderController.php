@@ -16,7 +16,9 @@ use App\Models\ProductVariant;
 use App\Models\User;
 use App\Orders\Services\AppOrderCancellation;
 use App\Orders\Services\AppOrderCharges;
+use App\Payments\Enums\PaymentMethod;
 use App\Payments\Services\AppOrderPaymentService;
+use App\Payments\Services\PaymentSettingsService;
 use DomainException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -48,6 +50,7 @@ class OrderController
         private readonly AppOrderPaymentService $payments,
         private readonly CouponRedemptionInterface $coupons,
         private readonly AppOrderCancellation $cancellation,
+        private readonly PaymentSettingsService $paymentSettings,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -136,7 +139,13 @@ class OrderController
         // checked again inside the transaction, against the locked cart.
         $charge = null;
         $chargedTotal = null;
-        if (! $isCod) {
+        if ($isCod) {
+            try {
+                $this->paymentSettings->assertAllowed(PaymentMethod::CashOnDelivery, (int) $this->carts->serializeCart($cart)['bill']['grandTotal']);
+            } catch (DomainException $e) {
+                return $this->invalid(['paymentMethod' => [$e->getMessage()]]);
+            }
+        } else {
             $chargedTotal = (int) $this->carts->serializeCart($cart)['bill']['grandTotal'];
             try {
                 $charge = $this->payments->openCharge($orderId, $orderNumber, $chargedTotal);

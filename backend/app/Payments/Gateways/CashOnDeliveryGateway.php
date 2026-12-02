@@ -2,8 +2,8 @@
 
 namespace App\Payments\Gateways;
 
-use App\Orders\Enums\PaymentMethod;
 use App\Payments\Contracts\PaymentGatewayInterface;
+use App\Payments\Enums\PaymentMethod;
 use App\Payments\Enums\PaymentMode;
 
 class CashOnDeliveryGateway implements PaymentGatewayInterface

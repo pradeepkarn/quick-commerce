@@ -2,7 +2,7 @@
 
 namespace App\Payments\Contracts;
 
-use App\Orders\Enums\PaymentMethod;
+use App\Payments\Enums\PaymentMethod;
 use App\Payments\Enums\PaymentMode;
 
 /**

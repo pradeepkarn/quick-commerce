@@ -1,9 +1,5 @@
 <?php
 
-use App\Orders\Exports\GstHsnReport;
-use App\Orders\Exports\GstSalesReport;
-use App\Orders\Exports\OrdersReport;
-use App\Orders\Exports\TcsReport;
 use App\Settlements\Exports\LedgerReport;
 use App\Settlements\Exports\PayoutsReport;
 use App\Settlements\Exports\SettlementsReport;
@@ -23,10 +19,6 @@ return [
         'settlements' => SettlementsReport::class,
         'payouts' => PayoutsReport::class,
         'ledger' => LedgerReport::class,
-        'orders' => OrdersReport::class,
-        'gst_sales' => GstSalesReport::class,
-        'gst_hsn' => GstHsnReport::class,
-        'tcs' => TcsReport::class,
     ],
 
     /*

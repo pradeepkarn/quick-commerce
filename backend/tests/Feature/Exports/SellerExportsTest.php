@@ -7,13 +7,8 @@ use App\Exports\Enums\ExportStatus;
 use App\Exports\Models\Export;
 use App\Exports\Services\ExportService;
 use App\Exports\Support\CsvWriter;
+use App\Models\CustomerOrderInvoice;
 use App\Models\User;
-use App\Orders\Enums\OrderStatus;
-use App\Orders\Enums\PaymentMethod;
-use App\Orders\Enums\PaymentStatus;
-use App\Orders\Enums\SellerOrderStatus;
-use App\Orders\Models\Order;
-use App\Orders\Models\SellerOrder;
 use App\Settlements\Enums\LedgerEntryType;
 use App\Settlements\Enums\PayoutStatus;
 use App\Settlements\Enums\SettlementStatus;
@@ -33,42 +28,33 @@ beforeEach(function () {
 });
 
 /**
- * A delivered seller order with its settlement and fee ledger entries, created at the given IST time.
+ * A delivered app order with the seller's settlement and fee ledger entries, created at the given IST time.
  */
 function settledOrder(User $seller, string $number, string $createdAtIst, array $settlement = []): SellerOrderSettlement
 {
     $createdAt = CarbonImmutable::parse($createdAtIst, 'Asia/Kolkata')->utc();
-    $order = Order::create([
-        'order_number' => $number,
-        'user_id' => User::factory()->create()->id,
-        'checkout_intent_id' => 'intent-'.$number,
-        'status' => OrderStatus::Completed,
-        'delivery_address' => ['name' => 'Asha Verma', 'phone' => '9876543210', 'address_line' => '14 Lake View Road', 'city' => 'Pune', 'pincode' => '411001'],
-        'delivery_state' => 'Maharashtra',
-        'payment_method' => PaymentMethod::CashOnDelivery,
-        'payment_status' => PaymentStatus::Completed,
-        'items_mrp_total' => 100000,
-        'discount_total' => 0,
-        'delivery_fee' => 0,
-        'grand_total' => 100000,
-        'placed_at' => $createdAt->subDays(3),
-    ]);
-    $sellerOrder = SellerOrder::create([
-        'order_id' => $order->id,
+    $order = appTestOrder(User::factory()->create(), $seller->sellerProfile, 'delivered', $number, price: 100000);
+    $order->forceFill(['created_at' => $createdAt->subDays(3), 'delivered_at' => $createdAt])->saveQuietly();
+    CustomerOrderInvoice::create([
+        'customer_order_id' => $order->id,
+        'kind' => CustomerOrderInvoice::KIND_GOODS,
         'seller_profile_id' => $seller->sellerProfile->id,
-        'seller_store_name' => 'Asha Toys',
-        'status' => SellerOrderStatus::Delivered,
+        'series' => 'SP',
         'invoice_number' => 'INV-'.$number,
-        'subtotal' => 100000,
-        'discount_total' => 0,
-        'grand_total' => 100000,
-        'placed_at' => $createdAt->subDays(3),
-        'delivered_at' => $createdAt,
+        'invoice_date' => $createdAt,
+        'supplier' => ['legal_name' => 'Asha Toys', 'gstin' => null, 'address' => 'Pune', 'state' => 'Maharashtra'],
+        'recipient' => ['name' => 'Asha Verma', 'lines' => ['14 Lake View Road'], 'state' => 'Maharashtra'],
+        'lines' => [],
+        'inter_state' => false,
+        'taxable_total' => 100000,
+        'gst_total' => 0,
+        'total' => 100000,
     ]);
+    $sellerOrderId = 'app:'.$order->id.':'.$seller->sellerProfile->id;
 
     $row = SellerOrderSettlement::create([
-        'seller_order_id' => $sellerOrder->id,
-        'order_id' => $order->id,
+        'seller_order_id' => $sellerOrderId,
+        'order_id' => (string) $order->id,
         'seller_profile_id' => $seller->sellerProfile->id,
         'gross_amount' => 100000,
         'total_deductions' => 15050,
@@ -90,7 +76,7 @@ function settledOrder(User $seller, string $number, string $createdAtIst, array 
     ] as [$type, $amount]) {
         SellerLedgerEntry::create([
             'seller_profile_id' => $seller->sellerProfile->id,
-            'seller_order_id' => $sellerOrder->id,
+            'seller_order_id' => $sellerOrderId,
             'type' => $type,
             'amount' => $amount,
             'description' => $type->label(),

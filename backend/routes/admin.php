@@ -60,7 +60,6 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     Route::livewire('fees/{feeSchedule}/edit', 'pages::admin.fees-edit')->name('fees.edit')->middleware('can:fees.manage');
 
     // Payments
-    Route::livewire('payments', 'pages::admin.payments-index')->name('payments.index')->middleware('can:payments.view');
     Route::livewire('payments/settings', 'pages::admin.payment-settings')->name('payments.settings')->middleware('can:payments.manage');
 
     // Settlements & Payouts
@@ -73,7 +72,6 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     // Shipping & Shipments
 
     // Returns & Claims
-    Route::livewire('refunds', 'pages::admin.refunds-index')->name('refunds.index')->middleware('can:returns.view');
 
     // Customer Support
     Route::livewire('support', 'pages::admin.support-index')->name('support.index')->middleware('can:support.view');

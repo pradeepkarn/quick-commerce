@@ -2,7 +2,6 @@
 
 namespace App\Providers;
 
-use App\Alerts\AlertsServiceProvider;
 use App\Http\Middleware\AuthenticateAdminSession;
 use App\Http\Middleware\EnsureAdminIsActive;
 use App\Http\Middleware\EnsureAdminPasswordChanged;
@@ -37,7 +36,6 @@ class AppServiceProvider extends ServiceProvider
 
         // The owner's order alerts (docs/prompts/order-alerts.md, R3), registered here to keep bootstrap/providers.php
         // free for the multi-site branch
-        $this->app->register(AlertsServiceProvider::class);
 
         // One per request, so the overrides a page looked up are not queried again
 

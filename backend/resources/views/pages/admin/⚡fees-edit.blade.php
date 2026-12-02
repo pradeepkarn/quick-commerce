@@ -149,12 +149,12 @@ new #[Layout('layouts.admin')] #[Title('Edit Draft Fee Schedule')] class extends
     {
         $byMethod = [];
         foreach ($saved as $rule) {
-            $method = $rule['payment_method'] === 'cod' ? \App\Orders\Enums\PaymentMethod::CashOnDelivery->value : $rule['payment_method'];
+            $method = $rule['payment_method'] === 'cod' ? \App\Payments\Enums\PaymentMethod::CashOnDelivery->value : $rule['payment_method'];
             $byMethod[$method] = $rule;
         }
 
         $rows = [];
-        foreach (\App\Orders\Enums\PaymentMethod::cases() as $method) {
+        foreach (\App\Payments\Enums\PaymentMethod::cases() as $method) {
             $rows[] = [
                 'payment_method' => $method->value,
                 'rate_percent' => (string) ($byMethod[$method->value]['rate_percent'] ?? '0'),
@@ -595,9 +595,9 @@ new #[Layout('layouts.admin')] #[Title('Edit Draft Fee Schedule')] class extends
             @foreach ($this->collectionRules as $idx => $rule)
                 <div wire:key="collection-{{ $rule['payment_method'] }}" class="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-zinc-100 bg-zinc-50/50 p-3 dark:border-zinc-800 dark:bg-zinc-800/40">
                     <div class="w-full sm:w-1/3 text-xs font-bold text-zinc-900 dark:text-white">
-                        {{ match (\App\Orders\Enums\PaymentMethod::from($rule['payment_method'])) {
-                            \App\Orders\Enums\PaymentMethod::CashOnDelivery => 'Cash on Delivery',
-                            \App\Orders\Enums\PaymentMethod::Online => 'Online payment',
+                        {{ match (\App\Payments\Enums\PaymentMethod::from($rule['payment_method'])) {
+                            \App\Payments\Enums\PaymentMethod::CashOnDelivery => 'Cash on Delivery',
+                            \App\Payments\Enums\PaymentMethod::Online => 'Online payment',
                         } }}
                     </div>
                     <div class="flex items-center gap-1">

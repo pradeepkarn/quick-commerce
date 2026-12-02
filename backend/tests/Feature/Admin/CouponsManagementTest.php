@@ -7,14 +7,6 @@ use App\Coupons\Enums\RedemptionStatus;
 use App\Coupons\Models\Coupon;
 use App\Coupons\Models\CouponRedemption;
 use App\Models\Admin;
-use App\Models\User;
-use App\Orders\Enums\OrderStatus;
-use App\Orders\Enums\PaymentMethod;
-use App\Orders\Enums\PaymentStatus;
-use App\Orders\Enums\SellerOrderStatus;
-use App\Orders\Models\Order;
-use App\Orders\Models\SellerOrder;
-use App\Orders\Services\CouponOrderReportingService;
 use Livewire\Livewire;
 
 test('admin with view permission can access coupons index', function () {
@@ -229,175 +221,22 @@ test('rule 9: edit component detects historical lock when coupon has redemptions
         ->assertSee('LOCKED');
 });
 
-test('admin reporting excludes cancelled and RTO orders from total discount given while keeping usage counts and marks consumed non-delivered redemptions', function () {
+test('discount given counts what each coupon took off orders, less what cancellations released', function () {
     $admin = Admin::factory()->superAdmin()->create();
-
     $coupon = Coupon::create([
-        'code' => 'REPORT100',
-        'name' => 'Report Test 100',
-        'status' => CouponStatus::Active,
-        'discount_type' => DiscountType::Fixed,
-        'discount_value' => 10000,
-        'usage_limit_total' => 10,
-        'usage_limit_per_user' => 5,
-        'usage_count' => 2, // 2 active (Order 1 delivered, Order 3 RTO where usage is still consumed)
-        'funded_by' => CouponFundedBy::Platform,
+        'code' => 'GIVEN10', 'name' => 'Given', 'status' => CouponStatus::Active, 'funded_by' => CouponFundedBy::Platform,
+        'discount_type' => DiscountType::Fixed, 'discount_value' => 10000, 'usage_count' => 2,
     ]);
+    foreach ([['app:A1', 10000, 0, RedemptionStatus::Redeemed], ['app:A2', 10000, 10000, RedemptionStatus::Released]] as [$ref, $amount, $released, $status]) {
+        CouponRedemption::create([
+            'coupon_id' => $coupon->id, 'coupon_code' => $coupon->code, 'customer_reference' => '1', 'order_reference' => $ref,
+            'idempotency_key' => $ref, 'discount_amount' => $amount, 'line_allocations' => [], 'funded_by' => CouponFundedBy::Platform,
+            'status' => $status, 'released_amount' => $released, 'redeemed_at' => now(),
+        ]);
+    }
 
-    $user1 = User::factory()->create();
-    $user2 = User::factory()->create();
-    $user3 = User::factory()->create();
-
-    // Order 1: Active / Placed (Delivered) with ₹100 discount
-    $order1 = Order::create([
-        'order_number' => 'KH-ORD-ACTIVE',
-        'user_id' => $user1->id,
-        'checkout_intent_id' => 'intent-1',
-        'status' => OrderStatus::Placed,
-        'delivery_address' => [],
-        'delivery_state' => 'Karnataka',
-        'payment_method' => PaymentMethod::CashOnDelivery,
-        'payment_status' => PaymentStatus::Pending,
-        'items_mrp_total' => 80000,
-        'discount_total' => 0,
-        'coupon_code' => 'REPORT100',
-        'coupon_discount_total' => 10000,
-        'delivery_fee' => 0,
-        'grand_total' => 70000,
-        'placed_at' => now(),
-    ]);
-    SellerOrder::create([
-        'order_id' => $order1->id,
-        'seller_store_name' => 'Store 1',
-        'status' => SellerOrderStatus::Placed,
-        'subtotal' => 80000,
-        'discount_total' => 0,
-        'coupon_discount_total' => 10000,
-        'grand_total' => 70000,
-        'placed_at' => now(),
-    ]);
-    CouponRedemption::create([
-        'coupon_id' => $coupon->id,
-        'coupon_code' => $coupon->code,
-        'customer_reference' => (string) $user1->id,
-        'order_reference' => $order1->order_number,
-        'idempotency_key' => 'idemp-act',
-        'discount_amount' => 10000,
-        'released_amount' => 0,
-        'line_allocations' => [1 => 10000],
-        'status' => RedemptionStatus::Redeemed,
-        'funded_by' => CouponFundedBy::Platform,
-        'redeemed_at' => now(),
-    ]);
-
-    // Order 2: Cancelled order (released)
-    $order2 = Order::create([
-        'order_number' => 'KH-ORD-CANCELLED',
-        'user_id' => $user2->id,
-        'checkout_intent_id' => 'intent-2',
-        'status' => OrderStatus::Cancelled,
-        'delivery_address' => [],
-        'delivery_state' => 'Karnataka',
-        'payment_method' => PaymentMethod::CashOnDelivery,
-        'payment_status' => PaymentStatus::Cancelled,
-        'items_mrp_total' => 80000,
-        'discount_total' => 0,
-        'coupon_code' => 'REPORT100',
-        'coupon_discount_total' => 10000,
-        'delivery_fee' => 0,
-        'grand_total' => 70000,
-        'placed_at' => now(),
-    ]);
-    SellerOrder::create([
-        'order_id' => $order2->id,
-        'seller_store_name' => 'Store 1',
-        'status' => SellerOrderStatus::Cancelled,
-        'subtotal' => 80000,
-        'discount_total' => 0,
-        'coupon_discount_total' => 10000,
-        'grand_total' => 70000,
-        'placed_at' => now(),
-    ]);
-    CouponRedemption::create([
-        'coupon_id' => $coupon->id,
-        'coupon_code' => $coupon->code,
-        'customer_reference' => (string) $user2->id,
-        'order_reference' => $order2->order_number,
-        'idempotency_key' => 'idemp-can',
-        'discount_amount' => 10000,
-        'released_amount' => 10000,
-        'line_allocations' => [1 => 10000],
-        'status' => RedemptionStatus::Released,
-        'funded_by' => CouponFundedBy::Platform,
-        'redeemed_at' => now(),
-    ]);
-
-    // Order 3: Returned to Origin (RTO) where usage is consumed (status = redeemed, restore_usage_on_rto = false)
-    $order3 = Order::create([
-        'order_number' => 'KH-ORD-RTO',
-        'user_id' => $user3->id,
-        'checkout_intent_id' => 'intent-3',
-        'status' => OrderStatus::Placed,
-        'delivery_address' => [],
-        'delivery_state' => 'Karnataka',
-        'payment_method' => PaymentMethod::CashOnDelivery,
-        'payment_status' => PaymentStatus::Pending,
-        'items_mrp_total' => 80000,
-        'discount_total' => 0,
-        'coupon_code' => 'REPORT100',
-        'coupon_discount_total' => 10000,
-        'delivery_fee' => 0,
-        'grand_total' => 70000,
-        'placed_at' => now(),
-    ]);
-    SellerOrder::create([
-        'order_id' => $order3->id,
-        'seller_store_name' => 'Store 1',
-        'status' => SellerOrderStatus::ReturnedToOrigin,
-        'subtotal' => 80000,
-        'discount_total' => 0,
-        'coupon_discount_total' => 10000,
-        'grand_total' => 70000,
-        'placed_at' => now(),
-    ]);
-    CouponRedemption::create([
-        'coupon_id' => $coupon->id,
-        'coupon_code' => $coupon->code,
-        'customer_reference' => (string) $user3->id,
-        'order_reference' => $order3->order_number,
-        'idempotency_key' => 'idemp-rto',
-        'discount_amount' => 10000,
-        'released_amount' => 0,
-        'line_allocations' => [1 => 10000],
-        'status' => RedemptionStatus::Redeemed,
-        'funded_by' => CouponFundedBy::Platform,
-        'redeemed_at' => now(),
-    ]);
-
-    // Test CouponOrderReportingService calculation directly
-    $reporting = app(CouponOrderReportingService::class);
-    $totalDiscountGiven = $reporting->getTotalDiscountGiven($coupon->id);
-
-    // Total discount given must be ₹100 (10,000 paise), EXCLUDING cancelled (Order 2) and RTO (Order 3)
-    expect($totalDiscountGiven)->toBe(10000);
-
-    // Test Admin Edit Component
-    Livewire::actingAs($admin, 'admin')
-        ->test('pages::admin.coupons.edit', ['coupon' => $coupon])
-        ->assertOk()
-        // Total discount given displayed as ₹100
-        ->assertSee('Total Discount Given')
-        ->assertSee('₹100')
-        // Active usage count is 2 (Order 1 + Order 3 consumed)
-        ->assertSee('Active Usage Count')
-        // Order 3 clearly marked as "Consumed — order not delivered"
-        ->assertSee('Consumed — order not delivered')
-        // Order 2 marked as "Released (Cancelled)"
-        ->assertSee('Released (Cancelled)');
-
-    // Test Admin Index Component
-    Livewire::actingAs($admin, 'admin')
-        ->test('pages::admin.coupons.index')
-        ->assertOk()
-        ->assertSee('₹100');
+    expect(Livewire::actingAs($admin, 'admin')->test('pages::admin.coupons.edit', ['coupon' => $coupon])->instance()->totalDiscountGiven)
+        ->toBe(10000);
+    expect(Livewire::actingAs($admin, 'admin')->test('pages::admin.coupons.index')->instance()->discountsGiven)
+        ->toBe([$coupon->id => 10000]);
 });

@@ -3,7 +3,6 @@
 namespace App\Settlements\Models;
 
 use App\Settlements\Enums\SettlementStatus;
-use App\Shared\Concerns\ExcludesHiddenOrders;
 use App\Shared\ValueObjects\Money;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -35,11 +34,6 @@ use Illuminate\Support\Carbon;
  */
 class SellerOrderSettlement extends Model
 {
-    use ExcludesHiddenOrders;
-
-    /** Test and archived orders are hidden from everyone but admin (docs/prompts/order-admin-actions.md). */
-    public const HIDDEN_ORDER_LINK = 'seller_order_id';
-
     use HasUlids;
 
     protected $table = 'seller_order_settlements';

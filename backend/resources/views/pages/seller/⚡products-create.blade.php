@@ -203,7 +203,8 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         $this->fillDeclaration($draft, startFromLast: true);
 
         // Load variants if existing
-        $variants = $draft->variants()->with('listings')->get();
+        // In the order they were added, so the rows come back as the seller left them
+        $variants = $draft->variants()->with('listings')->orderBy('id')->get();
         if ($variants->isNotEmpty()) {
             $this->variantRows = [];
             $this->selectedVariantOptions = [];

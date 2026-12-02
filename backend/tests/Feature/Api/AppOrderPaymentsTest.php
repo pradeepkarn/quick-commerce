@@ -191,3 +191,21 @@ test('with online payment switched off, no order is placed and cash on delivery 
     expect(CustomerOrder::sole()->payment_method)->toBe('cod')
         ->and($this->gatewayOrders)->toBe(0);
 });
+
+test('cash on delivery over the admin\'s COD limit is refused and no order is placed', function () {
+    PaymentSetting::query()->update(['cod_max_order_paise' => 10000]);
+    Cache::forget(PaymentSettingsService::CACHE_KEY);
+
+    placeAppOrder($this, 'cod')->assertStatus(422)
+        ->assertJsonPath('error.fields.paymentMethod.0', 'Cash on Delivery is available on orders up to ₹100.');
+    expect(CustomerOrder::count())->toBe(0);
+});
+
+test('cash on delivery is refused when the admin has switched it off', function () {
+    PaymentSetting::query()->update(['cod_enabled' => false]);
+    Cache::forget(PaymentSettingsService::CACHE_KEY);
+
+    placeAppOrder($this, 'cod')->assertStatus(422)
+        ->assertJsonPath('error.fields.paymentMethod.0', 'Cash on Delivery is not available right now. Please choose another payment method.');
+    expect(CustomerOrder::count())->toBe(0);
+});

@@ -2,8 +2,8 @@
 
 namespace App\Payments\Contracts;
 
-use App\Orders\Enums\PaymentMethod;
 use App\Payments\DTOs\PaymentOptionDto;
+use App\Payments\Enums\PaymentMethod;
 
 /**
  * Which payment methods a customer may use for an order, from the admin payment settings.

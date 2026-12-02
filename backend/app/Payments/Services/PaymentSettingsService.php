@@ -3,10 +3,10 @@
 namespace App\Payments\Services;
 
 use App\Models\Admin;
-use App\Orders\Enums\PaymentMethod;
 use App\Payments\Contracts\PaymentMethodAvailabilityInterface;
 use App\Payments\DTOs\PaymentOptionDto;
 use App\Payments\DTOs\PaymentSettingsDto;
+use App\Payments\Enums\PaymentMethod;
 use App\Payments\Enums\PaymentMode;
 use App\Payments\Models\PaymentSetting;
 use App\Services\AdminActivityLogger;

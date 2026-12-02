@@ -60,41 +60,19 @@ test('demo:purge is switched off by default and deletes nothing, even with --for
     expect(User::count())->toBe(2);
 });
 
-test('demo:purge refuses once a live payment has been captured, even when switched on', function () {
+test('demo:purge refuses once an app order has been paid in live mode, even when switched on', function () {
     config(['app.demo_purge_enabled' => true]);
-    $user = User::factory()->create();
-    DB::table('orders')->insert([
-        'id' => '01JTESTORDER0000000000000A',
-        'order_number' => 'KH-TEST-1',
-        'user_id' => $user->id,
-        'checkout_intent_id' => 'intent-test-1',
-        'delivery_address' => '{}',
-        'delivery_state' => 'Delhi',
-        'payment_method' => 'online',
-        'items_mrp_total' => 50000,
-        'discount_total' => 0,
-        'grand_total' => 50000,
-        'placed_at' => now(),
-        'created_at' => now(),
-        'updated_at' => now(),
+    $order = appTestOrder(User::factory()->create());
+    $order->transactions()->create([
+        'type' => 'charge', 'gateway' => 'razorpay', 'status' => 'captured', 'amount' => 50000,
+        'gateway_order_id' => 'order_test_1', 'gateway_payment_id' => 'pay_test_1', 'meta' => ['payment_method' => 'upi', 'mode' => 'live'],
     ]);
-    DB::table('payments')->insert([
-        'id' => '01JTESTPAYMENT00000000000A',
-        'order_id' => '01JTESTORDER0000000000000A',
-        'gateway' => 'razorpay',
-        'mode' => 'live',
-        'gateway_order_id' => 'order_test_1',
-        'amount_paise' => 50000,
-        'status' => 'captured',
-        'captured_at' => now(),
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]);
+    $users = User::count();
 
     $this->artisan('demo:purge', ['--force' => true])
-        ->expectsOutputToContain('payments captured in live mode')
+        ->expectsOutputToContain('app orders paid in live mode')
         ->assertFailed();
 
-    expect(User::count())->toBe(1)
-        ->and(DB::table('orders')->count())->toBe(1);
+    expect(User::count())->toBe($users)
+        ->and(DB::table('customer_orders')->count())->toBe(1);
 });
