@@ -325,7 +325,7 @@ class CatalogController
     }
 
     /**
-     * @param  Builder<Listing> $query
+     * @param  Builder<Listing>  $query
      * @return Builder<Listing>
      */
     private function publishedOffers(Builder $query): Builder
@@ -360,7 +360,7 @@ class CatalogController
 
         return [
             'id' => (string) $variant->id,
-            'label' => NetQuantityUnit::format($quantity, $variant->net_quantity_unit ?? $product->net_quantity_unit) ?? '1 piece',
+            'label' => NetQuantityUnit::shopperLabel($quantity, $variant->net_quantity_unit ?? $product->net_quantity_unit) ?? '1 piece',
             'netQuantity' => $supportedUnit || $unit === 'count' ? (float) ($quantity ?? 1) : 1,
             'unit' => $supportedUnit ? $unit : 'pc',
             'mrp' => $listing->mrp,

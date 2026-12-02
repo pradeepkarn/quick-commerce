@@ -61,6 +61,11 @@ Schedule::command('settlements:release')
     ->dailyAt('00:05')
     ->timezone($displayTimezone);
 
+// Delivered app orders whose settlement or invoices failed at delivery (for example, no fee schedule then)
+Schedule::command('settlements:settle-app-orders')
+    ->hourly()
+    ->withoutOverlapping();
+
 Schedule::command('settlements:payout-batch')
     ->weeklyOn(3, '06:00') // Wednesday morning in local timezone
     ->timezone($displayTimezone);

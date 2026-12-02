@@ -91,4 +91,19 @@ enum NetQuantityUnit: string
             default => $number.' '.$unit->symbol(),
         };
     }
+
+    /**
+     * The size as shoppers and sellers read it in the apps: like format(), but pieces are "1 piece" / "6 pieces"
+     * instead of the declaration's "N".
+     */
+    public static function shopperLabel(float|string|null $quantity, ?self $unit): ?string
+    {
+        if ($unit === self::Count && $quantity !== null) {
+            $number = rtrim(rtrim(number_format((float) $quantity, 3, '.', ''), '0'), '.');
+
+            return $number.' '.((float) $quantity === 1.0 ? 'piece' : 'pieces');
+        }
+
+        return self::format($quantity, $unit);
+    }
 }

@@ -145,7 +145,7 @@ class SellerController
                         'productId' => (string) $product->id,
                         'variantId' => (string) $variant->id,
                         'title' => (string) $product->title,
-                        'variantLabel' => NetQuantityUnit::format($variant->net_quantity ?? $product->net_quantity, $variant->net_quantity_unit ?? $product->net_quantity_unit) ?? '1 piece',
+                        'variantLabel' => NetQuantityUnit::shopperLabel($variant->net_quantity ?? $product->net_quantity, $variant->net_quantity_unit ?? $product->net_quantity_unit) ?? '1 piece',
                         'image' => ['url' => $imgUrl, 'thumbUrl' => $thumbUrl, 'alt' => (string) $product->title],
                     ]
                     : null,
@@ -239,7 +239,7 @@ class SellerController
             'productId' => (string) $product->id,
             'variantId' => (string) $variant->id,
             'title' => (string) $product->title,
-            'variantLabel' => NetQuantityUnit::format($variant->net_quantity ?? $product->net_quantity, $variant->net_quantity_unit ?? $product->net_quantity_unit) ?? '1 piece',
+            'variantLabel' => NetQuantityUnit::shopperLabel($variant->net_quantity ?? $product->net_quantity, $variant->net_quantity_unit ?? $product->net_quantity_unit) ?? '1 piece',
             'barcode' => $variant->barcode,
             'sku' => (string) $listing->sku,
             'image' => ['url' => $imgUrl, 'thumbUrl' => $thumbUrl, 'alt' => (string) $product->title],
@@ -324,7 +324,7 @@ class SellerController
         $vertical = Vertical::query()->findOrFail((int) $request->input('verticalId'));
         $unit = NetQuantityUnit::from($request->string('netQuantityUnit')->toString());
         $qty = (float) $request->input('netQuantity');
-        $packLabel = NetQuantityUnit::format($qty, $unit) ?? ($qty.' '.$unit->value);
+        $packLabel = NetQuantityUnit::shopperLabel($qty, $unit) ?? ($qty.' '.$unit->value);
 
         $listing = DB::transaction(function () use ($request, $seller, $vertical, $unit, $qty, $packLabel, $mrp, $price): Listing {
             $brandName = trim((string) $request->input('brandName', '')) ?: ($seller->store_name ?: 'Sprynt Fresh');

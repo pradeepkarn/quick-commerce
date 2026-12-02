@@ -33,6 +33,8 @@ class DatabaseSeeder extends Seeder
                 CatalogSeeder::class,
                 ProductSeeder::class,
                 ContentSeeder::class,
+                // Commission and fees: without a schedule, delivered orders can't settle the seller
+                FeeScheduleSeeder::class,
             ]);
         }
     }

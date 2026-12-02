@@ -13,6 +13,7 @@ use App\Settlements\Models\SellerOrderSettlement;
 use App\Settlements\Services\AppOrderSettlementService;
 use Database\Seeders\FeeScheduleSeeder;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 
 // A delivered app order settles each seller for the goods only (sprynt-memory.md, "Customer fees"): item prices less
 // the marketplace fees, never the delivery, small-cart or handling fee or the tip.
@@ -154,4 +155,22 @@ test('the app lists the invoices with signed links; the page needs the signature
     $other = User::factory()->create();
     $this->withToken(app(CustomerApiTokenService::class)->issue($other, 'Other')['plain'])
         ->getJson("/api/v1/customer/orders/{$order->id}/invoices")->assertNotFound();
+});
+
+test('an order delivered with no fee schedule is settled later by the catch-up command', function () {
+    DB::table('fee_collection_rules')->delete();
+    DB::table('fee_closing_slabs')->delete();
+    DB::table('fee_commission_slabs')->delete();
+    DB::table('fee_shipping_slabs')->delete();
+    DB::table('fee_schedules')->delete();
+
+    $order = deliveredAppOrder($this);
+    expect($order->status)->toBe('delivered')
+        ->and(SellerOrderSettlement::count())->toBe(0);
+
+    $this->seed(FeeScheduleSeeder::class);
+    Artisan::call('settlements:settle-app-orders');
+
+    expect(SellerOrderSettlement::sole()->order_id)->toBe((string) $order->id)
+        ->and(CustomerOrderInvoice::where('customer_order_id', $order->id)->count())->toBe(2);
 });

@@ -489,7 +489,7 @@ class CartController
 
         return [
             'id' => (string) $variant->id,
-            'label' => NetQuantityUnit::format($quantity, $variant->net_quantity_unit ?? $product->net_quantity_unit) ?? '1 piece',
+            'label' => NetQuantityUnit::shopperLabel($quantity, $variant->net_quantity_unit ?? $product->net_quantity_unit) ?? '1 piece',
             'netQuantity' => $supportedUnit || $unit === 'count' ? (float) ($quantity ?? 1) : 1,
             'unit' => $supportedUnit ? $unit : 'pc',
             'mrp' => $listing->mrp,
