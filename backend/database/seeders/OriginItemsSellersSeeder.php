@@ -90,7 +90,7 @@ class OriginItemsSellersSeeder extends Seeder
                 && ! Store::withoutGlobalScope(MerchantScope::class)->whereKey($seller['store_id'])->exists()) {
                 $stores->create($merchant, $seller['location'] + [
                     'name' => $seller['store_name'],
-                    'delivery_radius_m' => 3500,
+                    'delivery_radius_m' => 50000, // wide for local testing: all of Delhi NCR
                     'avg_prep_minutes' => 5,
                     'opening_hours' => OpeningHours::fromForm(array_fill_keys(OpeningHours::DAYS, '06:00-01:00')),
                     'is_open' => true,

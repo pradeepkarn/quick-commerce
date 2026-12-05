@@ -36,7 +36,7 @@ For local backend checkout, call `GET /api/v1/customer/serviceability` near Fari
 or Noida (28.5355, 77.3910). Use the returned store ID as `X-Store-Id` on catalogue and cart requests.
 `GET /api/v1/customer/stores/nearby` with the same coordinates lists every open store that delivers there,
 nearest first, for switching stores.
-Use the same coordinates on the saved checkout address. Demo stores have a 3.5 km radius and accept orders
+Use the same coordinates on the saved checkout address. Demo stores deliver within 50 km (all of Delhi NCR) and accept orders
 from 06:00 to 01:00 India time. Guest carts also require `X-Device-Id`.
 
 Riders: `9000000002` is a platform-pool rider and `9000000004` is Giftkidukan's own rider. The demo stores use the
