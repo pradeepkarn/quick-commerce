@@ -6,6 +6,7 @@ use App\Http\Middleware\AuthenticateAdminSession;
 use App\Http\Middleware\EnsureAdminIsActive;
 use App\Http\Middleware\EnsureAdminPasswordChanged;
 use App\Http\Middleware\EnsureSellerCanFulfillOrders;
+use App\Http\Middleware\EnsureSellerWebPermission;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserIsApprovedSeller;
 use App\Http\Middleware\EnsureUserPasswordChanged;
@@ -15,6 +16,7 @@ use App\PhoneAuth\Contracts\SmsSender;
 use App\PhoneAuth\Drivers\LogSmsSender;
 use App\PhoneAuth\Drivers\Msg91SmsSender;
 use App\PhoneAuth\Drivers\TwoFactorSmsSender;
+use App\Stores\Access\SellerAccessResolver;
 use App\Stores\Services\SellerStoreSelection;
 use App\Stores\Tenancy\MerchantContext;
 use App\Support\SeoData;
@@ -100,6 +102,7 @@ class AppServiceProvider extends ServiceProvider
             EnsureUserPasswordChanged::class,
             EnsureUserIsApprovedSeller::class,
             EnsureSellerCanFulfillOrders::class,
+            EnsureSellerWebPermission::class,
         ]);
 
         // Livewire verifies each component's snapshot before binding or hydrating it.
@@ -113,7 +116,7 @@ class AppServiceProvider extends ServiceProvider
                 $snapshotUser = data_get($snapshot, 'memo.merchantUser');
                 abort_if($snapshotUser === null, 419);
                 abort_unless($user instanceof User && $user->id === $snapshotUser, 404);
-                MerchantContext::set($request, $user);
+                MerchantContext::setAccess($request, app(SellerAccessResolver::class)->resolveForSession($user, $request->session()));
                 $merchantId = MerchantContext::id($request);
                 if ($merchantId !== null && self::isSellerInventoryPath($path)) {
                     $storeId = app(SellerStoreSelection::class)->find($merchantId)?->id;
@@ -150,7 +153,7 @@ class AppServiceProvider extends ServiceProvider
 
     private static function isSellerInventoryPath(string $path): bool
     {
-        return $path === 'seller/products' || str_starts_with($path, 'seller/products/');
+        return $path === 'seller/products' || str_starts_with($path, 'seller/products/') || $path === 'seller/orders';
     }
 
     /**

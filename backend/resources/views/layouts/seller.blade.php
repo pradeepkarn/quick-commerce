@@ -21,6 +21,14 @@
         $sellerUser = auth()->user();
         $sellerProfile = $sellerUser?->sellerProfile;
         $sellerStatus = $sellerProfile?->status;
+        // The store being worked in and the role there (staff have no merchant profile of their own)
+        $sellerAccess = \App\Stores\Tenancy\MerchantContext::access(request());
+        $sellerStores = $sellerUser instanceof \App\Models\User ? app(\App\Stores\Access\SellerAccessResolver::class)->stores($sellerUser) : collect();
+        $staffOnly = $sellerProfile === null && $sellerStores->isNotEmpty();
+        $canOrders = $sellerAccess?->can(\App\Stores\Enums\StorePermission::ViewOrders) === true && $sellerStores->isNotEmpty();
+        // With several stores and none picked yet, the Orders link asks which store first
+        $ordersRoute = $sellerAccess?->store ? route('seller.orders.index') : route('seller.stores.choose');
+        $canCatalog = $sellerAccess?->can(\App\Stores\Enums\StorePermission::ManageCatalog) === true;
         $isApproved = $sellerStatus === \App\Enums\SellerStatus::Approved;
         $isSuspended = $sellerStatus === \App\Enums\SellerStatus::Suspended;
         // Store support requests with replies the seller has not opened
@@ -41,7 +49,7 @@
         <!-- Desktop Sidebar -->
         <aside data-test="seller-sidebar" class="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 z-30">
             <div class="flex h-16 shrink-0 items-center gap-3 px-6 border-b border-zinc-200 dark:border-zinc-800">
-                <a href="{{ $isApproved ? route('seller.dashboard') : route('seller.apply') }}" wire:navigate class="flex items-center gap-2 font-bold text-lg text-zinc-900 dark:text-white truncate">
+                <a href="{{ $staffOnly ? route('seller.orders.index') : ($isApproved ? route('seller.dashboard') : route('seller.apply')) }}" wire:navigate class="flex items-center gap-2 font-bold text-lg text-zinc-900 dark:text-white truncate">
                     <x-brand.logo area="seller" size="sidebar" />
                     <span class="shrink-0 whitespace-nowrap rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">Seller Center</span>
                 </a>
@@ -50,8 +58,16 @@
             <div class="flex flex-1 flex-col justify-between overflow-y-auto px-4 py-6">
                 <div>
                     {{-- Status Card --}}
-                    <x-seller-sidebar-status-card :profile="$sellerProfile" />
+                    @if ($sellerStores->isNotEmpty())
+                        <x-seller.store-switcher :stores="$sellerStores" :current="$sellerAccess?->store" />
+                    @endif
+                    @unless ($staffOnly)
+                        <x-seller-sidebar-status-card :profile="$sellerProfile" />
+                    @endunless
 
+                    @if ($staffOnly)
+                        <x-seller.staff-nav :can-orders="$canOrders" :can-catalog="$canCatalog" :orders-route="$ordersRoute" />
+                    @else
                     <nav class="space-y-1">
                         {{-- Overview --}}
                         <x-seller-sidebar-nav-item
@@ -69,6 +85,11 @@
                         <x-seller-sidebar-nav-item :route="route('seller.stores.index')" label="Stores"
                             :active="request()->routeIs('seller.stores.*')" :locked="! $isApproved">
                             <x-slot:icon><flux:icon.building-storefront class="size-5" /></x-slot:icon>
+                        </x-seller-sidebar-nav-item>
+
+                        <x-seller-sidebar-nav-item :route="$ordersRoute" label="Orders"
+                            :active="request()->routeIs('seller.orders.*')" :locked="! $canOrders">
+                            <x-slot:icon><flux:icon.clipboard-document-list class="size-5" /></x-slot:icon>
                         </x-seller-sidebar-nav-item>
 
                         {{-- My Products --}}
@@ -177,6 +198,7 @@
                             </x-slot:icon>
                         </x-seller-sidebar-nav-item>
                     </nav>
+                    @endif
                 </div>
 
                 <div class="space-y-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
@@ -220,7 +242,7 @@
                  x-transition:leave-end="-translate-x-full"
                  class="relative flex w-full max-w-xs flex-1 flex-col bg-white pt-5 pb-4 dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-800">
                 <div class="flex items-center justify-between px-6 pb-4 border-b border-zinc-200 dark:border-zinc-800">
-                    <a href="{{ $isApproved ? route('seller.dashboard') : route('seller.apply') }}" @click="mobileMenuOpen = false" wire:navigate class="flex items-center gap-2 font-bold text-lg text-zinc-900 dark:text-white truncate">
+                    <a href="{{ $staffOnly ? route('seller.orders.index') : ($isApproved ? route('seller.dashboard') : route('seller.apply')) }}" @click="mobileMenuOpen = false" wire:navigate class="flex items-center gap-2 font-bold text-lg text-zinc-900 dark:text-white truncate">
                         <x-brand.logo area="seller" size="sidebar" />
                     <span class="shrink-0 whitespace-nowrap rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">Seller Center</span>
                     </a>
@@ -233,8 +255,16 @@
 
                 <div class="mt-4 flex-1 px-4 overflow-y-auto">
                     {{-- Status Card Mobile --}}
-                    <x-seller-sidebar-status-card :profile="$sellerProfile" />
+                    @if ($sellerStores->isNotEmpty())
+                        <x-seller.store-switcher :stores="$sellerStores" :current="$sellerAccess?->store" />
+                    @endif
+                    @unless ($staffOnly)
+                        <x-seller-sidebar-status-card :profile="$sellerProfile" />
+                    @endunless
 
+                    @if ($staffOnly)
+                        <x-seller.staff-nav :can-orders="$canOrders" :can-catalog="$canCatalog" :orders-route="$ordersRoute" />
+                    @else
                     <nav class="space-y-1">
                         {{-- Overview --}}
                         <x-seller-sidebar-nav-item
@@ -253,6 +283,11 @@
                         <x-seller-sidebar-nav-item :route="route('seller.stores.index')" label="Stores"
                             :active="request()->routeIs('seller.stores.*')" :locked="! $isApproved">
                             <x-slot:icon><flux:icon.building-storefront class="size-5" /></x-slot:icon>
+                        </x-seller-sidebar-nav-item>
+
+                        <x-seller-sidebar-nav-item :route="$ordersRoute" label="Orders"
+                            :active="request()->routeIs('seller.orders.*')" :locked="! $canOrders">
+                            <x-slot:icon><flux:icon.clipboard-document-list class="size-5" /></x-slot:icon>
                         </x-seller-sidebar-nav-item>
 
                         {{-- My Products --}}
@@ -369,6 +404,7 @@
                             </x-slot:icon>
                         </x-seller-sidebar-nav-item>
                     </nav>
+                    @endif
                 </div>
 
                 <div class="space-y-2 border-t border-zinc-200 p-4 dark:border-zinc-800">

@@ -1,5 +1,6 @@
 <?php
 
+use App\Stores\Tenancy\MerchantContext;
 use App\Catalog\Services\DeclarationService;
 use App\Catalog\Services\SellerListingPauseService;
 use App\Enums\ListingStatus;
@@ -38,7 +39,7 @@ new #[Layout('layouts.seller')] #[Title('My Products')] class extends Component 
         /** @var User $user */
         $user = Auth::user();
 
-        return $user?->sellerProfile;
+        return MerchantContext::merchant();
     }
 
     public function updatedSearch(): void
@@ -206,7 +207,7 @@ new #[Layout('layouts.seller')] #[Title('My Products')] class extends Component 
     {
         /** @var User $user */
         $user = Auth::user();
-        $seller = $user->sellerProfile;
+        $seller = MerchantContext::merchant();
 
         if (! $seller) {
             return;

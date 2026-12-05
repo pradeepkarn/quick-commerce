@@ -49,22 +49,6 @@ function tenancyStoreForm(array $overrides = []): array
     ], $overrides);
 }
 
-function liveStoreSnapshot(string $html): string
-{
-    expect(preg_match('/wire:snapshot="([^"]+)"/', $html, $matches))->toBe(1);
-
-    return html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
-}
-
-function liveStoreAction(string $snapshot, string $method, array $updates = [], array $params = []): array
-{
-    return ['components' => [[
-        'snapshot' => $snapshot,
-        'updates' => (object) $updates,
-        'calls' => [['path' => '', 'method' => $method, 'params' => $params]],
-    ]]];
-}
-
 test('an approved merchant provisions a store and its owner with the current cart fee defaults', function () {
     $merchant = SellerProfile::factory()->approved()->create();
     $this->actingAs($merchant->user);

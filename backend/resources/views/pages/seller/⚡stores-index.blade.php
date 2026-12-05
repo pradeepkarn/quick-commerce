@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Store;
+use App\Stores\Access\SellerAccessResolver;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -10,8 +11,7 @@ use Livewire\Component;
 new #[Layout('layouts.seller')] #[Title('Stores')] class extends Component {
     public function selectStore(string $id): void
     {
-        $store = Store::query()->whereNull('archived_at')->findOrFail($id);
-        session()->put('seller_store_id', $store->id);
+        abort_unless(app(SellerAccessResolver::class)->select(auth()->user(), session()->driver(), $id), 404);
         $this->redirectRoute('seller.products.index', navigate: true);
     }
 
@@ -44,6 +44,7 @@ new #[Layout('layouts.seller')] #[Title('Stores')] class extends Component {
                 </div>
                 @unless ($store->archived_at)
                     <flux:button wire:click="selectStore('{{ $store->id }}')">Manage inventory</flux:button>
+                    <flux:button :href="route('seller.stores.staff', $store->id)" wire:navigate>Staff</flux:button>
                     <flux:button :href="route('seller.stores.edit', $store->id)" wire:navigate>Edit</flux:button>
                 @endunless
             </li>

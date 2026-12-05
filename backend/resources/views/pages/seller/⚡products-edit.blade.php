@@ -1,5 +1,6 @@
 <?php
 
+use App\Stores\Tenancy\MerchantContext;
 use App\Catalog\Services\DeclarationService;
 use App\Catalog\Support\EditsDeclaration;
 use App\Enums\BrandStatus;
@@ -60,7 +61,7 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
         /** @var \App\Models\User $user */
         $user = Auth::user();
         /** @var SellerProfile|null $seller */
-        $seller = $user->sellerProfile;
+        $seller = MerchantContext::merchant();
 
         if (! $seller || $seller->status->value !== 'approved') {
             $this->redirect(route('seller.apply'), navigate: true);
@@ -103,7 +104,7 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
 
     public function hydrate(): void
     {
-        $this->isCreator = $this->product->created_by === Auth::user()?->sellerProfile?->id;
+        $this->isCreator = $this->product->created_by === MerchantContext::merchant()?->id;
         abort_unless($this->isCreator || $this->product->qc_status === ProductQcStatus::Approved, 404);
         $this->loadVisibleCatalog();
     }
@@ -172,7 +173,7 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
         if ($variant === null) {
             return null;
         }
-        $seller = Auth::user()?->sellerProfile;
+        $seller = MerchantContext::merchant();
         $listing = $variant->listings->firstWhere('seller_profile_id', $seller?->id) ?? new Listing(['seller_profile_id' => $seller?->id, 'product_variant_id' => $variantId]);
         $listing->setRelation('variant', $variant->setRelation('product', $this->product));
         $listing->setRelation('sellerProfile', $seller);
@@ -231,7 +232,7 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
     public function saveListingOffers(): void
     {
         /** @var SellerProfile $seller */
-        $seller = Auth::user()->sellerProfile;
+        $seller = MerchantContext::merchant();
 
         $validator = new VariantOfferValidator();
         $validationResult = $validator->validateRows($this->sellerListings, $seller->id, $this->product, requireAtLeastOneActive: true);
@@ -308,7 +309,7 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
     public function removeVariant(int $variantId): void
     {
         /** @var SellerProfile $seller */
-        $seller = Auth::user()->sellerProfile;
+        $seller = MerchantContext::merchant();
 
         try {
             $syncService = new VariantSyncService();
@@ -475,7 +476,7 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
         }
 
         $calculator = app(\App\Fees\Contracts\FeeCalculatorInterface::class);
-        $profile = auth()->user()?->sellerProfile;
+        $profile = MerchantContext::merchant();
 
         $weightGrams = $weightKg !== null ? (int) round($weightKg * 1000) : null;
 

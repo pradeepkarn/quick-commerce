@@ -5,6 +5,7 @@ use App\Http\Middleware\AuthenticateAdminSession;
 use App\Http\Middleware\CheckSupportSession;
 use App\Http\Middleware\EnsureSellerCanFulfillOrders;
 use App\Http\Middleware\EnsureSellerPermission;
+use App\Http\Middleware\EnsureSellerWebPermission;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserIsApprovedSeller;
 use App\Http\Middleware\EnsureUserPasswordChanged;
@@ -60,6 +61,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'ensure.seller.orders' => EnsureSellerCanFulfillOrders::class,
             'customer.api.token' => ResolveCustomerApiToken::class,
             'seller.can' => EnsureSellerPermission::class,
+            'seller.web' => EnsureSellerWebPermission::class,
         ]);
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveMerchantContext::class);
         $middleware->prependToPriorityList(ResolveMerchantContext::class, ResolveCustomerApiToken::class);

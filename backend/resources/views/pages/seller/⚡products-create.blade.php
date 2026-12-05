@@ -1,5 +1,6 @@
 <?php
 
+use App\Stores\Tenancy\MerchantContext;
 use App\Catalog\Models\SellerProductDeclaration;
 use App\Catalog\Services\DeclarationService;
 use App\Catalog\Support\Countries;
@@ -121,7 +122,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         /** @var \App\Models\User $user */
         $user = Auth::user();
         /** @var SellerProfile|null $seller */
-        $seller = $user->sellerProfile;
+        $seller = MerchantContext::merchant();
 
         if (! $seller || $seller->status->value !== 'approved') {
             $this->redirect(route('seller.apply'), navigate: true);
@@ -192,7 +193,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
 
     public function loadDraft(Product $draft): void
     {
-        abort_unless($draft->qc_status === ProductQcStatus::Draft && $draft->created_by === Auth::user()?->sellerProfile?->id, 404);
+        abort_unless($draft->qc_status === ProductQcStatus::Draft && $draft->created_by === MerchantContext::merchant()?->id, 404);
         $this->draftProductId = $draft->id;
         $this->vertical_id = $draft->vertical_id;
         $this->brand_id = $draft->brand_id;
@@ -224,7 +225,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                     }
                 }
 
-                $listing = $v->listings->where('seller_profile_id', Auth::user()->sellerProfile->id)->first();
+                $listing = $v->listings->where('seller_profile_id', MerchantContext::merchant()->id)->first();
                 $this->variantRows[] = [
                     'id' => $v->id,
                     'key' => $v->variant_key,
@@ -268,7 +269,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
 
     public function quickCreateProduct(): void
     {
-        $seller = Auth::user()?->sellerProfile;
+        $seller = MerchantContext::merchant();
         if (! $seller) {
             return;
         }
@@ -461,7 +462,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         $this->selectedVariantId = $variant->id;
 
         /** @var SellerProfile $seller */
-        $seller = Auth::user()->sellerProfile;
+        $seller = MerchantContext::merchant();
 
         // Auto-suggest SKU
         $brandSlug = $variant->product->brand ? $variant->product->brand->slug : 'brand';
@@ -498,7 +499,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         ]);
 
         /** @var SellerProfile $seller */
-        $seller = Auth::user()->sellerProfile;
+        $seller = MerchantContext::merchant();
         $variant = ProductVariant::with('product')
             ->where('qc_status', VariantQcStatus::Approved)
             ->whereHas('product', fn ($product) => $product->where('qc_status', ProductQcStatus::Approved))
@@ -562,7 +563,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         ]);
 
         /** @var SellerProfile $seller */
-        $seller = Auth::user()->sellerProfile;
+        $seller = MerchantContext::merchant();
 
         $logoPath = null;
         if ($this->new_brand_logo) {
@@ -748,7 +749,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                 ->where('variant_key', self::SINGLE_VARIANT_KEY)
                 ->with('listings')
                 ->first();
-            $listing = $existing?->listings->firstWhere('seller_profile_id', Auth::user()->sellerProfile->id);
+            $listing = $existing?->listings->firstWhere('seller_profile_id', MerchantContext::merchant()->id);
         }
 
         $taken = $this->takenSkus();
@@ -872,8 +873,8 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
                         ->where('variant_key', $normKey)
                         ->with('listings')
                         ->first();
-                    if ($existingDbVariant && Auth::user()?->sellerProfile) {
-                        $existingListing = $existingDbVariant->listings->firstWhere('seller_profile_id', Auth::user()->sellerProfile->id);
+                    if ($existingDbVariant && MerchantContext::merchant()) {
+                        $existingListing = $existingDbVariant->listings->firstWhere('seller_profile_id', MerchantContext::merchant()->id);
                     }
                 }
 
@@ -920,7 +921,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
      */
     protected function takenSkus(): array
     {
-        $taken = Listing::where('seller_profile_id', Auth::user()->sellerProfile->id)
+        $taken = Listing::where('seller_profile_id', MerchantContext::merchant()->id)
             ->when($this->draftProductId, fn ($q) => $q->whereDoesntHave('variant', fn ($v) => $v->where('product_id', $this->draftProductId)))
             ->pluck('sku')
             ->merge(collect($this->variantRows)->pluck('sku'))
@@ -992,7 +993,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
 
         $draft = Product::find($this->draftProductId);
         /** @var SellerProfile $seller */
-        $seller = Auth::user()->sellerProfile;
+        $seller = MerchantContext::merchant();
 
         $validator = new VariantOfferValidator();
         $validationResult = $validator->validateRows($this->variantRows, $seller->id, $draft, requireAtLeastOneActive: true);
@@ -1053,7 +1054,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
     public function autosaveDraft(): void
     {
         /** @var SellerProfile $seller */
-        $seller = Auth::user()->sellerProfile;
+        $seller = MerchantContext::merchant();
 
         if (! $this->vertical_id || ! $this->brand_id) {
             return;
@@ -1174,7 +1175,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         }
 
         $this->currentStep = 5;
-        if (($this->declaration['confirmed'] ?? false) || ! app(DeclarationService::class)->isComplete(Auth::user()->sellerProfile, $draft)) {
+        if (($this->declaration['confirmed'] ?? false) || ! app(DeclarationService::class)->isComplete(MerchantContext::merchant(), $draft)) {
             $this->saveDeclaration($draft);
         }
 
@@ -1213,7 +1214,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
     public function getAvailableBrandsProperty()
     {
         return Brand::where('status', BrandStatus::Approved)
-            ->orWhere(fn ($q) => $q->where('requested_by', Auth::user()->sellerProfile?->id))
+            ->orWhere(fn ($q) => $q->where('requested_by', MerchantContext::merchant()?->id))
             ->when($this->brand_search !== '', fn ($q) => $q->where('name', 'like', "%{$this->brand_search}%"))
             ->orderBy('name')
             ->get();
@@ -1227,7 +1228,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         }
 
         $calculator = app(\App\Fees\Contracts\FeeCalculatorInterface::class);
-        $profile = Auth::user()?->sellerProfile;
+        $profile = MerchantContext::merchant();
 
         $weightGrams = $weightKg !== null ? (int) round($weightKg * 1000) : null;
 

@@ -8,6 +8,7 @@ use App\Models\StoreStaff;
 use App\Models\User;
 use App\Stores\Enums\StoreStaffRole;
 use App\Stores\Tenancy\MerchantScope;
+use Illuminate\Contracts\Session\Session;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -17,6 +18,8 @@ use Illuminate\Support\Str;
  */
 final class SellerAccessResolver
 {
+    public const SESSION_KEY = 'seller_store_id';
+
     /** Merchants whose stores can still be worked in: approved, or suspended (to finish accepted orders). */
     private const WORKING = [SellerStatus::Approved, SellerStatus::Suspended];
 
@@ -69,7 +72,9 @@ final class SellerAccessResolver
             return $match ? $this->access($user, $match['store'], $match['role']) : new SellerAccess($user, null, null, null);
         }
 
-        if ($this->ownsWorkingMerchant($user)) {
+        // The owner always acts for their own merchant (drafts and applicants too, for onboarding); what they may do
+        // still depends on its status
+        if ($user->sellerProfile !== null) {
             $own = $stores->filter(fn (array $e) => $e['role'] === StoreStaffRole::Owner);
 
             return new SellerAccess($user, $user->sellerProfile, $own->count() === 1 ? $own->first()['store'] : null, StoreStaffRole::Owner);
@@ -78,6 +83,33 @@ final class SellerAccessResolver
         return $stores->count() === 1
             ? $this->access($user, $stores->first()['store'], $stores->first()['role'])
             : new SellerAccess($user, null, null, null);
+    }
+
+    /**
+     * Web panel: the store kept in the session, checked again on every request. A selection that is no longer the
+     * account's (membership removed, store archived) is dropped and the default applies.
+     */
+    public function resolveForSession(User $user, Session $session): SellerAccess
+    {
+        $selected = $session->get(self::SESSION_KEY);
+        $access = $this->resolve($user, is_string($selected) ? $selected : null);
+        if (is_string($selected) && $access->store?->id !== $selected) {
+            $session->forget(self::SESSION_KEY);
+            $access = $this->resolve($user, null);
+        }
+
+        return $access;
+    }
+
+    /** Web panel: remember the store to work in. False when it isn't one of the account's stores. */
+    public function select(User $user, Session $session, string $storeId): bool
+    {
+        if (! $this->stores($user)->contains(fn (array $e) => $e['store']->id === $storeId)) {
+            return false;
+        }
+        $session->put(self::SESSION_KEY, $storeId);
+
+        return true;
     }
 
     private function ownsWorkingMerchant(User $user): bool

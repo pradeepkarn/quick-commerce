@@ -23,8 +23,10 @@ class ResolveMerchantContext
                 $selected = $request->header('X-Store-Id');
                 $access = $this->resolver->resolve($user, is_string($selected) ? $selected : null);
                 MerchantContext::setAccess($request, $access);
+            } elseif ($user instanceof User && $request->hasSession()) {
+                MerchantContext::setAccess($request, $this->resolver->resolveForSession($user, $request->session()));
             } else {
-                MerchantContext::set($request, $user instanceof User ? $user : null);
+                MerchantContext::set($request, null);
             }
         }
 

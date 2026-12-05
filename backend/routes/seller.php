@@ -3,6 +3,7 @@
 use App\Exports\Http\Controllers\ExportDownloadController;
 use App\Http\Controllers\FeeInvoiceController;
 use App\Http\Controllers\SellerDocumentController;
+use App\Http\Controllers\SellerStoreSelectController;
 use App\Http\Middleware\ResolveMerchantContext;
 use Illuminate\Support\Facades\Route;
 
@@ -31,15 +32,27 @@ Route::middleware(['auth', 'verified', ResolveMerchantContext::class])->group(fu
         Route::livewire('support/{ticket}', 'pages::seller.support-show')->name('support.show');
     });
 
-    // Store operations requiring active approval (Overview, Products, Store Profile, Settings)
+    // Any account with a store to work in (owner or staff): pick the store, then the order queue
+    Route::prefix('seller')->name('seller.')->group(function () {
+        Route::livewire('stores/choose', 'pages::seller.stores-choose')->name('stores.choose');
+        Route::post('stores/{storeId}/select', SellerStoreSelectController::class)->name('stores.select');
+        Route::livewire('orders', 'pages::seller.orders-index')->middleware('seller.web:view_orders')->name('orders.index');
+    });
+
+    // Catalogue and stock of the selected store: owners and managers
+    Route::middleware(['seller.web:manage_catalog'])->prefix('seller')->name('seller.')->group(function () {
+        Route::livewire('products', 'pages::seller.products-index')->name('products.index');
+        Route::livewire('products/create', 'pages::seller.products-create')->name('products.create');
+        Route::livewire('products/{product}/edit', 'pages::seller.products-edit')->name('products.edit');
+    });
+
+    // Merchant-level pages: the approved owner (Overview, Stores and staff, Merchant Profile, Settings)
     Route::middleware(['ensure.seller'])->prefix('seller')->name('seller.')->group(function () {
         Route::livewire('/', 'pages::seller.dashboard')->name('dashboard');
         Route::livewire('stores', 'pages::seller.stores-index')->name('stores.index');
         Route::livewire('stores/create', 'pages::seller.store-settings')->name('stores.create');
         Route::livewire('stores/{storeId}', 'pages::seller.store-settings')->name('stores.edit');
-        Route::livewire('products', 'pages::seller.products-index')->name('products.index');
-        Route::livewire('products/create', 'pages::seller.products-create')->name('products.create');
-        Route::livewire('products/{product}/edit', 'pages::seller.products-edit')->name('products.edit');
+        Route::livewire('stores/{storeId}/staff', 'pages::seller.store-staff')->name('stores.staff');
         Route::livewire('profile', 'pages::seller.profile')->name('profile');
         Route::livewire('settings', 'pages::seller.settings')->name('settings');
     });

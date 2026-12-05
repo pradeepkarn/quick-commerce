@@ -24,8 +24,11 @@ class SellerOrderService
             ->get();
     }
 
-    /** @throws OrderTransitionException */
-    /** @param bool $mayAccept Accepting a new order is for owners and managers; pickers only pick and pack. */
+    /**
+     * @param  bool  $mayAccept  Accepting a new order is for owners and managers; pickers only pick and pack.
+     *
+     * @throws OrderTransitionException
+     */
     public function advanceOrder(int $merchantId, string $storeId, string $id, bool $mayAccept = true): ?CustomerOrder
     {
         $order = $this->ownedOrders($merchantId, $storeId)->find($id);

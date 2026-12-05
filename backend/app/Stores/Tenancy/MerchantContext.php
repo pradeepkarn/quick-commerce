@@ -2,8 +2,10 @@
 
 namespace App\Stores\Tenancy;
 
+use App\Models\SellerProfile;
 use App\Models\User;
 use App\Stores\Access\SellerAccess;
+use App\Stores\Access\SellerAccessResolver;
 use Illuminate\Http\Request;
 
 final class MerchantContext
@@ -41,6 +43,23 @@ final class MerchantContext
         $id = $request->attributes->get(self::ATTRIBUTE);
 
         return is_int($id) ? $id : null;
+    }
+
+    /** The merchant the current request works for (the owner's own, or the one whose store staff picked). */
+    public static function merchant(): ?SellerProfile
+    {
+        $request = request();
+        $access = self::access($request);
+        // Outside a resolved request (a component mounted directly), work it out from the signed-in account
+        if ($access === null) {
+            $user = auth('web')->user();
+            if ($user instanceof User) {
+                $resolver = app(SellerAccessResolver::class);
+                $access = $request->hasSession() ? $resolver->resolveForSession($user, $request->session()) : $resolver->resolve($user, null);
+            }
+        }
+
+        return $access?->merchant;
     }
 
     public static function access(Request $request): ?SellerAccess

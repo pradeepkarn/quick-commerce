@@ -291,3 +291,20 @@ function staffMember(Store $store, StoreStaffRole $role, ?string $phone = null):
 
     return $user;
 }
+
+/** The Livewire snapshot in a rendered page, to replay component calls through real update requests. */
+function liveStoreSnapshot(string $html): string
+{
+    expect(preg_match('/wire:snapshot="([^"]+)"/', $html, $matches))->toBe(1);
+
+    return html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+}
+
+function liveStoreAction(string $snapshot, string $method, array $updates = [], array $params = []): array
+{
+    return ['components' => [[
+        'snapshot' => $snapshot,
+        'updates' => (object) $updates,
+        'calls' => [['path' => '', 'method' => $method, 'params' => $params]],
+    ]]];
+}
