@@ -73,8 +73,10 @@ class CheckoutService
             /** @var CustomerCart $lockedCart */
             $lockedCart = CustomerCart::query()->whereKey($cart->id)->lockForUpdate()->firstOrFail();
 
-            $merchant = SellerProfile::query()->lockForUpdate()->findOrFail($lockedCart->merchant_id);
-            $store = Store::withoutGlobalScope(MerchantScope::class)->lockForUpdate()->findOrFail($lockedCart->store_id);
+            // Shared locks: status, hours and archiving can't change under this checkout, while other checkouts at the
+            // same store run in parallel. Stock is guarded by the listing row locks below.
+            $merchant = SellerProfile::query()->sharedLock()->findOrFail($lockedCart->merchant_id);
+            $store = Store::withoutGlobalScope(MerchantScope::class)->sharedLock()->findOrFail($lockedCart->store_id);
             $store->setRelation('merchant', $merchant);
             $lockedCart->setRelation('store', $store);
             $address = CustomerAddress::query()->where('user_id', $user->id)->lockForUpdate()->findOrFail($address->id);
