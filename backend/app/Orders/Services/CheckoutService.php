@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Payments\Enums\PaymentMethod;
 use App\Payments\Services\AppOrderPaymentService;
 use App\Payments\Services\PaymentSettingsService;
+use App\Stores\Enums\DeliveryMode;
 use App\Stores\Services\StoreAvailability;
 use App\Stores\Tenancy\MerchantScope;
 use DomainException;
@@ -158,7 +159,8 @@ class CheckoutService
                     'location' => ['lat' => (float) $store->lat, 'lng' => (float) $store->lng],
                     'address' => $store->only(['address_line1', 'address_line2', 'city', 'state', 'postal_code']),
                 ],
-                'delivery_mode' => $store->delivery_mode->value,
+                // Platform pool until Phase 4 enforces rider eligibility by mode
+                'delivery_mode' => DeliveryMode::PlatformPool->value,
                 'status' => $initialStatus,
                 'payment_method' => $paymentMethod,
                 'payment_status' => 'pending',
