@@ -12,7 +12,10 @@ export interface DeliverySpot {
   title: string;
   /** e.g. "Noida, Uttar Pradesh" */
   subtitle: string;
+  /** The store's ULID from the server. Empty while a spot saved by an older app version is checked again. */
   storeId: string;
+  /** e.g. "Origin Items" (missing on spots saved before stores could be switched). */
+  storeName?: string;
   etaMinutes: number | null;
   isOpen: boolean;
 }
@@ -25,6 +28,7 @@ interface SessionState {
   spot: DeliverySpot | null;
   hydrate: () => Promise<void>;
   setSpot: (spot: DeliverySpot) => void;
+  clearSpot: () => void;
   signIn: (token: string, user: User) => void;
   setUser: (user: User) => void;
   signOut: () => void;
@@ -34,6 +38,11 @@ const K = { device: 'sprynt.deviceId', token: 'sprynt.token', user: 'sprynt.user
 
 function newDeviceId(): string {
   return `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** Store IDs are 26-character ULIDs, as the backend seeds and creates them. */
+export function isStoreId(id: string | null | undefined): id is string {
+  return !!id && /^[0-9A-HJKMNP-TV-Z]{26}$/i.test(id);
 }
 
 function parse<T>(raw: string | null): T | null {
@@ -55,12 +64,20 @@ export const useSession = create<SessionState>((set) => ({
     const [device, token, user, spot] = await Promise.all([storage.get(K.device), storage.get(K.token), storage.get(K.user), storage.get(K.spot)]);
     const deviceId = device ?? newDeviceId();
     if (!device) void storage.set(K.device, deviceId);
-    set({ hydrated: true, deviceId, token, user: parse<User>(user), spot: parse<DeliverySpot>(spot) });
+    const saved = parse<DeliverySpot>(spot);
+    // A spot from the demo days carries a made-up store ID: keep the place, and let refreshSpot() find its real store
+    if (saved && !isStoreId(saved.storeId)) saved.storeId = '';
+    set({ hydrated: true, deviceId, token, user: parse<User>(user), spot: saved });
   },
 
   setSpot(spot) {
     set({ spot });
     void storage.set(K.spot, JSON.stringify(spot));
+  },
+
+  clearSpot() {
+    set({ spot: null });
+    void storage.remove(K.spot);
   },
 
   signIn(token, user) {

@@ -8,7 +8,7 @@
  */
 import type { Id, Ok, Page, Ulid } from './common';
 import type { SendOtpRequest, SendOtpResponse, UpdateMeRequest, User, VerifyOtpRequest, VerifyOtpResponse } from './auth';
-import type { PlaceDetail, PlaceSuggestion, ReverseGeocodeResponse, ServiceabilityResponse } from './location';
+import type { NearbyStore, PlaceDetail, PlaceSuggestion, ReverseGeocodeResponse, ServiceabilityResponse } from './location';
 import type { Category, ProductCard, ProductDetail, ProductListQuery, SearchSuggestResponse, TrendingSearchesResponse } from './catalog';
 import type { CollectionHeader, HomeResponse } from './home';
 import type { Address, AddressInput } from './address';
@@ -57,6 +57,7 @@ export interface CustomerEndpoints {
 
   // Location
   'GET /serviceability': Endpoint<None, { lat: number; lng: number }, None, Ok<ServiceabilityResponse>, 'none', false>;
+  'GET /stores/nearby': Endpoint<None, { lat: number; lng: number }, None, Ok<NearbyStore[]>, 'none', false>;
   'GET /geo/reverse': Endpoint<None, { lat: number; lng: number }, None, Ok<ReverseGeocodeResponse>, 'none', false>;
   'GET /geo/autocomplete': Endpoint<None, { q: string; lat?: number; lng?: number }, None, Ok<PlaceSuggestion[]>, 'none', false>;
   'GET /geo/place/{placeId}': Endpoint<{ placeId: string }, None, None, Ok<PlaceDetail>, 'none', false>;

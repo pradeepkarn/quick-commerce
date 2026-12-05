@@ -79,7 +79,7 @@ export default function AddressEdit() {
       const a = await save.mutateAsync({ id, body: { ...f, landmark: f.landmark?.trim() || null } });
       if (select === '1') {
         const cart = (await api.request('PUT /cart/address', { body: { addressId: a.id } })).data;
-        qc.setQueriesData({ queryKey: ['cart'] }, cart);
+        qc.setQueriesData({ queryKey: ['cart', cart.storeId] }, cart);
         // Opened from checkout directly or through the address list: either way, return to checkout
         router.dismissTo('/checkout');
       } else router.back();

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { type ApiClient, ApiError, createApiClient, endpointMeta, mockTransport, type Session, STORE_ID } from '../src';
+import { type ApiClient, ApiError, createApiClient, endpointMeta, mockTransport, SECOND_STORE_ID, type Session, STORE_ID } from '../src';
 import { splitKey } from '../src/meta';
 
 let clock = Date.UTC(2026, 10, 28, 6, 0, 0); // 11:30 AM India time
@@ -51,7 +51,7 @@ beforeEach(() => {
 
 describe('mock API', () => {
   it('covers every endpoint in the contract', () => {
-    expect(Object.keys(endpointMeta)).toHaveLength(63);
+    expect(Object.keys(endpointMeta)).toHaveLength(64);
   });
 
   it('finds a store, then browses home, categories, search and a product', async () => {
@@ -77,6 +77,57 @@ describe('mock API', () => {
     const product = await api.request('GET /products/{id}', { params: { id: 'p8' } });
     expect(product.data.variants).toHaveLength(2);
     expect(product.data.seller.name).toBe('OriginItems');
+  });
+
+  it('lists nearby stores and keeps catalogue, search and carts separate per store', async () => {
+    const s = await api.request('GET /serviceability', { query: home });
+    expect(s.data.store!.id).toBe(STORE_ID); // the nearest store is the default
+
+    const nearby = (await api.request('GET /stores/nearby', { query: home })).data;
+    expect(nearby.map((n) => n.id)).toEqual([STORE_ID, SECOND_STORE_ID]);
+    expect(nearby[0]!.etaMinutes).toBeLessThan(nearby[1]!.etaMinutes);
+
+    // The second store sells only part of the catalogue, at its own prices
+    session.storeId = STORE_ID;
+    const firstSearch = (await api.request('GET /search', { query: { q: 'milk' } })).data.map((p) => p.id);
+    const firstP8 = (await api.request('GET /products/{id}', { params: { id: 'p8' } })).data.variants[0]!.price;
+    await api.request('PUT /cart/items/{variantId}', { params: { variantId: 'p8-a' }, body: { qty: 2 } });
+    await api.request('PUT /cart/items/{variantId}', { params: { variantId: 'p1-a' }, body: { qty: 1 } });
+
+    session.storeId = SECOND_STORE_ID;
+    const secondSearch = (await api.request('GET /search', { query: { q: 'milk' } })).data.map((p) => p.id);
+    expect(secondSearch.every((id) => Number(id.slice(1)) % 2 === 0)).toBe(true);
+    expect(secondSearch).not.toEqual(firstSearch);
+    const secondP8 = (await api.request('GET /products/{id}', { params: { id: 'p8' } })).data.variants[0]!.price;
+    expect(secondP8).toBeGreaterThan(firstP8);
+    await expectError(api.request('GET /products/{id}', { params: { id: 'p1' } }), 'not_found');
+    await expectError(api.request('PUT /cart/items/{variantId}', { params: { variantId: 'p1-a' }, body: { qty: 1 } }), 'not_found');
+    expect((await api.request('GET /cart')).data.itemCount).toBe(0); // its own cart
+
+    session.storeId = STORE_ID;
+    const first = (await api.request('GET /cart')).data;
+    expect(first.storeId).toBe(STORE_ID);
+    expect(first.itemCount).toBe(3); // the first store's cart is kept
+
+    session.storeId = 'store-1'; // a legacy mock ID
+    await expectError(api.request('GET /home'), 'validation_failed');
+  });
+
+  it('orders from the second store and returns stock to it on cancel', async () => {
+    await signIn();
+    const address = await addAddress();
+    session.storeId = SECOND_STORE_ID;
+    const stockOf = (store: string) => mock.db.stock.get(`${store}|p8-a`);
+    const [second, first] = [stockOf(SECOND_STORE_ID), stockOf(STORE_ID)];
+    const cart = (await api.request('PUT /cart/items/{variantId}', { params: { variantId: 'p8-a' }, body: { qty: 2 } })).data;
+    const placed = await api.request('POST /orders', { body: { cartVersion: cart.version, addressId: address.id, paymentMethod: 'cod' } });
+    expect(stockOf(SECOND_STORE_ID)).toBe(second! - 2);
+    expect(stockOf(STORE_ID)).toBe(first);
+
+    session.storeId = STORE_ID; // switching stores must not move the order's stock
+    await api.request('POST /orders/{id}/cancel', { params: { id: placed.data.order.id }, body: { reasonCode: 'changed_mind' } });
+    expect(stockOf(SECOND_STORE_ID)).toBe(second);
+    expect(stockOf(STORE_ID)).toBe(first);
   });
 
   it('keeps a guest cart, merges it on sign-in, and works out the bill', async () => {

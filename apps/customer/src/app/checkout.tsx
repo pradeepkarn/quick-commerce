@@ -50,7 +50,7 @@ export default function Checkout() {
     const best = addresses.data.find((a) => a.isDefault && a.serviceable) ?? addresses.data.find((a) => a.serviceable);
     if (!best) return;
     picked.current = true;
-    void api.request('PUT /cart/address', { body: { addressId: best.id } }).then((r) => qc.setQueriesData({ queryKey: ['cart'] }, r.data));
+    void api.request('PUT /cart/address', { body: { addressId: best.id } }).then((r) => qc.setQueriesData({ queryKey: ['cart', r.data.storeId] }, r.data));
   }, [cart, addresses.data, qc]);
 
   if (!signedIn) return <Redirect href={{ pathname: '/login', params: { next: '/checkout' } }} />;

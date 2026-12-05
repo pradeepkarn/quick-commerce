@@ -38,6 +38,22 @@ test('serviceability prefers open cover, reports overnight closed fallback and i
         ->assertJsonPath('data.serviceable', false)->assertJsonPath('data.store', null);
 });
 
+test('nearby lists open covering stores nearest first with an ETA and hides closed and hidden ones', function () {
+    $far = Store::factory()->create(['lat' => 28.58, 'lng' => 77.32, 'delivery_radius_m' => 3500]);
+    $near = Store::factory()->create(['lat' => 28.571, 'lng' => 77.32, 'delivery_radius_m' => 3500]);
+    Store::factory()->create(['lat' => 28.57, 'lng' => 77.32, 'is_open' => false]);
+    Store::factory()->create(['lat' => 28.57, 'lng' => 77.32, 'archived_at' => now()]);
+    Store::factory()->create(['lat' => 28.70, 'lng' => 77.32, 'delivery_radius_m' => 3500]);
+
+    $endpoint = '/api/v1/customer/stores/nearby';
+    $this->getJson($endpoint.'?lng=77.32')->assertUnprocessable();
+    $this->getJson($endpoint.'?lat=28.57&lng=77.32')->assertOk()
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('data.0.id', $near->id)->assertJsonPath('data.1.id', $far->id)
+        ->assertJsonStructure(['data' => [['id', 'name', 'location' => ['lat', 'lng'], 'opensAt', 'closesAt', 'etaMinutes']]]);
+    $this->getJson($endpoint.'?lat=0&lng=0')->assertOk()->assertJsonCount(0, 'data');
+});
+
 test('catalogue search and carts take stock and price from the selected store', function () {
     $primary = Store::factory()->create(['delivery_radius_m' => 3500]);
     $second = Store::factory()->create();

@@ -26,7 +26,7 @@ export default function Addresses() {
     if (!a.serviceable) return toast('We don’t deliver to this address yet.');
     try {
       const cart = (await api.request('PUT /cart/address', { body: { addressId: a.id } })).data;
-      qc.setQueriesData({ queryKey: ['cart'] }, cart);
+      qc.setQueriesData({ queryKey: ['cart', cart.storeId] }, cart);
       router.back();
     } catch (e) {
       toast(isApiError(e) ? e.message : 'Couldn’t pick this address.');

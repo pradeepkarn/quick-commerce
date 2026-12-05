@@ -50,7 +50,7 @@ export default function LocationScreen() {
       setProblem(s.message ?? "We don't deliver here yet.");
       return;
     }
-    useSession.getState().setSpot({ location, title, subtitle, storeId: s.store.id, etaMinutes: s.etaMinutes, isOpen: s.isOpen });
+    useSession.getState().setSpot({ location, title, subtitle, storeId: s.store.id, storeName: s.store.name, etaMinutes: s.etaMinutes, isOpen: s.isOpen });
     router.replace('/home');
   };
 

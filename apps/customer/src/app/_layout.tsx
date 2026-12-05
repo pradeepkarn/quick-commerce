@@ -11,6 +11,7 @@ import { Toast } from '@/components/Toast';
 import { VariantSheet } from '@/components/VariantSheet';
 import { queryClient } from '@/lib/queryClient';
 import { useSession } from '@/lib/session';
+import { refreshSpot } from '@/lib/store';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -22,7 +23,9 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
-    if (hydrated) void SplashScreen.hideAsync();
+    if (!hydrated) return;
+    void SplashScreen.hideAsync();
+    void refreshSpot();
   }, [hydrated]);
 
   if (!hydrated) return null;
@@ -34,6 +37,7 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F6F5F9' } }}>
           <Stack.Screen name="location" options={{ presentation: 'modal' }} />
           <Stack.Screen name="login" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="stores" options={{ presentation: 'modal' }} />
           <Stack.Screen name="pay" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
         </Stack>
         <VariantSheet />

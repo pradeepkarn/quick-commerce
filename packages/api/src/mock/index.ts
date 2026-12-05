@@ -3,10 +3,10 @@ import type { CustomerEndpointKey } from '@sprynt/types';
 import type { RawRequest, Transport } from '../client';
 import { ApiError, fail } from '../errors';
 import { endpointMeta } from '../meta';
-import { MockDb, STORE_ID, type MockOptions } from './db';
+import { MockDb, SECOND_STORE_ID, STORE_ID, storeById, STORES, type MockOptions } from './db';
 import { handlers, type MockReq } from './handlers';
 
-export { MockDb, STORE_ID, type MockOptions };
+export { MockDb, SECOND_STORE_ID, STORE_ID, STORES, type MockOptions };
 
 /**
  * The in-memory backend. Same rules for sign-in and store as the real API (from the contract's endpoint table),
@@ -25,7 +25,7 @@ export function mockTransport(options: MockOptions = {}, db = new MockDb(options
         // A token that is sent but unknown or expired is always 401, even where signing in is optional
         if (session.token && !userId) fail('unauthenticated', 'Your session has ended. Please sign in again.');
         if (meta.auth === 'required' && !userId) fail('unauthenticated', 'Please sign in to continue.');
-        if (meta.store && session.storeId !== STORE_ID) fail('validation_failed', 'Pick your delivery location first.', { fields: { 'X-Store-Id': ['Missing or unknown store.'] } });
+        if (meta.store && !storeById(session.storeId)) fail('validation_failed', 'Pick your delivery location first.', { fields: { 'X-Store-Id': ['Missing or unknown store.'] } });
 
         const handler = handlers[key] as (req: MockReq<CustomerEndpointKey>) => unknown;
         const result = handler({

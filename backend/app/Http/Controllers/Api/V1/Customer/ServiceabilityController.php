@@ -12,4 +12,10 @@ class ServiceabilityController
     {
         return response()->json(['data' => $availability->forPoint((float) $request->validated('lat'), (float) $request->validated('lng'))]);
     }
+
+    /** Open stores that deliver to the point, nearest first, so the customer can switch between them. */
+    public function nearby(ServiceabilityRequest $request, StoreAvailability $availability): JsonResponse
+    {
+        return response()->json(['data' => $availability->nearby((float) $request->validated('lat'), (float) $request->validated('lng'))]);
+    }
 }

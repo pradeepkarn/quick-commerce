@@ -22,6 +22,12 @@ export interface StoreSummary {
   closesAt: string;
 }
 
+// GET /stores/nearby?lat=&lng=   (open stores that deliver here, nearest first, to switch between them)
+export interface NearbyStore extends StoreSummary {
+  /** "Delivering in X mins" from this store to the point. */
+  etaMinutes: number;
+}
+
 // GET /geo/reverse?lat=&lng=   (fills the address form after the map pin moves)
 export interface ReverseGeocodeResponse {
   /** e.g. "Sector 18, Noida" */

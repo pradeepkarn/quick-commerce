@@ -12,11 +12,13 @@ import type {
   Order,
   OrderStatus,
   OrderSummary,
+  NearbyStore,
   Paise,
   PaymentMethod,
   PaymentStatus,
   ProductCard,
   ProductDetail,
+  ServiceabilityResponse,
   Ticket,
   Tracking,
   User,
@@ -44,9 +46,41 @@ export interface MockOptions {
   now?: () => number;
 }
 
-export const STORE_ID = 'store-1';
-const FIXED_STORE: LatLng = { lat: 28.5708, lng: 77.3261 };
-const SERVICE_RADIUS_KM = 6;
+/** The seeded demo stores, with the same ULIDs as the backend seeders. The first is the default store. */
+export const STORE_ID = '01J00000000000000000000001';
+export const SECOND_STORE_ID = '01J00000000000000000000002';
+
+interface MockStore {
+  id: string;
+  name: string;
+  sellerName: string;
+  /** Where it is when only fixed areas are served (`serviceableEverywhere: false`). */
+  fixed: LatLng;
+  radiusKm: number;
+  /** Where it sits relative to the customer when every location is served. */
+  offset: LatLng;
+  /** The second store sells only part of the catalogue, a little dearer, with its own stock and cart. */
+  sells: (seed: ProductSeed) => boolean;
+  priceFactor: number;
+}
+
+export const STORES: MockStore[] = [
+  { id: STORE_ID, name: 'Origin Items', sellerName: 'OriginItems', fixed: { lat: 28.5708, lng: 77.3261 }, radiusKm: 6, offset: { lat: 0.012, lng: 0.008 }, sells: () => true, priceFactor: 1 },
+  {
+    id: SECOND_STORE_ID,
+    name: 'Giftkidukan',
+    sellerName: 'Giftkidukan',
+    fixed: { lat: 28.5355, lng: 77.391 },
+    radiusKm: 3.5,
+    offset: { lat: -0.018, lng: 0.011 },
+    sells: (seed) => Number(seed.id.slice(1)) % 2 === 0,
+    priceFactor: 1.05,
+  },
+];
+
+export function storeById(id: string | null): MockStore | null {
+  return STORES.find((s) => s.id === id) ?? null;
+}
 
 // Fee rules (paise)
 const DELIVERY_FEE = 3000;
@@ -101,6 +135,7 @@ interface OrderState {
   items: CartItem[];
   bill: Bill;
   address: Address;
+  storeId: string;
   store: LatLng;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
@@ -137,7 +172,7 @@ export class MockDb {
       orderSpeed: options.orderSpeed ?? 1,
       now: options.now ?? Date.now,
     };
-    for (const s of productSeeds) s.variants.forEach((v, i) => this.stock.set(variantId(s, i), v[5]));
+    for (const store of STORES) for (const s of productSeeds) if (store.sells(s)) s.variants.forEach((v, i) => this.stock.set(stockKey(store.id, variantId(s, i)), v[5]));
   }
 
   now(): number {
@@ -150,9 +185,49 @@ export class MockDb {
 
   // ---------- store and location ----------
 
+  /** Where a store is, as seen from a customer at `point`. */
+  storeLocation(store: MockStore, point: LatLng): LatLng {
+    return this.opt.serviceableEverywhere ? { lat: point.lat + store.offset.lat, lng: point.lng + store.offset.lng } : store.fixed;
+  }
+
+  covers(store: MockStore, point: LatLng): boolean {
+    return distanceKm(point, this.storeLocation(store, point)) <= store.radiusKm;
+  }
+
+  /** Stores that deliver to the point, nearest first. */
+  storesFor(point: LatLng): { store: MockStore; location: LatLng }[] {
+    return STORES.filter((s) => this.covers(s, point))
+      .map((store) => ({ store, location: this.storeLocation(store, point) }))
+      .sort((a, b) => distanceKm(point, a.location) - distanceKm(point, b.location));
+  }
+
   serviceable(point: LatLng): { ok: boolean; store: LatLng } {
-    if (this.opt.serviceableEverywhere) return { ok: true, store: { lat: point.lat + 0.012, lng: point.lng + 0.008 } };
-    return { ok: distanceKm(point, FIXED_STORE) <= SERVICE_RADIUS_KM, store: FIXED_STORE };
+    const first = this.storesFor(point)[0];
+    return { ok: !!first, store: first?.location ?? point };
+  }
+
+  serviceability(point: LatLng): ServiceabilityResponse {
+    const first = this.storesFor(point)[0];
+    const open = this.isOpen();
+    return {
+      serviceable: !!first,
+      store: first ? { id: first.store.id, name: first.store.name, location: first.location, opensAt: '06:00', closesAt: '01:00' } : null,
+      etaMinutes: first && open ? this.opt.etaMinutes : null,
+      isOpen: !!first && open,
+      message: !first ? "We don't deliver here yet. We're growing fast!" : open ? null : 'Opens at 6:00 AM',
+    };
+  }
+
+  nearby(point: LatLng): NearbyStore[] {
+    if (!this.isOpen()) return [];
+    return this.storesFor(point).map(({ store, location }, i) => ({
+      id: store.id,
+      name: store.name,
+      location,
+      opensAt: '06:00',
+      closesAt: '01:00',
+      etaMinutes: this.opt.etaMinutes + i * 4,
+    }));
   }
 
   isOpen(): boolean {
@@ -167,9 +242,17 @@ export class MockDb {
 
   // ---------- catalogue ----------
 
-  variant(seed: ProductSeed, i: number): Variant {
-    const [label, netQuantity, unit, mrp, price] = seed.variants[i]!;
-    const left = this.stock.get(variantId(seed, i)) ?? 0;
+  /** The products the store sells. */
+  seedsAt(storeId: string): ProductSeed[] {
+    const store = storeById(storeId);
+    return store ? productSeeds.filter((s) => store.sells(s)) : [];
+  }
+
+  variant(seed: ProductSeed, i: number, storeId: string): Variant {
+    const [label, netQuantity, unit, mrp, listPrice] = seed.variants[i]!;
+    const factor = storeById(storeId)?.priceFactor ?? 1;
+    const price = factor === 1 ? listPrice : Math.min(mrp, Math.round((listPrice * factor) / 100) * 100);
+    const left = this.stock.get(stockKey(storeId, variantId(seed, i))) ?? 0;
     return {
       id: variantId(seed, i),
       label,
@@ -184,8 +267,8 @@ export class MockDb {
     };
   }
 
-  card(seed: ProductSeed): ProductCard {
-    const variants = seed.variants.map((_, i) => this.variant(seed, i));
+  card(seed: ProductSeed, storeId: string): ProductCard {
+    const variants = seed.variants.map((_, i) => this.variant(seed, i, storeId));
     return {
       id: seed.id,
       name: seed.name,
@@ -197,7 +280,7 @@ export class MockDb {
     };
   }
 
-  detail(seed: ProductSeed): ProductDetail {
+  detail(seed: ProductSeed, storeId: string): ProductDetail {
     const parent = categorySeeds.find((c) => c.subs.some((s) => s.id === seed.sub));
     const details = [
       seed.shelfLife ? { label: 'Shelf life', value: seed.shelfLife } : null,
@@ -210,18 +293,21 @@ export class MockDb {
       name: seed.name,
       brand: seed.brand,
       images: [productImage(seed)],
-      variants: seed.variants.map((_, i) => this.variant(seed, i)),
+      variants: seed.variants.map((_, i) => this.variant(seed, i, storeId)),
       details,
       description: `${seed.name}${seed.brand ? ` by ${seed.brand}` : ''}. Sample product for the Sprynt mock catalogue.`,
       isVeg: seed.isVeg,
-      seller: { id: 'seller-originitems', name: 'OriginItems' },
+      seller: { id: `seller-${storeId}`, name: storeById(storeId)?.sellerName ?? 'OriginItems' },
       categoryId: parent?.id ?? seed.sub,
-      similar: productSeeds.filter((s) => s.sub === seed.sub && s.id !== seed.id).map((s) => this.card(s)),
+      similar: this.seedsAt(storeId)
+        .filter((s) => s.sub === seed.sub && s.id !== seed.id)
+        .map((s) => this.card(s, storeId)),
     };
   }
 
-  findVariant(id: string): { seed: ProductSeed; index: number } | null {
-    for (const seed of productSeeds) {
+  /** A variant the store sells, or null. */
+  findVariant(id: string, storeId: string): { seed: ProductSeed; index: number } | null {
+    for (const seed of this.seedsAt(storeId)) {
       const index = seed.variants.findIndex((_, i) => variantId(seed, i) === id);
       if (index >= 0) return { seed, index };
     }
@@ -239,7 +325,7 @@ export class MockDb {
   userAddresses(userId: string): Address[] {
     const list = this.addresses.get(userId) ?? [];
     this.addresses.set(userId, list);
-    return list.map((a) => ({ ...a, serviceable: this.serviceable(a.location).ok }));
+    return list.map((a) => ({ ...a, serviceable: this.storesFor(a.location).length > 0 }));
   }
 
   hasOrders(userId: string): boolean {
@@ -273,11 +359,11 @@ export class MockDb {
     }
   }
 
-  setQty(c: CartState, variantIdValue: string, qty: number): void {
-    const found = this.findVariant(variantIdValue);
+  setQty(c: CartState, storeId: string, variantIdValue: string, qty: number): void {
+    const found = this.findVariant(variantIdValue, storeId);
     if (!found) fail('not_found', 'This item is no longer sold.');
     if (!Number.isInteger(qty) || qty < 0) fail('validation_failed', 'Quantity must be 0 or more.', { fields: { qty: ['Must be a whole number, 0 or more.'] } });
-    const v = this.variant(found.seed, found.index);
+    const v = this.variant(found.seed, found.index, storeId);
     if (qty > 0 && !v.inStock) fail('out_of_stock', `${found.seed.name} is out of stock.`);
     if (qty > v.maxQty) fail('qty_limit', v.maxQty < MAX_PER_ITEM ? `Only ${v.maxQty} left in stock.` : `You can add up to ${MAX_PER_ITEM} of this item.`);
     if (qty === 0) c.lines.delete(variantIdValue);
@@ -304,9 +390,9 @@ export class MockDb {
     const items: CartItem[] = [];
     const unavailableItems: CartItem[] = [];
     for (const [vid, qty] of c.lines) {
-      const found = this.findVariant(vid);
+      const found = this.findVariant(vid, storeId);
       if (!found) continue;
-      const v = this.variant(found.seed, found.index);
+      const v = this.variant(found.seed, found.index, storeId);
       const item: CartItem = {
         product: { id: found.seed.id, name: found.seed.name, image: productImage(found.seed) },
         variant: v,
@@ -338,7 +424,7 @@ export class MockDb {
     if (items.length === 0) blockReason = 'Your cart is empty';
     else if (unavailableItems.length > 0) blockReason = 'Remove the items that are no longer available';
     else if (!this.isOpen()) blockReason = 'The store is closed right now. Opens at 6:00 AM';
-    else if (address && !address.serviceable) blockReason = "We don't deliver to this address yet";
+    else if (address && !this.storeCovers(storeId, address.location)) blockReason = "This store doesn't deliver to the selected address";
 
     return {
       version: c.version,
@@ -382,7 +468,13 @@ export class MockDb {
 
   // ---------- orders ----------
 
-  createOrder(input: { userId: string; cart: Cart; address: Address; method: PaymentMethod; instructions: string | null }): OrderState {
+  /** Does the selected store deliver to this point? */
+  storeCovers(storeId: string, point: LatLng): boolean {
+    const store = storeById(storeId);
+    return !!store && this.covers(store, point);
+  }
+
+  createOrder(input: { userId: string; storeId: string; cart: Cart; address: Address; method: PaymentMethod; instructions: string | null }): OrderState {
     const now = this.now();
     const o: OrderState = {
       id: ulid(now),
@@ -391,7 +483,8 @@ export class MockDb {
       items: input.cart.items,
       bill: input.cart.bill,
       address: input.address,
-      store: this.serviceable(input.address.location).store,
+      storeId: input.storeId,
+      store: this.storeLocation(storeById(input.storeId)!, input.address.location),
       paymentMethod: input.method,
       paymentStatus: 'pending',
       placedAt: now,
@@ -402,9 +495,14 @@ export class MockDb {
       instructions: input.instructions,
       razorpayOrderId: `order_mock${Math.floor(Math.random() * 1e10)}`,
     };
-    for (const i of o.items) this.stock.set(i.variant.id, (this.stock.get(i.variant.id) ?? 0) - i.qty);
+    for (const i of o.items) this.moveStock(o.storeId, i.variant.id, -i.qty);
     this.orders.set(o.id, o);
     return o;
+  }
+
+  moveStock(storeId: string, variantIdValue: string, by: number): void {
+    const key = stockKey(storeId, variantIdValue);
+    this.stock.set(key, (this.stock.get(key) ?? 0) + by);
   }
 
   order(id: string, userId: string): OrderState {
@@ -437,7 +535,8 @@ export class MockDb {
 
   cancel(o: OrderState, at = this.now()): void {
     o.cancelledAt = at;
-    for (const i of o.items) this.stock.set(i.variant.id, (this.stock.get(i.variant.id) ?? 0) + i.qty);
+    // Back to the store the order came from, whichever store the customer has picked now
+    for (const i of o.items) this.moveStock(o.storeId, i.variant.id, i.qty);
     if (o.paymentStatus === 'paid') o.paymentStatus = 'refunded';
   }
 
@@ -508,6 +607,10 @@ export class MockDb {
         : null,
     };
   }
+}
+
+export function stockKey(storeId: string, variantIdValue: string): string {
+  return `${storeId}|${variantIdValue}`;
 }
 
 export function variantId(seed: ProductSeed, i: number): string {

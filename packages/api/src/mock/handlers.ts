@@ -2,8 +2,8 @@ import { brand } from '@sprynt/brand';
 import type { Address, AddressInput, BodyOf, CustomerEndpointKey, HelpTopic, HomeResponse, ParamsOf, ProductCard, ProductSort, QueryOf, ResponseOf, Ticket } from '@sprynt/types';
 
 import { fail } from '../errors';
-import { bannerImages, buildCategories, categorySeeds, parentCategoryOf, places, productSeeds, type ProductSeed } from './data';
-import { STORE_ID, type MockDb } from './db';
+import { bannerImages, buildCategories, categorySeeds, parentCategoryOf, places, type ProductSeed } from './data';
+import type { MockDb } from './db';
 import { iso, paginate, randomToken } from './util';
 
 export interface Ctx {
@@ -29,8 +29,8 @@ const me = (ctx: Ctx) => ctx.userId!;
 const cartOf = (ctx: Ctx) => ctx.db.cartState(ctx.db.cartKey(ctx.userId, ctx.deviceId, ctx.storeId!));
 const cartRes = (ctx: Ctx) => ({ data: ctx.db.buildCart(cartOf(ctx), ctx.storeId!, ctx.userId) });
 
-function sortCards(seeds: ProductSeed[], sort: ProductSort | undefined, db: MockDb): ProductCard[] {
-  const cards = seeds.map((s) => db.card(s));
+function sortCards(seeds: ProductSeed[], sort: ProductSort | undefined, db: MockDb, storeId: string): ProductCard[] {
+  const cards = seeds.map((s) => db.card(s, storeId));
   const by: Record<ProductSort, (a: ProductCard, b: ProductCard) => number> = {
     relevance: () => 0,
     newest: (a, b) => Number(b.id.slice(1)) - Number(a.id.slice(1)),
@@ -59,8 +59,10 @@ const COLLECTIONS: Record<string, { title: string; ids: string[] }> = {
   'col-snacks': { title: 'Snack time', ids: ['p16', 'p17', 'p18', 'p19', 'p20', 'p22', 'p24'] },
 };
 
-function seedsFor(ids: string[]): ProductSeed[] {
-  return ids.map((id) => productSeeds.find((s) => s.id === id)).filter((s): s is ProductSeed => !!s);
+/** The listed products that the store sells, in list order. */
+function seedsFor(ids: string[], db: MockDb, storeId: string): ProductSeed[] {
+  const sold = db.seedsAt(storeId);
+  return ids.map((id) => sold.find((s) => s.id === id)).filter((s): s is ProductSeed => !!s);
 }
 
 function checkAddress(body: Partial<AddressInput>, partial: boolean): void {
@@ -152,20 +154,8 @@ export const handlers: MockHandlers = {
   },
 
   // ---------- location ----------
-  'GET /serviceability': ({ query, ctx }) => {
-    const { db } = ctx;
-    const s = db.serviceable({ lat: Number(query.lat), lng: Number(query.lng) });
-    const open = db.isOpen();
-    return {
-      data: {
-        serviceable: s.ok,
-        store: s.ok ? { id: STORE_ID, name: 'Sprynt Dark Store 1', location: s.store, opensAt: '06:00', closesAt: '01:00' } : null,
-        etaMinutes: s.ok && open ? db.opt.etaMinutes : null,
-        isOpen: open,
-        message: !s.ok ? "We don't deliver here yet. We're growing fast!" : open ? null : 'Opens at 6:00 AM',
-      },
-    };
-  },
+  'GET /serviceability': ({ query, ctx }) => ({ data: ctx.db.serviceability({ lat: Number(query.lat), lng: Number(query.lng) }) }),
+  'GET /stores/nearby': ({ query, ctx }) => ({ data: ctx.db.nearby({ lat: Number(query.lat), lng: Number(query.lng) }) }),
   'GET /geo/reverse': ({ query, ctx }) => {
     const pl = ctx.db.nearestPlace({ lat: Number(query.lat), lng: Number(query.lng) });
     const [city = '', state = ''] = pl.subtitle.split(', ');
@@ -187,7 +177,8 @@ export const handlers: MockHandlers = {
     const { db } = ctx;
     const rail = (id: string) => {
       const c = COLLECTIONS[id]!;
-      return { type: 'productRail' as const, id, title: c.title, seeAll: { type: 'collection' as const, collectionId: id }, products: seedsFor(c.ids).map((s) => db.card(s)) };
+      const products = seedsFor(c.ids, db, ctx.storeId!).map((s) => db.card(s, ctx.storeId!));
+      return { type: 'productRail' as const, id, title: c.title, seeAll: { type: 'collection' as const, collectionId: id }, products };
     };
     const data: HomeResponse = {
       sections: [
@@ -214,32 +205,34 @@ export const handlers: MockHandlers = {
     const cat = categorySeeds.find((c) => c.id === params.id);
     if (!cat) fail('not_found', 'Category not found.');
     const subs = query.subCategoryId ? [query.subCategoryId] : cat.subs.map((s) => s.id);
-    return paginate(sortCards(productSeeds.filter((s) => subs.includes(s.sub)), query.sort, ctx.db), query.cursor);
+    return paginate(sortCards(ctx.db.seedsAt(ctx.storeId!).filter((s) => subs.includes(s.sub)), query.sort, ctx.db, ctx.storeId!), query.cursor);
   },
   'GET /collections/{id}': ({ params, query, ctx }) => {
     const c = COLLECTIONS[params.id];
     if (!c) fail('not_found', 'Collection not found.');
-    return { ...paginate(seedsFor(c.ids).map((s) => ctx.db.card(s)), query.cursor), header: { id: params.id, title: c.title, banner: null } };
+    return { ...paginate(seedsFor(c.ids, ctx.db, ctx.storeId!).map((s) => ctx.db.card(s, ctx.storeId!)), query.cursor), header: { id: params.id, title: c.title, banner: null } };
   },
   'GET /products/{id}': ({ params, ctx }) => {
-    const seed = productSeeds.find((s) => s.id === params.id);
+    // A product this store doesn't sell is not found, like the real API
+    const seed = ctx.db.seedsAt(ctx.storeId!).find((s) => s.id === params.id);
     if (!seed) fail('not_found', 'Product not found.');
-    return { data: ctx.db.detail(seed) };
+    return { data: ctx.db.detail(seed, ctx.storeId!) };
   },
-  'GET /search': ({ query, ctx }) => paginate(sortCards(productSeeds.filter((s) => matches(s, query.q)), query.sort, ctx.db), query.cursor),
+  'GET /search': ({ query, ctx }) =>
+    paginate(sortCards(ctx.db.seedsAt(ctx.storeId!).filter((s) => matches(s, query.q)), query.sort, ctx.db, ctx.storeId!), query.cursor),
   'GET /search/suggest': ({ query, ctx }) => {
     const q = query.q.trim().toLowerCase();
     if (!q) return { data: { terms: [], products: [] } };
-    const found = productSeeds.filter((s) => matches(s, q));
+    const found = ctx.db.seedsAt(ctx.storeId!).filter((s) => matches(s, q));
     const terms = [...new Set(found.map((s) => s.name.toLowerCase()))].slice(0, 6);
-    return { data: { terms, products: found.slice(0, 4).map((s) => ctx.db.card(s)) } };
+    return { data: { terms, products: found.slice(0, 4).map((s) => ctx.db.card(s, ctx.storeId!)) } };
   },
   'GET /search/trending': () => ({ data: { terms: ['milk', 'bread', 'eggs', 'chips', 'atta', 'banana'] } }),
 
   // ---------- cart ----------
   'GET /cart': ({ ctx }) => cartRes(ctx),
   'PUT /cart/items/{variantId}': ({ params, body, ctx }) => {
-    ctx.db.setQty(cartOf(ctx), params.variantId, body.qty);
+    ctx.db.setQty(cartOf(ctx), ctx.storeId!, params.variantId, body.qty);
     return cartRes(ctx);
   },
   'DELETE /cart': ({ ctx }) => {
@@ -319,10 +312,11 @@ export const handlers: MockHandlers = {
     if (!db.isOpen()) fail('store_closed', 'The store is closed right now.');
     const address = db.userAddresses(me(ctx)).find((a) => a.id === body.addressId);
     if (!address) fail('not_found', 'Address not found.');
-    if (!address.serviceable) fail('not_serviceable', "We don't deliver to this address yet.");
+    // The saved address decides: it must be inside the selected store's area (the store is never switched here)
+    if (!db.storeCovers(ctx.storeId!, address.location)) fail('not_serviceable', "This store doesn't deliver to the selected address.");
 
     const notes = [body.deliveryInstructions?.trim(), body.dontRingBell ? "Don't ring the bell" : null, body.leaveAtDoor ? 'Leave at the door' : null].filter(Boolean);
-    const o = db.createOrder({ userId: me(ctx), cart, address, method: body.paymentMethod, instructions: notes.length ? notes.join('. ') : null });
+    const o = db.createOrder({ userId: me(ctx), storeId: ctx.storeId!, cart, address, method: body.paymentMethod, instructions: notes.length ? notes.join('. ') : null });
     c.lines.clear();
     c.coupon = null;
     c.tip = 0;
@@ -396,9 +390,10 @@ export const handlers: MockHandlers = {
     const o = db.order(params.id, me(ctx));
     const c = cartOf(ctx);
     for (const item of o.items) {
-      const found = db.findVariant(item.variant.id);
+      // Into the selected store, at its current price and stock; items it doesn't sell are skipped
+      const found = db.findVariant(item.variant.id, ctx.storeId!);
       if (!found) continue;
-      const v = db.variant(found.seed, found.index);
+      const v = db.variant(found.seed, found.index, ctx.storeId!);
       if (!v.inStock) continue;
       c.lines.set(v.id, Math.min(v.maxQty, (c.lines.get(v.id) ?? 0) + item.qty));
     }

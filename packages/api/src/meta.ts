@@ -15,6 +15,7 @@ export const endpointMeta: Meta = {
   'PATCH /me': { auth: 'required', store: false },
   'DELETE /me': { auth: 'required', store: false },
   'GET /serviceability': { auth: 'none', store: false },
+  'GET /stores/nearby': { auth: 'none', store: false },
   'GET /geo/reverse': { auth: 'none', store: false },
   'GET /geo/autocomplete': { auth: 'none', store: false },
   'GET /geo/place/{placeId}': { auth: 'none', store: false },
