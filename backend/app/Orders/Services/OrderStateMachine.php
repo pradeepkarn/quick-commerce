@@ -3,10 +3,12 @@
 namespace App\Orders\Services;
 
 use App\Delivery\DeliveryDispatcher;
+use App\Delivery\Services\RiderEligibility;
 use App\Models\CustomerOrder;
 use App\Models\Rider;
 use App\Orders\Events\OrderStatusChanged;
 use App\Orders\Exceptions\OrderTransitionException;
+use App\Stores\Enums\DeliveryMode;
 use Illuminate\Support\Facades\DB;
 
 class OrderStateMachine
@@ -81,6 +83,7 @@ class OrderStateMachine
         private readonly AppOrderDelivered $delivered,
         private readonly AppOrderCharges $charges,
         private readonly DeliveryDispatcher $dispatcher,
+        private readonly RiderEligibility $eligibility,
     ) {}
 
     public static function label(string $status): string
@@ -185,6 +188,10 @@ class OrderStateMachine
         }
 
         if ($to === 'rider_assigned') {
+            // Checked again here, under the order lock, so a rider can't claim a job outside their queue
+            if (! $this->eligibility->allows($rider, $order)) {
+                throw new OrderTransitionException('This order is not in your delivery queue.', 'forbidden', 403);
+            }
             if ($order->delivery && ($order->delivery->rider_id !== null || $order->delivery->provider !== 'own_rider')) {
                 throw new OrderTransitionException('Order already taken by another rider.', 'already_assigned', 409);
             }
@@ -212,6 +219,14 @@ class OrderStateMachine
             $rider = $context['rider'];
             $delivery = $this->dispatcher->dispatch($order, 'own_rider', $rider);
             $order->setRelation('delivery', $delivery);
+
+            return;
+        }
+
+        // A Shadowfax store's packed order goes to Shadowfax (when it's switched on); it never enters a rider queue
+        if ($to === 'packed' && $order->delivery_mode === DeliveryMode::Shadowfax->value && $order->delivery === null
+            && $this->dispatcher->shadowfaxAvailable()) {
+            $order->setRelation('delivery', $this->dispatcher->dispatch($order, 'shadowfax'));
 
             return;
         }

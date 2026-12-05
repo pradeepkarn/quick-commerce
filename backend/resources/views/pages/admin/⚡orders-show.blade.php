@@ -79,10 +79,14 @@ new #[Layout('layouts.admin')] #[Title('Order')] class extends Component
         return app(AppOrderPaymentService::class)->refundableAmount($this->detail);
     }
 
+    /** Only riders this order's delivery mode allows: the merchant's own riders, or the platform pool. */
     #[Computed]
     public function availableRiders()
     {
-        return Rider::query()->where('is_active', true)->orderByDesc('is_online')->orderBy('name')->get();
+        $eligibility = app(\App\Delivery\Services\RiderEligibility::class);
+
+        return Rider::query()->where('is_active', true)->orderByDesc('is_online')->orderBy('name')->get()
+            ->filter(fn (Rider $rider) => $eligibility->allows($rider, $this->detail))->values();
     }
 
     public function nextStatus(): ?string
@@ -367,7 +371,9 @@ new #[Layout('layouts.admin')] #[Title('Order')] class extends Component
                                     @foreach ($this->availableRiders as $r)
                                         <option value="rider:{{ $r->id }}">{{ $r->name }} ({{ $r->is_online ? 'Online' : 'Offline' }})</option>
                                     @endforeach
-                                    <option value="shadowfax">Shadowfax Hyperlocal</option>
+                                    @if ($o->delivery_mode === 'shadowfax')
+                                        <option value="shadowfax">Shadowfax Hyperlocal</option>
+                                    @endif
                                 </select>
                                 <button type="button" wire:click="assignDelivery" class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500" data-test="assign">Assign</button>
                             </div>

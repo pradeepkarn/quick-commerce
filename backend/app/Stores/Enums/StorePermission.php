@@ -16,6 +16,8 @@ enum StorePermission: string
     case ToggleStore = 'toggle_store';
     case ViewReports = 'view_reports';
     case ManageStaff = 'manage_staff';
+    /** The merchant's own riders, shared by all its stores. */
+    case ManageRiders = 'manage_riders';
     case ManageStores = 'manage_stores';
     /** KYC, bank details, payouts and statements. */
     case ManageFinance = 'manage_finance';

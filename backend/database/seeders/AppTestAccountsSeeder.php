@@ -20,7 +20,8 @@ use RuntimeException;
  *
  * - Customer 9000000003 (any new number also signs up)
  * - Seller   9000000001: the demo seller that owns most listings, so its orders show in the seller app
- * - Rider    9000000002: online, paid per order
+ * - Rider    9000000002: platform pool, online, paid per order
+ * - Rider    9000000004: Giftkidukan's own rider (orders from its stores set to own riders)
  *
  * With SMS_DRIVER=log the one-time code is written to storage/logs/laravel.log ("Login OTP for ...").
  */
@@ -31,6 +32,9 @@ class AppTestAccountsSeeder extends Seeder
     public const SELLER_PHONE = '9000000001';
 
     public const RIDER_PHONE = '9000000002';
+
+    /** Rides only for the Giftkidukan (Noida) merchant, for stores set to own riders. */
+    public const MERCHANT_RIDER_PHONE = '9000000004';
 
     public function run(): void
     {
@@ -53,6 +57,16 @@ class AppTestAccountsSeeder extends Seeder
             ['user_id' => $riderUser->id],
             ['name' => 'Test Rider', 'phone' => self::RIDER_PHONE, 'vehicle_type' => 'bike', 'pay_type' => 'commission', 'is_online' => true, 'is_active' => true],
         );
+
+        $noida = Store::withoutGlobalScope(MerchantScope::class)->find(OriginItemsSellersSeeder::NOIDA_STORE);
+        if ($noida !== null) {
+            $merchantRiderUser = User::query()->updateOrCreate(['phone' => self::MERCHANT_RIDER_PHONE], ['name' => 'Store Rider', 'is_active' => true, 'password' => Str::random(64)]);
+            $merchantRiderUser->forceFill(['phone_verified_at' => now()])->save();
+            Rider::query()->updateOrCreate(
+                ['user_id' => $merchantRiderUser->id],
+                ['merchant_id' => $noida->merchant_id, 'name' => 'Store Rider', 'phone' => self::MERCHANT_RIDER_PHONE, 'vehicle_type' => 'bike', 'pay_type' => 'salary', 'is_online' => true, 'is_active' => true],
+            );
+        }
 
         // Cash on delivery on; online payment stays off until real Razorpay test keys are in .env
         PaymentSetting::query()->firstOrCreate([], ['cod_enabled' => true, 'online_enabled' => false, 'mode' => 'test', 'pending_expiry_minutes' => 30]);

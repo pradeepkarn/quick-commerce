@@ -130,7 +130,9 @@ test('checkout uses the store fee rules and rejects closed and out of area order
     $this->postJson("$api/orders", $body)->assertCreated();
     $order = CustomerOrder::sole();
     expect($order->merchant_id)->toBe($merchant->id)->and($order->store_id)->toBe($store->id)
-        ->and($order->grand_total)->toBe(16400)->and($order->delivery_mode)->toBe('platform_pool'); // until Phase 4, whatever the store's mode
+        ->and($order->grand_total)->toBe(16400)->and($order->delivery_mode)->toBe('own_rider');
+    $store->forceFill(['delivery_mode' => DeliveryMode::Shadowfax])->save(); // a later change affects new orders only
+    expect($order->fresh()->delivery_mode)->toBe('own_rider');
     $listing = $variant->listings()->sole();
     $listing->update(['status' => ListingStatus::Inactive]);
     $listing->delete();

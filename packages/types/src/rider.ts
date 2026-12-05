@@ -24,6 +24,9 @@ export interface RiderOrder {
   customerPhone: string;
   addressLine: string;
   destination: LatLng;
+  /** Where to collect the order. */
+  pickup: { name: string; location: LatLng | null };
+  /** Customer name, phone, house details and instructions are filled in only for the rider who took the job. */
   deliveryInstructions: string | null;
   items: { name: string; variantLabel: string; qty: number }[];
   placedAt: string;

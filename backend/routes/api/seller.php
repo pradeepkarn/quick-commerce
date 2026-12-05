@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\Customer\AuthController;
 use App\Http\Controllers\Api\V1\Customer\SellerController;
+use App\Http\Controllers\Api\V1\Seller\RiderController;
 use App\Http\Controllers\Api\V1\Seller\StoreController;
 use App\Http\Controllers\Api\V1\Seller\StoreStaffController;
 use App\Http\Middleware\ResolveMerchantContext;
@@ -27,6 +28,12 @@ Route::middleware(['customer.api.token:seller,required', ResolveMerchantContext:
         Route::post('products', [SellerController::class, 'createProduct'])->name('products.store');
         Route::get('products/barcode/{code}', [SellerController::class, 'barcode'])->name('products.barcode');
         Route::patch('listings/{id}', [SellerController::class, 'updateListing'])->name('listings.update');
+    });
+
+    Route::middleware('seller.can:manage_riders')->group(function () {
+        Route::get('riders', [RiderController::class, 'index'])->name('riders.index');
+        Route::post('riders', [RiderController::class, 'store'])->name('riders.store');
+        Route::delete('riders/{riderId}', [RiderController::class, 'destroy'])->name('riders.destroy');
     });
 
     Route::middleware('seller.can:manage_staff')->group(function () {

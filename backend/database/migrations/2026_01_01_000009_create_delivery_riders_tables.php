@@ -14,6 +14,8 @@ return new class extends Migration
         Schema::create('riders', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->unique()->constrained('users')->cascadeOnDelete();
+            // A merchant's own rider; null is the platform pool. Restrict, so a merchant rider never falls into the pool
+            $table->foreignId('merchant_id')->nullable()->index()->constrained('seller_profiles')->restrictOnDelete();
             $table->string('name', 120);
             $table->string('phone', 15);
             $table->string('vehicle_type', 24)->default('bike');

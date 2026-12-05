@@ -36,9 +36,9 @@ class RiderController
         return response()->json(['data' => ['ok' => true]]);
     }
 
-    public function availableOrders(): JsonResponse
+    public function availableOrders(Request $request): JsonResponse
     {
-        return RiderOrderResource::collection($this->riders->availableOrders())->response();
+        return RiderOrderResource::collection($this->riders->availableOrders($this->rider($request)))->response();
     }
 
     public function activeOrders(Request $request): JsonResponse

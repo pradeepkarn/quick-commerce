@@ -53,6 +53,7 @@ Route::middleware(['auth', 'verified', ResolveMerchantContext::class])->group(fu
         Route::livewire('stores/create', 'pages::seller.store-settings')->name('stores.create');
         Route::livewire('stores/{storeId}', 'pages::seller.store-settings')->name('stores.edit');
         Route::livewire('stores/{storeId}/staff', 'pages::seller.store-staff')->name('stores.staff');
+        Route::livewire('riders', 'pages::seller.riders')->name('riders');
         Route::livewire('profile', 'pages::seller.profile')->name('profile');
         Route::livewire('settings', 'pages::seller.settings')->name('settings');
     });

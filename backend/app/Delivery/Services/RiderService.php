@@ -14,6 +14,7 @@ class RiderService
 {
     public function __construct(
         private readonly OrderStateMachine $stateMachine,
+        private readonly RiderEligibility $eligibility,
     ) {}
 
     public function profileResource(Rider $rider): RiderProfileResource
@@ -47,10 +48,19 @@ class RiderService
         ]);
     }
 
-    /** @return Collection<int, CustomerOrder> */
-    public function availableOrders(): Collection
+    /**
+     * Unassigned orders this rider may claim: own-rider orders of their merchant, or platform-pool orders.
+     * Pickup and a short job summary only; customer details come with the assignment.
+     *
+     * @return Collection<int, CustomerOrder>
+     */
+    public function availableOrders(Rider $rider): Collection
     {
-        return CustomerOrder::query()
+        if (! $rider->is_active) {
+            return new Collection;
+        }
+
+        return $this->eligibility->scope(CustomerOrder::query(), $rider)
             ->whereIn('status', ['accepted', 'picking', 'packed'])
             ->whereDoesntHave('delivery', fn ($q) => $q->whereNotNull('rider_id')->orWhere('provider', '!=', 'own_rider'))
             ->with('items')

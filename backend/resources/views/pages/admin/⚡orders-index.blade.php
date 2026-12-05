@@ -240,9 +240,13 @@ new #[Layout('layouts.admin')] #[Title('Orders')] class extends Component
                                         <select wire:model="dispatchSelection.{{ $order->id }}" class="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
                                             <option value="">Assign rider...</option>
                                             @foreach ($this->availableRiders as $r)
-                                                <option value="rider:{{ $r->id }}">{{ $r->name }} ({{ $r->is_online ? 'Online' : 'Offline' }})</option>
+                                                @if (app(\App\Delivery\Services\RiderEligibility::class)->allows($r, $order))
+                                                    <option value="rider:{{ $r->id }}">{{ $r->name }} ({{ $r->is_online ? 'Online' : 'Offline' }})</option>
+                                                @endif
                                             @endforeach
-                                            <option value="shadowfax">Shadowfax Hyperlocal</option>
+                                            @if ($order->delivery_mode === 'shadowfax')
+                                                <option value="shadowfax">Shadowfax Hyperlocal</option>
+                                            @endif
                                         </select>
                                         <button wire:click="assignDelivery('{{ $order->id }}')" type="button" class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500">
                                             Assign

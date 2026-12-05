@@ -39,6 +39,11 @@ nearest first, for switching stores.
 Use the same coordinates on the saved checkout address. Demo stores have a 3.5 km radius and accept orders
 from 06:00 to 01:00 India time. Guest carts also require `X-Device-Id`.
 
+Riders: `9000000002` is a platform-pool rider and `9000000004` is Giftkidukan's own rider. The demo stores use the
+platform pool; set a store to "Own riders" in its settings to send its new orders to the merchant's riders only.
+Shadowfax stores hand packed orders to Shadowfax when `SHADOWFAX_ENABLED=true` (`SHADOWFAX_MODE=simulate` makes a
+local tracking ID; live dispatch waits for a real adapter). Their jobs never appear in a rider queue.
+
 ## Checks
 
 ```bash

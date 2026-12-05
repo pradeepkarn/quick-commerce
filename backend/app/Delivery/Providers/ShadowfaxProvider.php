@@ -9,7 +9,8 @@ use App\Models\Rider;
 use Illuminate\Support\Str;
 
 /**
- * Shadowfax Hyperlocal adapter (ready to wire to Shadowfax API keys + webhooks).
+ * Shadowfax Hyperlocal, local simulation: a made-up tracking ID and no API call. A live adapter (API keys, webhooks)
+ * replaces dispatch() before SHADOWFAX_MODE=live can be used.
  */
 class ShadowfaxProvider implements DeliveryProviderInterface
 {
@@ -28,7 +29,7 @@ class ShadowfaxProvider implements DeliveryProviderInterface
                 'external_tracking_id' => 'SFX-'.strtoupper(Str::random(10)),
                 'status' => 'assigned',
                 'assigned_at' => now(),
-                'meta' => ['partner' => 'Shadowfax Hyperlocal'],
+                'meta' => ['partner' => 'Shadowfax Hyperlocal', 'simulated' => true],
             ]
         );
     }
