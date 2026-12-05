@@ -66,6 +66,11 @@
                             </x-slot:icon>
                         </x-seller-sidebar-nav-item>
 
+                        <x-seller-sidebar-nav-item :route="route('seller.stores.index')" label="Stores"
+                            :active="request()->routeIs('seller.stores.*')" :locked="! $isApproved">
+                            <x-slot:icon><flux:icon.building-storefront class="size-5" /></x-slot:icon>
+                        </x-seller-sidebar-nav-item>
+
                         {{-- My Products --}}
                         <x-seller-sidebar-nav-item
                             :route="route('seller.products.index')"
@@ -145,10 +150,10 @@
                             <x-support.unread-badge :count="$supportUnread" />
                         </x-seller-sidebar-nav-item>
 
-                        {{-- Store Profile --}}
+                        {{-- Merchant Profile --}}
                         <x-seller-sidebar-nav-item
                             :route="route('seller.profile')"
-                            label="Store Profile"
+                            label="Merchant Profile"
                             :active="request()->routeIs('seller.profile')"
                             :locked="! $isApproved">
                             <x-slot:icon>
@@ -245,6 +250,11 @@
                             </x-slot:icon>
                         </x-seller-sidebar-nav-item>
 
+                        <x-seller-sidebar-nav-item :route="route('seller.stores.index')" label="Stores"
+                            :active="request()->routeIs('seller.stores.*')" :locked="! $isApproved">
+                            <x-slot:icon><flux:icon.building-storefront class="size-5" /></x-slot:icon>
+                        </x-seller-sidebar-nav-item>
+
                         {{-- My Products --}}
                         <x-seller-sidebar-nav-item
                             :route="route('seller.products.index')"
@@ -330,10 +340,10 @@
                             <x-support.unread-badge :count="$supportUnread" />
                         </x-seller-sidebar-nav-item>
 
-                        {{-- Store Profile --}}
+                        {{-- Merchant Profile --}}
                         <x-seller-sidebar-nav-item
                             :route="route('seller.profile')"
-                            label="Store Profile"
+                            label="Merchant Profile"
                             :active="request()->routeIs('seller.profile')"
                             :locked="! $isApproved"
                             @click="mobileMenuOpen = false">

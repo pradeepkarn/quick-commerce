@@ -8,6 +8,7 @@ use App\Enums\VariantQcStatus;
 use App\Models\Listing;
 use App\Models\Product;
 use App\Models\SellerProfile;
+use App\Stores\Tenancy\BelongsToMerchant;
 use Database\Factories\SellerProductDeclarationFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -39,6 +40,8 @@ use Illuminate\Support\Carbon;
  */
 class SellerProductDeclaration extends Model
 {
+    use BelongsToMerchant;
+
     /** @use HasFactory<SellerProductDeclarationFactory> */
     use HasFactory;
 

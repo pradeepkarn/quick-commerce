@@ -3,10 +3,11 @@
 namespace Database\Seeders;
 
 use App\Models\Rider;
-use App\Models\SellerProfile;
+use App\Models\Store;
 use App\Models\User;
 use App\Payments\Models\PaymentSetting;
 use App\Payments\Services\PaymentSettingsService;
+use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -39,11 +40,8 @@ class AppTestAccountsSeeder extends Seeder
 
         User::query()->updateOrCreate(['phone' => self::CUSTOMER_PHONE], ['name' => 'Test Customer', 'is_active' => true, 'password' => Str::random(64)]);
 
-        // The seller with the most active listings, so the customer's orders reach it
-        $seller = SellerProfile::query()
-            ->withCount(['listings' => fn ($q) => $q->where('status', 'active')->where('stock', '>', 0)])
-            ->orderByDesc('listings_count')
-            ->first();
+        $store = Store::withoutGlobalScope(MerchantScope::class)->with('merchant')->find(OriginItemsSellersSeeder::FARIDABAD_STORE);
+        $seller = $store?->merchant;
         if ($seller !== null) {
             User::query()->where('phone', self::SELLER_PHONE)->whereKeyNot($seller->user_id)->update(['phone' => null]);
             $seller->user->forceFill(['phone' => self::SELLER_PHONE])->save();

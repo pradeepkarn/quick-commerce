@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Stores\Tenancy\BelongsToMerchant;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
@@ -29,7 +30,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class CustomerOrderCreditNote extends Model
 {
-    use HasUlids;
+    use BelongsToMerchant, HasUlids;
 
     protected $guarded = [];
 

@@ -136,7 +136,7 @@ test('the seller app cannot mark an arriving order delivered, while admin advanc
     $order = appTestOrder($this->customer, $seller, 'arriving');
     $token = app(CustomerApiTokenService::class)->issue($seller->user, 'Seller phone', 'seller')['plain'];
 
-    $this->withToken($token)->withHeader('X-Store-Id', 'store-1')
+    $this->withToken($token)->withHeader('X-Store-Id', $order->store_id)
         ->postJson("/api/v1/seller/orders/{$order->id}/advance")->assertStatus(409);
 
     expect($order->fresh()->status)->toBe('arriving');

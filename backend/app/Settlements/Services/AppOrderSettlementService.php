@@ -7,7 +7,6 @@ use App\Fees\DTOs\FeeBreakdownDto;
 use App\Fees\DTOs\FeeQuoteInput;
 use App\Models\CustomerOrder;
 use App\Models\CustomerOrderItem;
-use App\Models\Listing;
 use App\Models\Product;
 use App\Sellers\Contracts\SellerPayoutLookupInterface;
 use App\Settlements\Contracts\SellerLedgerServiceInterface;
@@ -50,28 +49,27 @@ class AppOrderSettlementService
             return [];
         }
 
-        $order->loadMissing('items');
-        $sellerOf = Listing::query()->whereIn('id', $order->items->pluck('listing_id'))->pluck('seller_profile_id', 'id');
-        $products = Product::query()->with('vertical')->whereIn('id', $order->items->pluck('product_id'))->get()->keyBy('id');
-        $deliveredAt = CarbonImmutable::instance($order->delivered_at ?? now());
+        $sellerId = $order->merchant_id;
+        $key = self::settlementKey($order->id, $sellerId);
 
-        $settlements = [];
-        foreach ($order->items->groupBy(fn (CustomerOrderItem $item) => (int) ($sellerOf[$item->listing_id] ?? 0)) as $sellerId => $items) {
-            if ($sellerId === 0) {
-                continue;
-            }
-            $key = self::settlementKey((string) $order->id, (int) $sellerId);
+        return DB::transaction(function () use ($order, $key, $sellerId) {
+            CustomerOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             $existing = SellerOrderSettlement::forSellerOrder($key)->first();
             if ($existing !== null) {
-                $settlements[] = $existing;
-
-                continue;
+                return [$existing];
             }
 
+            $order->loadMissing('items');
+            if ($order->items->isEmpty()) {
+                return [];
+            }
+            $products = Product::query()->with('vertical')->whereIn('id', $order->items->pluck('product_id'))->get()->keyBy('id');
+            $deliveredAt = CarbonImmutable::instance($order->delivered_at ?? now());
+
             // TDS is higher for a seller without a PAN (Sellers module, not the seller's row)
-            $hasPan = filled($this->sellers->getSellerPayoutDetails((int) $sellerId)?->pan);
+            $hasPan = filled($this->sellers->getSellerPayoutDetails($sellerId)?->pan);
             $snapshots = [];
-            foreach ($items as $item) {
+            foreach ($order->items as $item) {
                 /** @var CustomerOrderItem $item */
                 $product = $products->get($item->product_id);
                 $snapshots[] = $this->forItem($this->fees->quoteWithoutShipping(new FeeQuoteInput(
@@ -85,30 +83,25 @@ class AppOrderSettlementService
                 )), (int) $item->id);
             }
 
-            $settlements[] = DB::transaction(function () use ($order, $key, $sellerId, $snapshots, $deliveredAt) {
-                $holdDays = max(0, (int) config('settlements.app_hold_days', 1));
-                $settlement = SellerOrderSettlement::create([
-                    'seller_order_id' => $key,
-                    'order_id' => (string) $order->id,
-                    'seller_profile_id' => (int) $sellerId,
-                    'gross_amount' => array_sum(array_map(fn (FeeBreakdownDto $s) => $s->lineTotal->getPaise(), $snapshots)),
-                    'total_deductions' => array_sum(array_map(fn (FeeBreakdownDto $s) => $s->totalDeductions->getPaise(), $snapshots)),
-                    'net_payout' => array_sum(array_map(fn (FeeBreakdownDto $s) => $s->netPayout->getPaise(), $snapshots)),
-                    'claimable_credits' => array_sum(array_map(fn (FeeBreakdownDto $s) => $s->claimableCredits->getPaise(), $snapshots)),
-                    'status' => SettlementStatus::OnHold,
-                    'return_window_days' => $holdDays,
-                    'hold_until' => $deliveredAt->setTimezone((string) config('app.timezone'))->addDays($holdDays),
-                ]);
-                $this->ledger->recordEntriesForSettlement($settlement, $snapshots);
+            $holdDays = max(0, (int) config('settlements.app_hold_days', 1));
+            $settlement = SellerOrderSettlement::create([
+                'seller_order_id' => $key,
+                'order_id' => (string) $order->id,
+                'seller_profile_id' => $sellerId,
+                'gross_amount' => array_sum(array_map(fn (FeeBreakdownDto $s) => $s->lineTotal->getPaise(), $snapshots)),
+                'total_deductions' => array_sum(array_map(fn (FeeBreakdownDto $s) => $s->totalDeductions->getPaise(), $snapshots)),
+                'net_payout' => array_sum(array_map(fn (FeeBreakdownDto $s) => $s->netPayout->getPaise(), $snapshots)),
+                'claimable_credits' => array_sum(array_map(fn (FeeBreakdownDto $s) => $s->claimableCredits->getPaise(), $snapshots)),
+                'status' => SettlementStatus::OnHold,
+                'return_window_days' => $holdDays,
+                'hold_until' => $deliveredAt->setTimezone((string) config('app.timezone'))->addDays($holdDays),
+            ]);
+            $this->ledger->recordEntriesForSettlement($settlement, $snapshots);
 
-                return $settlement;
-            });
+            DB::afterCommit(fn () => SettlementCreated::dispatch($settlement->id, $settlement->seller_order_id, $settlement->seller_profile_id, $settlement->net_payout));
 
-            $created = end($settlements);
-            SettlementCreated::dispatch($created->id, $created->seller_order_id, $created->seller_profile_id, $created->net_payout);
-        }
-
-        return $settlements;
+            return [$settlement];
+        });
     }
 
     /** The same breakdown, tagged with the app order item it is for (the ledger keys its entries by it). */

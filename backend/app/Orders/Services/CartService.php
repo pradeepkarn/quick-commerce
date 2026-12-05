@@ -23,7 +23,10 @@ use App\Models\Listing;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
+use App\Models\Store;
 use App\Models\User;
+use App\Stores\Services\StoreAvailability;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
@@ -31,43 +34,39 @@ use Illuminate\Support\Facades\DB;
 
 class CartService
 {
-    private const FREE_DELIVERY_FROM = 19900;
-
-    private const DELIVERY_FEE = 2500;
-
-    private const SMALL_CART_BELOW = 9900;
-
-    private const SMALL_CART_FEE = 2500;
-
-    private const HANDLING_FEE = 500;
-
     /** The coupon check from the last serializeCart() call, for placing the order (redeemed with the same numbers). */
     private ?CouponEvaluation $lastCouponEvaluation = null;
 
     public function __construct(
         private readonly CouponEvaluatorInterface $couponEvaluator,
+        private readonly StoreAvailability $availability,
     ) {}
-
-    public function requireStoreId(Request $request): string
-    {
-        $storeId = (string) $request->header('X-Store-Id');
-        if (! filled($storeId)) {
-            $this->abortInvalid(['X-Store-Id' => ['Select a delivery store.']]);
-        }
-
-        return $storeId;
-    }
 
     public function resolveCart(Request $request): CustomerCart
     {
-        $storeId = $this->requireStoreId($request);
+        $store = $this->availability->selected($request);
         $user = $request->user();
-        $ownerKey = $user ? 'u:'.$user->id : 'd:'.($request->header('X-Device-Id') ?: 'guest');
+        $deviceId = trim((string) $request->header('X-Device-Id'));
+        if ($user === null && ($deviceId === '' || strlen($deviceId) > 126)) {
+            $this->abortInvalid(['X-Device-Id' => ['A device identifier is required for a guest cart.']]);
+        }
+        $ownerKey = $user ? 'u:'.$user->id : 'd:'.$deviceId;
 
         return CustomerCart::query()->firstOrCreate(
-            ['owner_key' => $ownerKey, 'store_id' => $storeId],
-            ['version' => 1, 'tip' => 0],
-        );
+            ['owner_key' => $ownerKey, 'store_id' => $store->id],
+            ['merchant_id' => $store->merchant_id, 'version' => 1, 'tip' => 0],
+        )->setRelation('store', $store);
+    }
+
+    /**
+     * @param  Closure(CustomerCart): array<string, mixed>  $update
+     * @return array<string, mixed>
+     */
+    public function mutate(Request $request, Closure $update): array
+    {
+        $cart = $this->resolveCart($request);
+
+        return DB::transaction(fn () => $update(CustomerCart::query()->lockForUpdate()->findOrFail($cart->id)));
     }
 
     /** @return array<string, mixed> */
@@ -87,7 +86,7 @@ class CartService
                 ->where('product_variant_id', $variant->id)
                 ->delete();
         } else {
-            $listing = $this->activeListingForVariant($variant);
+            $listing = $this->activeListingForVariant($variant, $cart->store_id);
             if (! $listing || $listing->stock <= 0) {
                 throw new HttpResponseException(response()->json(['error' => ['code' => 'out_of_stock', 'message' => 'This item is out of stock.']], 409));
             }
@@ -171,6 +170,9 @@ class CartService
         if (! $address) {
             throw new HttpResponseException(response()->json(['error' => ['code' => 'not_found', 'message' => 'Address not found.']], 404));
         }
+        if (! $this->availability->covers($cart->store, $address->lat, $address->lng)) {
+            $this->abortInvalid(['addressId' => ['This address is outside the selected store’s delivery area.']]);
+        }
 
         $cart->address_id = $address->id;
         $cart->version++;
@@ -209,14 +211,17 @@ class CartService
     /** @return array<string, mixed> */
     public function reorder(CustomerCart $cart, CustomerOrder $order): array
     {
-        DB::transaction(function () use ($order, $cart): void {
+        $adjustments = DB::transaction(function () use ($order, $cart): array {
             /** @var CustomerCart $lockedCart */
             $lockedCart = CustomerCart::query()->whereKey($cart->id)->lockForUpdate()->firstOrFail();
 
+            $adjustments = [];
             foreach ($order->items as $item) {
                 $variant = ProductVariant::query()->with('product')->find($item->product_variant_id);
-                $listing = $variant ? $this->activeListingForVariant($variant) : null;
+                $listing = $variant ? $this->activeListingForVariant($variant, $lockedCart->store_id) : null;
                 if (! $listing || $listing->stock <= 0) {
+                    $adjustments[] = ['variantId' => (string) $item->product_variant_id, 'requestedQty' => $item->qty, 'addedQty' => 0];
+
                     continue;
                 }
 
@@ -227,8 +232,12 @@ class CartService
 
                 $desired = ($existing->qty ?? 0) + $item->qty;
                 $capped = min($desired, $listing->maxPerOrder(), $listing->stock);
+                $added = max(0, $capped - ($existing->qty ?? 0));
+                if ($added < $item->qty) {
+                    $adjustments[] = ['variantId' => (string) $item->product_variant_id, 'requestedQty' => $item->qty, 'addedQty' => $added];
+                }
 
-                if ($capped > 0) {
+                if ($added > 0) {
                     CustomerCartItem::query()->updateOrCreate(
                         [
                             'customer_cart_id' => $lockedCart->id,
@@ -241,11 +250,13 @@ class CartService
 
             $lockedCart->version++;
             $lockedCart->save();
+
+            return $adjustments;
         });
 
         $cart->refresh();
 
-        return $this->serializeCart($cart);
+        return $this->serializeCart($cart) + ['reorderAdjustments' => $adjustments];
     }
 
     public function lastCouponEvaluation(): ?CouponEvaluation
@@ -253,7 +264,7 @@ class CartService
         return $this->lastCouponEvaluation;
     }
 
-    public function activeListingForVariant(ProductVariant $variant): ?Listing
+    public function activeListingForVariant(ProductVariant $variant, string $storeId): ?Listing
     {
         $product = $variant->product;
         if ($product->qc_status !== ProductQcStatus::Approved || $variant->qc_status !== VariantQcStatus::Approved) {
@@ -262,6 +273,7 @@ class CartService
 
         return Listing::query()
             ->where('product_variant_id', $variant->id)
+            ->where('store_id', $storeId)
             ->where('status', ListingStatus::Active)
             ->declarationsMet()
             ->whereHas('sellerProfile', fn (Builder $seller) => $seller->where('status', SellerStatus::Approved))
@@ -272,6 +284,7 @@ class CartService
     /** @return array<string, mixed> */
     public function serializeCart(CustomerCart $cart): array
     {
+        $store = $cart->store;
         $cart->load([
             'items.variant.product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
         ]);
@@ -285,10 +298,7 @@ class CartService
         foreach ($cart->items as $row) {
             $variant = $row->variant;
             $product = $variant->product;
-            $listing = $this->activeListingForVariant($variant);
-            if (! $listing) {
-                continue;
-            }
+            $listing = $this->activeListingForVariant($variant, $cart->store_id);
 
             $vData = $this->serializeVariant($product, $variant, $listing);
             /** @var ProductImage|null $photo */
@@ -335,11 +345,11 @@ class CartService
             }
         }
 
-        $bill = $this->buildBill($itemsTotal, $itemsMrp, $cart->tip, $items !== [], $coupon);
-        if ($items !== [] && $itemsTotal < self::SMALL_CART_BELOW) {
-            $nudges[] = 'Add '.$this->rupees(self::SMALL_CART_BELOW - $itemsTotal).' more to skip the '.$this->rupees(self::SMALL_CART_FEE).' small-cart fee';
-        } elseif ($items !== [] && $itemsTotal < self::FREE_DELIVERY_FROM) {
-            $nudges[] = 'Add '.$this->rupees(self::FREE_DELIVERY_FROM - $itemsTotal).' more for free delivery';
+        $bill = $this->buildBill($store, $itemsTotal, $itemsMrp, $cart->tip, $items !== [], $coupon);
+        if ($items !== [] && $store->small_cart_below_paise !== null && $itemsTotal < $store->small_cart_below_paise && $store->small_cart_fee_paise > 0) {
+            $nudges[] = 'Add '.$this->rupees($store->small_cart_below_paise - $itemsTotal).' more to skip the '.$this->rupees($store->small_cart_fee_paise).' small-cart fee';
+        } elseif ($items !== [] && $store->free_delivery_from_paise !== null && $itemsTotal < $store->free_delivery_from_paise && $store->delivery_fee_paise > 0) {
+            $nudges[] = 'Add '.$this->rupees($store->free_delivery_from_paise - $itemsTotal).' more for free delivery';
         }
 
         $blockReason = null;
@@ -347,6 +357,10 @@ class CartService
             $blockReason = 'Your cart is empty';
         } elseif ($unavailableItems !== []) {
             $blockReason = 'Remove the items that are no longer available';
+        } elseif (! $store->isOpenAt(now())) {
+            $blockReason = 'The selected store is closed';
+        } elseif ($itemsTotal < $store->min_order_paise) {
+            $blockReason = 'Minimum order is '.$this->rupees($store->min_order_paise);
         }
 
         $selectedAddress = $cart->address_id
@@ -364,7 +378,8 @@ class CartService
             'tip' => (int) $cart->tip,
             'tipOptions' => [2000, 3000, 5000],
             'address' => $selectedAddress ? AddressController::serialize($selectedAddress) : null,
-            'etaMinutes' => 9,
+            'etaMinutes' => $store->isOpenAt(now()) ? $this->availability->eta($store, $selectedAddress?->lat !== null && $selectedAddress->lng !== null
+                ? $this->availability->distance($store, $selectedAddress->lat, $selectedAddress->lng) : 0) : null,
             'nudges' => $nudges,
             'canCheckout' => $blockReason === null,
             'blockReason' => $blockReason,
@@ -377,8 +392,8 @@ class CartService
         $lines = [];
         foreach ($cart->items as $row) {
             $variant = $row->variant;
-            $listing = $this->activeListingForVariant($variant);
-            if (! $listing || (int) $listing->stock < (int) $row->qty) {
+            $listing = $this->activeListingForVariant($variant, $cart->store_id);
+            if (! $listing || $listing->maxPerOrder() < $row->qty) {
                 continue;
             }
             $price = (int) $listing->selling_price;
@@ -404,38 +419,38 @@ class CartService
      * @param  array{code: string, title: string, discount: int}|null  $coupon
      * @return array<string, mixed>
      */
-    private function buildBill(int $itemsTotal, int $itemsMrp, int $tip, bool $hasItems, ?array $coupon = null): array
+    private function buildBill(Store $store, int $itemsTotal, int $itemsMrp, int $tip, bool $hasItems, ?array $coupon = null): array
     {
         if (! $hasItems) {
             return ['lines' => [], 'itemsMrp' => 0, 'itemsTotal' => 0, 'totalSavings' => 0, 'grandTotal' => 0];
         }
 
-        $freeDelivery = $itemsTotal >= self::FREE_DELIVERY_FROM;
+        $freeDelivery = $store->free_delivery_from_paise !== null && $itemsTotal >= $store->free_delivery_from_paise;
         $lines = [
             ['code' => 'items', 'label' => 'Items total', 'amount' => $itemsTotal, 'waivedFrom' => null, 'info' => null],
             [
                 'code' => 'delivery_fee',
                 'label' => 'Delivery fee',
-                'amount' => $freeDelivery ? 0 : self::DELIVERY_FEE,
-                'waivedFrom' => $freeDelivery ? self::DELIVERY_FEE : null,
-                'info' => 'Free on orders of '.$this->rupees(self::FREE_DELIVERY_FROM).' or more',
+                'amount' => $freeDelivery ? 0 : $store->delivery_fee_paise,
+                'waivedFrom' => $freeDelivery ? $store->delivery_fee_paise : null,
+                'info' => $store->free_delivery_from_paise === null ? null : 'Free on orders of '.$this->rupees($store->free_delivery_from_paise).' or more',
             ],
         ];
 
-        if ($itemsTotal < self::SMALL_CART_BELOW) {
+        if ($store->small_cart_below_paise !== null && $itemsTotal < $store->small_cart_below_paise) {
             $lines[] = [
                 'code' => 'small_cart_fee',
                 'label' => 'Small cart fee',
-                'amount' => self::SMALL_CART_FEE,
+                'amount' => $store->small_cart_fee_paise,
                 'waivedFrom' => null,
-                'info' => 'For orders below '.$this->rupees(self::SMALL_CART_BELOW),
+                'info' => 'For orders below '.$this->rupees($store->small_cart_below_paise),
             ];
         }
 
         $lines[] = [
             'code' => 'handling_fee',
             'label' => 'Handling fee',
-            'amount' => self::HANDLING_FEE,
+            'amount' => $store->handling_fee_paise,
             'waivedFrom' => null,
             'info' => 'Covers packing and store costs',
         ];
@@ -461,7 +476,7 @@ class CartService
         }
 
         $grandTotal = array_sum(array_column($lines, 'amount'));
-        $totalSavings = max(0, $itemsMrp - $itemsTotal) + ($freeDelivery ? self::DELIVERY_FEE : 0) + ($coupon['discount'] ?? 0);
+        $totalSavings = max(0, $itemsMrp - $itemsTotal) + ($freeDelivery ? $store->delivery_fee_paise : 0) + ($coupon['discount'] ?? 0);
 
         return [
             'lines' => $lines,
@@ -473,7 +488,7 @@ class CartService
     }
 
     /** @return array<string, mixed> */
-    private function serializeVariant(Product $product, ProductVariant $variant, Listing $listing): array
+    private function serializeVariant(Product $product, ProductVariant $variant, ?Listing $listing): array
     {
         $quantity = $variant->net_quantity ?? $product->net_quantity;
         $unit = ($variant->net_quantity_unit ?? $product->net_quantity_unit)?->value;
@@ -484,12 +499,12 @@ class CartService
             'label' => NetQuantityUnit::shopperLabel($quantity, $variant->net_quantity_unit ?? $product->net_quantity_unit) ?? '1 piece',
             'netQuantity' => $supportedUnit || $unit === 'count' ? (float) ($quantity ?? 1) : 1,
             'unit' => $supportedUnit ? $unit : 'pc',
-            'mrp' => $listing->mrp,
-            'price' => $listing->selling_price,
-            'discountPercent' => $listing->mrp > 0 ? max(0, (int) round(100 * (1 - $listing->selling_price / $listing->mrp))) : 0,
-            'inStock' => $listing->stock > 0,
-            'maxQty' => $listing->maxPerOrder(),
-            'lowStockQty' => $listing->stock > 0 && $listing->stock <= 3 ? $listing->stock : null,
+            'mrp' => $listing->mrp ?? 0,
+            'price' => $listing->selling_price ?? 0,
+            'discountPercent' => $listing && $listing->mrp > 0 ? max(0, (int) round(100 * (1 - $listing->selling_price / $listing->mrp))) : 0,
+            'inStock' => $listing !== null && $listing->stock > 0,
+            'maxQty' => $listing?->maxPerOrder() ?? 0,
+            'lowStockQty' => $listing && $listing->stock > 0 && $listing->stock <= 3 ? $listing->stock : null,
         ];
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Settlements\Models;
 
+use App\Stores\Tenancy\BelongsToMerchant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -26,6 +27,8 @@ use Illuminate\Support\Carbon;
  */
 class SellerFeeInvoice extends Model
 {
+    use BelongsToMerchant;
+
     /**
      * @var list<string>
      */

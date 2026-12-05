@@ -28,6 +28,8 @@ class AdminPermissions
 
     public const SELLERS_KYC = 'sellers.kyc';
 
+    public const STORES_FEES_MANAGE = 'stores.fees.manage';
+
     public const CATALOG_CATEGORIES = 'catalog.categories';
 
     public const CATALOG_VERTICALS = 'catalog.verticals';
@@ -142,7 +144,7 @@ class AdminPermissions
                 ],
             ],
 
-            'Sellers & KYC' => [
+            'Merchants & KYC' => [
                 self::SELLERS_VIEW => [
                     'label' => 'View Sellers',
                     'description' => 'Browse seller profiles, applications, and store listings.',
@@ -154,6 +156,10 @@ class AdminPermissions
                 self::SELLERS_KYC => [
                     'label' => 'View Sensitive KYC & Financials',
                     'description' => 'Access unmasked PAN, GSTIN, bank numbers, and download KYC files.',
+                ],
+                self::STORES_FEES_MANAGE => [
+                    'label' => 'Manage Store Fees',
+                    'description' => 'Set store delivery, small-cart and handling fees and their thresholds.',
                 ],
             ],
 

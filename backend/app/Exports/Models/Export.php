@@ -4,6 +4,7 @@ namespace App\Exports\Models;
 
 use App\Exports\DTOs\ExportFilters;
 use App\Exports\Enums\ExportStatus;
+use App\Stores\Tenancy\BelongsToMerchant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
@@ -32,6 +33,7 @@ use Illuminate\Support\Carbon;
  */
 class Export extends Model
 {
+    use BelongsToMerchant;
     use HasUlids;
 
     public const REQUESTED_BY_USER = 'user';

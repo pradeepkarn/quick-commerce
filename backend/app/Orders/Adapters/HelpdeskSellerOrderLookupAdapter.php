@@ -5,7 +5,6 @@ namespace App\Orders\Adapters;
 use App\Helpdesk\Contracts\SellerOrderLookupInterface;
 use App\Helpdesk\DTOs\SellerOrderRef;
 use App\Models\CustomerOrder;
-use App\Models\CustomerOrderItem;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -42,26 +41,20 @@ class HelpdeskSellerOrderLookupAdapter implements SellerOrderLookupInterface
 
     public function forOrder(string $orderId): array
     {
-        $order = CustomerOrder::query()->with('items.listing')->find($orderId);
+        $order = CustomerOrder::query()->with('items')->find($orderId);
         if (! $order) {
             return [];
         }
 
-        return array_values($order->items
-            ->map(fn (CustomerOrderItem $item) => (int) $item->listing?->seller_profile_id)
-            ->filter()
-            ->unique()
-            ->sort()
-            ->map(fn (int $sellerId) => $this->toRef($order, $sellerId))
-            ->all());
+        return [$this->toRef($order, $order->merchant_id)];
     }
 
     /** @return Builder<CustomerOrder> */
     private function ordersOf(int $sellerProfileId): Builder
     {
         return CustomerOrder::query()
-            ->with('items.listing')
-            ->whereHas('items.listing', fn (Builder $listing) => $listing->where('seller_profile_id', $sellerProfileId));
+            ->with('items')
+            ->where('merchant_id', $sellerProfileId);
     }
 
     private function toRef(CustomerOrder $order, int $sellerProfileId): SellerOrderRef
@@ -72,7 +65,7 @@ class HelpdeskSellerOrderLookupAdapter implements SellerOrderLookupInterface
             orderId: (string) $order->id,
             orderNumber: $order->order_number,
             placedAt: format_datetime($order->created_at),
-            summary: AppOrderSummary::of($order->items->filter(fn (CustomerOrderItem $item) => (int) $item->listing?->seller_profile_id === $sellerProfileId)),
+            summary: AppOrderSummary::of($order->items),
         );
     }
 }

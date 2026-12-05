@@ -18,7 +18,7 @@ use Livewire\Livewire;
 function declaringSeller(): User
 {
     $user = User::factory()->create();
-    SellerProfile::factory()->create([
+    SellerProfile::factory()->withStore()->create([
         'user_id' => $user->id,
         'status' => SellerStatus::Approved,
         'legal_name' => 'Asha Toys LLP',

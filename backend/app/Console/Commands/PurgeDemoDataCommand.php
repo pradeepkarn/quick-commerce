@@ -38,7 +38,7 @@ class PurgeDemoDataCommand extends Command
         'customer_cart_items', 'customer_carts',
         'product_reviews', 'review_summaries', 'search_documents', 'product_offers', 'product_images', 'listings',
         'product_variants', 'products', 'vertical_attributes', 'verticals', 'categories', 'brands',
-        'seller_documents', 'seller_profile_changes', 'seller_product_declarations', 'listing_price_changes', 'seller_profiles',
+        'seller_documents', 'seller_profile_changes', 'seller_product_declarations', 'listing_price_changes', 'store_staff', 'stores', 'seller_profiles',
         'customer_addresses', 'customer_api_tokens', 'passkeys', 'customer_welcome_tokens', 'password_reset_tokens', 'sessions', 'users',
         'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'admin_activity_logs',
     ];

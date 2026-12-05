@@ -23,7 +23,7 @@ test('kyc documents cannot be viewed by other customers', function () {
 
     $response = $this->actingAs($otherUser)->get(route('seller.documents.show', $document));
 
-    $response->assertForbidden();
+    $response->assertNotFound();
 });
 
 test('document owner can download document', function () {

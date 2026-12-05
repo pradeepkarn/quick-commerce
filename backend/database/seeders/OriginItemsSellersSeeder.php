@@ -4,7 +4,11 @@ namespace Database\Seeders;
 
 use App\Enums\SellerStatus;
 use App\Models\SellerProfile;
+use App\Models\Store;
 use App\Models\User;
+use App\Stores\Services\OpeningHours;
+use App\Stores\Services\StoreProvisioning;
+use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -18,7 +22,11 @@ use Illuminate\Support\Str;
  */
 class OriginItemsSellersSeeder extends Seeder
 {
-    public function run(): void
+    public const FARIDABAD_STORE = '01J00000000000000000000001';
+
+    public const NOIDA_STORE = '01J00000000000000000000002';
+
+    public function run(StoreProvisioning $stores): void
     {
         $sellers = [
             [
@@ -27,6 +35,8 @@ class OriginItemsSellersSeeder extends Seeder
                 'description' => 'Wooden and educational toys under the Khilauna brand.',
                 'phone' => '8825137323',
                 'email' => 'origin-items@seller.invalid',
+                'store_id' => self::FARIDABAD_STORE,
+                'location' => ['address_line1' => 'Ajay Nagar, Ismailpur', 'city' => 'Faridabad', 'state' => 'Haryana', 'postal_code' => '121003', 'lat' => 28.4089, 'lng' => 77.3178],
             ],
             [
                 'store_slug' => 'giftkidukan',
@@ -34,23 +44,22 @@ class OriginItemsSellersSeeder extends Seeder
                 'description' => 'Groceries, daily essentials and home goods.',
                 'phone' => '7011015205',
                 'email' => 'giftkidukan@seller.invalid',
+                'store_id' => self::NOIDA_STORE,
+                'location' => ['address_line1' => 'Sector 18', 'city' => 'Noida', 'state' => 'Uttar Pradesh', 'postal_code' => '201301', 'lat' => 28.5355, 'lng' => 77.3910],
             ],
         ];
 
         foreach ($sellers as $seller) {
-            if (SellerProfile::query()->where('store_slug', $seller['store_slug'])->exists()) {
-                continue;
-            }
-
-            $user = User::firstOrCreate(['email' => $seller['email']], [
+            $merchant = SellerProfile::query()->where('store_slug', $seller['store_slug'])->first();
+            $user = $merchant === null ? User::firstOrCreate(['email' => $seller['email']], [
                 'name' => $seller['store_name'],
                 // Unusable until an admin sets the real email and the seller resets the password
                 'password' => Hash::make(Str::random(40)),
                 'email_verified_at' => now(),
                 'is_active' => true,
-            ]);
+            ]) : $merchant->user;
 
-            SellerProfile::create([
+            $merchant ??= SellerProfile::create([
                 'user_id' => $user->id,
                 'store_name' => $seller['store_name'],
                 'store_slug' => $seller['store_slug'],
@@ -76,6 +85,17 @@ class OriginItemsSellersSeeder extends Seeder
                 'approved_at' => now(),
                 'reviewed_at' => now(),
             ]);
+
+            if ($merchant->status === SellerStatus::Approved
+                && ! Store::withoutGlobalScope(MerchantScope::class)->whereKey($seller['store_id'])->exists()) {
+                $stores->create($merchant, $seller['location'] + [
+                    'name' => $seller['store_name'],
+                    'delivery_radius_m' => 3500,
+                    'avg_prep_minutes' => 5,
+                    'opening_hours' => OpeningHours::fromForm(array_fill_keys(OpeningHours::DAYS, '06:00-01:00')),
+                    'is_open' => true,
+                ], $seller['store_id']);
+            }
         }
     }
 }

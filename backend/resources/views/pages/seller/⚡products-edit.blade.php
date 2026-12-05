@@ -7,6 +7,7 @@ use App\Enums\ListingStatus;
 use App\Enums\NetQuantityUnit;
 use App\Enums\ProductImageStatus;
 use App\Enums\ProductQcStatus;
+use App\Enums\VariantQcStatus;
 use App\Models\Brand;
 use App\Models\Listing;
 use App\Models\Product;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -28,6 +30,7 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
     use WithFileUploads;
 
     public Product $product;
+    #[Locked]
     public bool $isCreator = false;
 
     // Content fields (only editable by creator)
@@ -65,16 +68,18 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
             return;
         }
 
-        // Drafts are finished in the wizard, which runs the checks before QC; other sellers' drafts are not theirs to see
+        $this->isCreator = ($product->created_by === $seller->id);
+        abort_unless($this->isCreator || $product->qc_status === ProductQcStatus::Approved, 404);
+
+        // Drafts are finished in the wizard, which runs the checks before QC.
         if ($product->qc_status === ProductQcStatus::Draft) {
-            abort_unless($product->created_by === $seller->id, 404);
             $this->redirect(route('seller.products.create', ['draft' => $product->id]), navigate: true);
 
             return;
         }
 
-        $this->product = $product->load(['vertical.attributes', 'brand', 'variants.listings', 'images']);
-        $this->isCreator = ($this->product->created_by === $seller->id);
+        $this->product = $product;
+        $this->loadVisibleCatalog();
 
         $this->title = $product->title;
         $this->description = $product->description ?? '';
@@ -83,7 +88,7 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
         $this->brand_id = $product->brand_id;
 
         // Declarations awaiting QC show their pending value, so the creator sees what they submitted
-        $pending = (array) $product->pending_changes;
+        $pending = $this->isCreator ? (array) $product->pending_changes : [];
         $netQuantity = $pending['net_quantity'] ?? $product->net_quantity;
         $this->generic_name = (string) ($pending['generic_name'] ?? $product->generic_name ?? '');
         $this->net_quantity = $netQuantity !== null ? rtrim(rtrim(number_format((float) $netQuantity, 3, '.', ''), '0'), '.') : '';
@@ -94,6 +99,24 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
         // Load seller's listings for this product's variants
         $this->loadSellerListings($seller->id);
         $this->loadPacking();
+    }
+
+    public function hydrate(): void
+    {
+        $this->isCreator = $this->product->created_by === Auth::user()?->sellerProfile?->id;
+        abort_unless($this->isCreator || $this->product->qc_status === ProductQcStatus::Approved, 404);
+        $this->loadVisibleCatalog();
+    }
+
+    private function loadVisibleCatalog(): void
+    {
+        $relations = ['vertical.attributes', 'brand', 'variants.listings', 'images'];
+        if (! $this->isCreator) {
+            $relations['variants'] = fn ($variants) => $variants->where('qc_status', VariantQcStatus::Approved);
+            $relations['images'] = fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]);
+        }
+
+        $this->product->load($relations);
     }
 
     protected function loadPacking(): void
@@ -264,6 +287,7 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
             ->each(fn (Listing $listing) => $pricer->remember($listing, (int) ($oldPrices[$listing->id] ?? $listing->selling_price), Auth::id()));
 
         $this->product->refresh();
+        $this->loadVisibleCatalog();
         $this->loadSellerListings($seller->id);
         session()->flash('status', 'Your pricing, stock, and offer details updated successfully.');
         if ($missingBox) {
@@ -291,6 +315,7 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
             $result = $syncService->removeVariant($this->product, $seller, $variantId, Auth::user());
 
             $this->product->refresh();
+            $this->loadVisibleCatalog();
             $this->loadSellerListings($seller->id);
             session()->flash('status', $result['message']);
         } catch (\DomainException $e) {
@@ -399,6 +424,7 @@ new #[Layout('layouts.seller')] #[Title('Edit Product')] class extends Component
 
     public function removeImage(int $imageId): void
     {
+        abort_unless($this->isCreator, 403);
         $image = ProductImage::where('product_id', $this->product->id)->findOrFail($imageId);
 
         if ($this->product->qc_status === ProductQcStatus::Approved) {

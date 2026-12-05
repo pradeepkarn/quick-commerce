@@ -15,8 +15,8 @@ use App\Models\ProductImage;
 use App\Search\Contracts\ProductSearchInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Exceptions\HttpResponseException;
-use Illuminate\Http\Request;
 use Illuminate\Pagination\Cursor;
+use Illuminate\Support\Collection;
 
 class CatalogQueryService
 {
@@ -24,36 +24,31 @@ class CatalogQueryService
         private readonly ProductSearchInterface $search,
     ) {}
 
-    public function requireStore(Request $request): void
-    {
-        if (! filled($request->header('X-Store-Id'))) {
-            $this->abortInvalid(['X-Store-Id' => ['Select a delivery store.']]);
-        }
-    }
-
     /** @return list<array<string, mixed>> */
-    public function categoryTree(): array
+    public function categoryTree(string $storeId): array
     {
         $categories = Category::query()->where('is_active', true)
             ->orderBy('sort_order')->orderBy('name')->orderBy('id')->get()->groupBy('parent_id');
+        $available = $this->catalog($storeId)->join('verticals as store_vertical', 'products.vertical_id', '=', 'store_vertical.id')
+            ->toBase()->select('store_vertical.category_id')->distinct()->pluck('store_vertical.category_id')->flip();
 
-        $branch = function (int|string $parentId) use (&$branch, $categories): array {
-            return array_values(collect($categories->get($parentId, []))->map(fn (Category $category) => [
+        $branch = function (int|string $parentId) use (&$branch, $categories, $available): array {
+            return collect($categories->get($parentId, []))->map(fn (Category $category) => [
                 'id' => (string) $category->id,
                 'name' => $category->name,
                 'image' => $this->image(null, null, $category->name),
                 'children' => $branch($category->id),
-            ])->all());
+            ])->filter(fn (array $category) => $available->has((int) $category['id']) || $category['children'] !== [])->values()->all();
         };
 
-        return $branch('');
+        return array_values($branch(''));
     }
 
     /**
      * @param  array<string, mixed>  $queryParams
      * @return array<string, mixed>
      */
-    public function categoryProducts(string $id, array $queryParams): array
+    public function categoryProducts(string $storeId, string $id, array $queryParams): array
     {
         $categories = Category::query()->get()->keyBy('id');
         $category = ctype_digit($id) ? $categories->get((int) $id) : null;
@@ -82,10 +77,11 @@ class CatalogQueryService
             }
         }
 
-        $query = $this->catalog()->whereHas('vertical', fn (Builder $vertical) => $vertical->whereIn('category_id', $ids));
+        $query = $this->catalog($storeId)->whereHas('vertical', fn (Builder $vertical) => $vertical->whereIn('category_id', $ids));
 
         return $this->productPage(
             $query,
+            $storeId,
             (string) ($queryParams['sort'] ?? 'relevance'),
             is_string($queryParams['cursor'] ?? null) ? $queryParams['cursor'] : null,
         );
@@ -95,32 +91,36 @@ class CatalogQueryService
      * @param  array<string, mixed>  $queryParams
      * @return array<string, mixed>
      */
-    public function searchProducts(array $queryParams): array
+    public function searchProducts(string $storeId, array $queryParams): array
     {
-        $ids = array_values($this->search->search(trim((string) $queryParams['q']))->productIds);
-        $query = $this->catalog()->whereIntegerInRaw('products.id', $ids);
+        $ids = array_values($this->search->search(trim((string) $queryParams['q']), $this->catalogIds($storeId))->productIds);
         $sort = (string) ($queryParams['sort'] ?? 'relevance');
-        $ranked = $ids !== [] && $sort === 'relevance';
-        if ($ranked) {
-            $query->selectRaw($this->searchRank($ids).' as search_rank');
+        $encoded = is_string($queryParams['cursor'] ?? null) ? $queryParams['cursor'] : null;
+        if ($sort !== 'relevance') {
+            return $this->productPage($this->catalog($storeId)->whereIntegerInRaw('products.id', $ids), $storeId, $sort, $encoded);
         }
 
-        return $this->productPage(
-            $query,
-            $sort,
-            is_string($queryParams['cursor'] ?? null) ? $queryParams['cursor'] : null,
-            ranked: $ranked,
-        );
+        $cursor = $this->storeCursor($encoded, $storeId);
+        $after = $cursor?->toArray()['after'] ?? null;
+        $position = is_int($after) ? array_search($after, $ids, true) : false;
+        if ($cursor && $position === false) {
+            $this->abortInvalid(['cursor' => ['Invalid pagination cursor.']]);
+        }
+        $page = array_slice($ids, $position === false ? 0 : $position + 1, 25);
+        $pageIds = array_slice($page, 0, 24);
+
+        return [
+            'data' => $this->rankedProducts($storeId, $pageIds)->map(fn (Product $product) => $this->card($product))->values()->all(),
+            'nextCursor' => count($page) > 24 ? (new Cursor(['after' => $pageIds[23], 'store_cursor' => $storeId]))->encode() : null,
+        ];
     }
 
     /** @return array{terms: list<string>, products: list<array<string, mixed>>} */
-    public function suggestions(string $rawTerm): array
+    public function suggestions(string $storeId, string $rawTerm): array
     {
         $term = trim($rawTerm);
-        $ids = $term === '' ? [] : array_values($this->search->search($term)->productIds);
-        $products = $ids === []
-            ? collect()
-            : $this->catalog()->whereIntegerInRaw('products.id', $ids)->orderByRaw($this->searchRank($ids))->limit(6)->get();
+        $ids = $term === '' ? [] : array_values($this->search->search($term, $this->catalogIds($storeId))->productIds);
+        $products = $this->rankedProducts($storeId, array_slice($ids, 0, 6));
 
         return [
             'terms' => array_values($products->pluck('title')->unique()->map(fn ($t): string => (string) $t)->all()),
@@ -129,14 +129,14 @@ class CatalogQueryService
     }
 
     /** @return array{sections: list<array<string, mixed>>} */
-    public function home(): array
+    public function home(string $storeId): array
     {
         $sections = [];
-        $categories = $this->categoryTree();
+        $categories = $this->categoryTree($storeId);
         if ($categories !== []) {
             $sections[] = ['type' => 'categoryGrid', 'id' => 'categories', 'title' => 'Shop by category', 'categories' => $categories];
         }
-        $products = $this->catalog()->orderByDesc('id')->limit(12)->get();
+        $products = $this->catalog($storeId)->orderByDesc('products.id')->limit(12)->get();
         if ($products->isNotEmpty()) {
             $sections[] = [
                 'type' => 'productRail',
@@ -149,9 +149,9 @@ class CatalogQueryService
 
         foreach ($categories as $topCategory) {
             $descendantIds = $this->collectCategoryIds($topCategory);
-            $railProducts = $this->catalog()
+            $railProducts = $this->catalog($storeId)
                 ->whereHas('vertical', fn (Builder $vertical) => $vertical->whereIn('category_id', $descendantIds))
-                ->orderByDesc('id')
+                ->orderByDesc('products.id')
                 ->limit(10)
                 ->get();
 
@@ -170,14 +170,15 @@ class CatalogQueryService
     }
 
     /** @return array<string, mixed> */
-    public function collection(string $id, ?string $encodedCursor): array
+    public function collection(string $storeId, string $id, ?string $encodedCursor): array
     {
         if ($id !== 'new-arrivals') {
             $this->abortNotFound('Collection not found.');
         }
 
         return $this->productPage(
-            $this->catalog(),
+            $this->catalog($storeId),
+            $storeId,
             'newest',
             $encodedCursor,
             header: ['id' => $id, 'title' => 'New arrivals', 'banner' => null],
@@ -185,10 +186,10 @@ class CatalogQueryService
     }
 
     /** @return array<string, mixed> */
-    public function product(string $id): array
+    public function product(string $storeId, string $id): array
     {
         $product = ctype_digit($id)
-            ? $this->catalog()->with(['brand', 'vertical', 'buyBoxListing.sellerProfile'])->find((int) $id)
+            ? $this->catalog($storeId)->with(['brand', 'vertical', 'storeListing.sellerProfile'])->find((int) $id)
             : null;
 
         if ($product === null) {
@@ -206,9 +207,8 @@ class CatalogQueryService
         }
 
         /** @var Listing $buyBox */
-        $buyBox = $product->buyBoxListing;
-        $offers = $this->publishedOffers(Listing::query())
-            ->where('seller_profile_id', $buyBox->seller_profile_id)
+        $buyBox = $product->storeListing;
+        $offers = $this->publishedOffers(Listing::query(), $storeId)
             ->whereHas('variant', fn (Builder $variant) => $variant->where('product_id', $product->id)->where('qc_status', VariantQcStatus::Approved))
             ->with('variant')->orderByRaw('case when stock > 0 then 0 else 1 end')
             ->orderBy('selling_price')->orderBy('id')->get();
@@ -225,9 +225,9 @@ class CatalogQueryService
                 'FSSAI licence' => $declaration?->fssai_licence,
             ])->filter(fn ($value) => is_scalar($value) && $value !== '')
             ->map(fn ($value, $label) => ['label' => $label, 'value' => is_bool($value) ? ($value ? 'Yes' : 'No') : (string) $value])->values()->all();
-        $similar = $this->catalog()->whereKeyNot($product->id)
+        $similar = $this->catalog($storeId)->whereKeyNot($product->id)
             ->whereHas('vertical', fn (Builder $vertical) => $vertical->where('category_id', $categoryId))
-            ->orderByDesc('id')->limit(8)->get()->map(fn (Product $item) => $this->card($item))->values()->all();
+            ->orderByDesc('products.id')->limit(8)->get()->map(fn (Product $item) => $this->card($item))->values()->all();
 
         return [
             'id' => (string) $product->id,
@@ -258,15 +258,25 @@ class CatalogQueryService
         return $ids;
     }
 
-    /** @param list<int> $ids */
-    private function searchRank(array $ids): string
+    /**
+     * @param  list<int>  $ids
+     * @return Collection<int, Product>
+     */
+    private function rankedProducts(string $storeId, array $ids): Collection
     {
-        $cases = [];
-        foreach ($ids as $rank => $id) {
-            $cases[] = 'when '.(int) $id.' then '.(int) $rank;
+        $products = $this->catalog($storeId)->whereIntegerInRaw('products.id', $ids)->get()->keyBy('id');
+
+        return collect($ids)->map(fn (int $id) => $products->get($id))->filter()->values();
+    }
+
+    private function storeCursor(?string $encoded, string $storeId): ?Cursor
+    {
+        $cursor = $encoded !== null && strlen($encoded) <= 512 ? Cursor::fromEncoded($encoded) : null;
+        if ($encoded !== null && (! $cursor || ($cursor->toArray()['store_cursor'] ?? null) !== $storeId)) {
+            $this->abortInvalid(['cursor' => ['Invalid pagination cursor.']]);
         }
 
-        return '(case products.id '.implode(' ', $cases).' else '.count($ids).' end)';
+        return $cursor;
     }
 
     /**
@@ -274,56 +284,66 @@ class CatalogQueryService
      * @param  array<string, mixed>|null  $header
      * @return array<string, mixed>
      */
-    private function productPage(Builder $query, string $sort, ?string $encoded, bool $ranked = false, ?array $header = null): array
+    private function productPage(Builder $query, string $storeId, string $sort, ?string $encoded, ?array $header = null): array
     {
         $effectiveSort = $header === null ? $sort : 'newest';
         $sortColumn = match ($effectiveSort) {
-            'price_asc', 'price_desc' => 'min_price',
-            'discount' => 'discount_percent',
-            default => $ranked ? 'search_rank' : 'id',
+            'price_asc', 'price_desc' => 'store_price',
+            'discount' => 'store_discount',
+            default => 'products.id',
         };
-        $cursor = is_string($encoded) && strlen($encoded) <= 512 ? Cursor::fromEncoded($encoded) : null;
-        if ($encoded !== null && (! $cursor || ! is_numeric($cursor->toArray()[$sortColumn] ?? null) || ! is_numeric($cursor->toArray()['id'] ?? null))) {
+        $cursor = $this->storeCursor($encoded, $storeId);
+        if ($cursor && (! is_numeric($cursor->toArray()[$sortColumn] ?? null) || ! is_numeric($cursor->toArray()['products.id'] ?? null))) {
             $this->abortInvalid(['cursor' => ['Invalid pagination cursor.']]);
         }
 
-        if ($ranked) {
-            $query->orderBy('search_rank');
-        } elseif ($sortColumn !== 'id') {
-            $query->whereNotNull($sortColumn)->orderBy($sortColumn, $effectiveSort === 'price_asc' ? 'asc' : 'desc');
+        if ($sortColumn !== 'products.id') {
+            $query->orderBy($sortColumn, $effectiveSort === 'price_asc' ? 'asc' : 'desc');
         }
-        $page = $query->orderByDesc('id')->cursorPaginate(24, ['*'], 'cursor', $cursor);
+        $page = $query->orderByDesc('products.id')->cursorPaginate(24, ['*'], 'cursor', $cursor);
+        $next = $page->nextCursor();
 
         return [
             'data' => $page->getCollection()->map(fn (Product $product) => $this->card($product))->values()->all(),
-            'nextCursor' => $page->nextCursor()?->encode(),
+            'nextCursor' => $next ? (new Cursor([$sortColumn => $next->parameter($sortColumn), 'products.id' => $next->parameter('products.id'), 'store_cursor' => $storeId]))->encode() : null,
             ...($header === null ? [] : ['header' => $header]),
         ];
     }
 
     /** @return Builder<Product> */
-    private function catalog(): Builder
+    private function catalog(string $storeId): Builder
     {
-        return Product::query()->where('qc_status', ProductQcStatus::Approved)
+        $winner = $this->publishedOffers(Listing::query(), $storeId)
+            ->select('listings.id')
+            ->whereHas('variant', fn ($variant) => $variant->whereColumn('product_variants.product_id', 'products.id'))
+            ->orderByRaw('case when listings.stock > 0 then 0 else 1 end')->orderBy('listings.selling_price')->orderBy('listings.id')->limit(1);
+
+        return Product::query()->select('products.*', 'store_offer.id as store_listing_id', 'store_offer.selling_price as store_price')
+            ->selectRaw('case when store_offer.mrp > 0 then round(100.0 * (store_offer.mrp - store_offer.selling_price) / store_offer.mrp) else 0 end as store_discount')
+            ->join('listings as store_offer', fn ($join) => $join->where('store_offer.id', '=', $winner))
+            ->where('products.qc_status', ProductQcStatus::Approved)
             ->whereHas('vertical', fn (Builder $vertical) => $vertical->where('is_active', true)
                 ->whereHas('category', fn (Builder $category) => $category->where('is_active', true)))
-            ->whereHas('buyBoxListing', fn (Builder $listing) => $listing->where('status', ListingStatus::Active)->declarationsMet()
-                ->whereHas('sellerProfile', fn (Builder $seller) => $seller->where('status', SellerStatus::Approved))
-                ->whereHas('variant', fn (Builder $variant) => $variant->where('qc_status', VariantQcStatus::Approved)))
-            ->with(['buyBoxListing.variant', 'images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove])])
+            ->with(['storeListing.variant', 'images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove])])
             ->withCount(['variants' => fn (Builder $variant) => $variant->where('qc_status', VariantQcStatus::Approved)
-                ->whereHas('listings', fn (Builder $listing) => $listing->where('status', ListingStatus::Active)->declarationsMet()
-                    ->whereHas('sellerProfile', fn (Builder $seller) => $seller->where('status', SellerStatus::Approved))
-                    ->where('seller_profile_id', Listing::query()->select('seller_profile_id')->whereColumn('listings.id', 'products.buy_box_listing_id')))]);
+                ->whereExists($this->publishedOffers(Listing::query(), $storeId)->select('listings.id')
+                    ->whereColumn('listings.product_variant_id', 'product_variants.id')->toBase())]);
+    }
+
+    /** @return list<int> */
+    private function catalogIds(string $storeId): array
+    {
+        return array_values($this->catalog($storeId)->toBase()->select('products.id')->pluck('products.id')->map(fn ($id) => (int) $id)->all());
     }
 
     /**
      * @param  Builder<Listing>  $query
      * @return Builder<Listing>
      */
-    private function publishedOffers(Builder $query): Builder
+    private function publishedOffers(Builder $query, string $storeId): Builder
     {
-        return $query->where('status', ListingStatus::Active)->declarationsMet()
+        return $query->where('store_id', $storeId)->where('status', ListingStatus::Active)->declarationsMet()
+            ->whereHas('variant', fn ($variant) => $variant->where('qc_status', VariantQcStatus::Approved))
             ->whereHas('sellerProfile', fn (Builder $seller) => $seller->where('status', SellerStatus::Approved));
     }
 
@@ -331,7 +351,7 @@ class CatalogQueryService
     private function card(Product $product): array
     {
         /** @var Listing $listing */
-        $listing = $product->buyBoxListing;
+        $listing = $product->storeListing;
         /** @var ProductImage|null $photo */
         $photo = $product->images->firstWhere('is_primary', true) ?? $product->images->first();
 

@@ -1,8 +1,12 @@
 <?php
 
+use App\Coupons\Enums\CouponStatus;
+use App\Coupons\Enums\DiscountType;
+use App\Coupons\Models\Coupon;
 use App\Models\Admin;
 use App\Models\CustomerOrder;
 use App\Models\CustomerOrderCreditNote;
+use App\Models\CustomerOrderInvoice;
 use App\Models\CustomerOrderRefund;
 use App\Models\CustomerOrderTransaction;
 use App\Models\Rider;
@@ -11,7 +15,9 @@ use App\Orders\Services\AppOrderItemRefunds;
 use App\Payments\Models\PaymentSetting;
 use App\Payments\Services\PaymentSettingsService;
 use App\Services\CustomerApiTokenService;
+use App\Settlements\Contracts\PayoutServiceInterface;
 use App\Settlements\Contracts\SellerLedgerServiceInterface;
+use App\Settlements\DTOs\PayoutBatchCreateInput;
 use App\Settlements\Enums\LedgerEntryType;
 use App\Settlements\Enums\PayoutStatus;
 use App\Settlements\Models\SellerLedgerEntry;
@@ -22,6 +28,7 @@ use App\Settlements\Services\FeeInvoiceService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\FeeScheduleSeeder;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
@@ -62,16 +69,20 @@ beforeEach(function () {
     // ₹80 a piece, two in the cart
     $this->product = makeSearchableProduct(['selling_price' => 8000, 'mrp' => 9000]);
     $this->seller = $this->product->variants()->first()->listings()->first()->sellerProfile;
-    $this->customerApi = fn () => $this->withToken($this->customerToken)->withHeader('X-Store-Id', 'store-1');
-    $this->riderApi = fn () => $this->withToken($this->riderToken)->withHeader('X-Store-Id', 'store-1');
+    $this->customerApi = fn () => $this->withToken($this->customerToken)->withHeader('X-Store-Id', $this->product->variants()->firstOrFail()->listings()->firstOrFail()->store_id);
+    $this->riderApi = fn () => $this->withToken($this->riderToken)->withHeader('X-Store-Id', $this->product->variants()->firstOrFail()->listings()->firstOrFail()->store_id);
     $this->admin = Admin::factory()->superAdmin()->create();
 });
 
 /** Two units ordered in the app, paid by COD or online, and delivered by the rider. */
-function refundTestDeliveredOrder($test, string $method = 'cod'): CustomerOrder
+function refundTestDeliveredOrder($test, string $method = 'cod', ?string $coupon = null): CustomerOrder
 {
     $variantId = $test->product->variants()->first()->id;
     ($test->customerApi)()->putJson("/api/v1/customer/cart/items/{$variantId}", ['qty' => 2])->assertOk();
+    if ($coupon !== null) {
+        ($test->customerApi)()->postJson('/api/v1/customer/cart/coupon', ['code' => $coupon])->assertOk();
+        ($test->customerApi)()->putJson('/api/v1/customer/cart/tip', ['tip' => 2000])->assertOk();
+    }
     $addressId = ($test->customerApi)()->postJson('/api/v1/customer/addresses', [
         'label' => 'home', 'houseDetails' => '4, Lake View', 'area' => 'Sector 21', 'city' => 'Noida', 'state' => 'Uttar Pradesh',
         'postalCode' => '201301', 'location' => ['lat' => 28.57, 'lng' => 77.32], 'receiverName' => 'Anita', 'receiverPhone' => '9876533333',
@@ -112,6 +123,42 @@ function expectedReversal(string $settlementKey, int $unitsBefore, int $units, i
     return -(int) SellerLedgerEntry::where('seller_order_id', $settlementKey)->where('source_key', 'like', 'settlement:%')->get()
         ->sum(fn (SellerLedgerEntry $e) => $scale((int) $e->amount, $unitsBefore + $units) - $scale((int) $e->amount, $unitsBefore));
 }
+
+test('single merchant money matches the pre-store golden fixture', function (string $method) {
+    $this->travelTo(CarbonImmutable::parse('2026-12-04 06:30:00 UTC'));
+    config(['settlements.minimum_payout_amount_paise' => 1]);
+    $this->seller->update(['pickup_state' => 'Maharashtra', 'bank_updated_at' => null, 'pan' => 'AAAAA0000A']);
+    Coupon::create([
+        'code' => 'GOLDEN', 'name' => 'Golden coupon', 'status' => CouponStatus::Active,
+        'discount_type' => DiscountType::Fixed, 'discount_value' => 2000, 'min_order_amount' => 0,
+    ]);
+
+    $order = refundTestDeliveredOrder($this, $method, 'GOLDEN');
+    app(AppOrderItemRefunds::class)->refund($order, [$order->items->firstOrFail()->id => 1], 'missing_item', null, null);
+    $this->travel(31)->hours();
+    Artisan::call('settlements:release');
+    app(PayoutServiceInterface::class)->createWeeklyPayoutBatch(new PayoutBatchCreateInput(CarbonImmutable::now()));
+
+    $snapshot = [
+        'bill' => collect($order->bill_snapshot['lines'])->pluck('amount', 'code')->all(),
+        'total' => $order->grand_total,
+        'invoices' => CustomerOrderInvoice::orderBy('kind')->get()->map(fn ($invoice) => $invoice->only([
+            'kind', 'invoice_number', 'taxable_total', 'gst_total', 'total', 'inter_state', 'lines',
+        ]))->all(),
+        'refund' => CustomerOrderRefund::sole()->amount,
+        'refund_transaction' => CustomerOrderTransaction::where('type', 'refund')->sole()->only(['amount', 'gateway', 'status']),
+        'credit_note' => CustomerOrderCreditNote::sole()->only(['credit_note_number', 'taxable_total', 'gst_total', 'total']),
+        'settlement' => SellerOrderSettlement::sole()->only(['gross_amount', 'total_deductions', 'net_payout', 'claimable_credits']),
+        'ledger' => SellerLedgerEntry::orderBy('id')->get()->map(fn ($row) => [$row->type->value, $row->amount])->all(),
+        'payout' => SellerPayout::sole()->only(['gross_settlement_amount', 'carried_balance_deduction', 'net_amount']),
+    ];
+    foreach ($snapshot['invoices'] as &$invoice) {
+        $invoice['lines'] = array_map(fn (array $line) => array_intersect_key($line, array_flip(['qty', 'code', 'rate', 'total', 'taxable', 'gst'])), $invoice['lines']);
+    }
+    unset($invoice);
+    expect(json_encode($snapshot, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n")
+        ->toBe(file_get_contents(__DIR__.'/../../Fixtures/store-money-'.$method.'.json'));
+})->with(['cod', 'upi']);
 
 test('a COD order: one missing unit is refunded by hand, comes off the seller and gets a credit note', function () {
     $order = refundTestDeliveredOrder($this);

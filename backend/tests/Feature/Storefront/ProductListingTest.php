@@ -55,7 +55,7 @@ test('buy box calculation prefers cheapest in-stock listing over cheaper out-of-
     ]);
 
     // Listing 1: Cheaper but OUT OF STOCK (₹800, stock 0)
-    $listingOos = Listing::create([
+    $listingOos = testListing([
         'seller_profile_id' => $seller1->id,
         'product_variant_id' => $variant->id,
         'sku' => 'SKU-CHEAP-OOS',
@@ -66,7 +66,7 @@ test('buy box calculation prefers cheapest in-stock listing over cheaper out-of-
     ]);
 
     // Listing 2: More expensive but IN STOCK (₹1,200, stock 5)
-    $listingInStock = Listing::create([
+    $listingInStock = testListing([
         'seller_profile_id' => $seller2->id,
         'product_variant_id' => $variant->id,
         'sku' => 'SKU-EXP-INSTOCK',

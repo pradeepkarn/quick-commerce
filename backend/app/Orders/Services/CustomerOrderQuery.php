@@ -89,7 +89,7 @@ class CustomerOrderQuery
             'status' => $order->status,
             'statusLabel' => OrderStateMachine::label((string) $order->status),
             'etaMinutes' => $eta,
-            'store' => ['lat' => 28.5672, 'lng' => 77.3210],
+            'store' => $order->store_snapshot['location'],
             'destination' => ['lat' => (float) $dest['lat'], 'lng' => (float) $dest['lng']],
             'rider' => $rider,
         ];

@@ -34,7 +34,7 @@ beforeEach(function () {
     $this->token = app(CustomerApiTokenService::class)->issue($this->customer, 'Test phone')['plain'];
     $this->product = makeSearchableProduct(['selling_price' => 25000, 'mrp' => 30000, 'stock' => 10]);
     $this->variantId = $this->product->variants()->first()->id;
-    $this->api = fn () => $this->withToken($this->token)->withHeader('X-Store-Id', 'store-1');
+    $this->api = fn () => $this->withToken($this->token)->withHeader('X-Store-Id', $this->product->variants()->firstOrFail()->listings()->firstOrFail()->store_id);
 
     $this->coupon = Coupon::create([
         'code' => 'FIFTY', 'name' => '₹50 off', 'description' => 'On orders of ₹300 or more', 'status' => CouponStatus::Active,

@@ -27,7 +27,7 @@ class SettlementsSellerOrderReferenceAdapter implements SellerOrderReferenceLook
         }
 
         $orderIds = array_values(array_unique(array_column($parts, 0)));
-        $orders = CustomerOrder::query()->whereIn('id', $orderIds)->get(['id', 'order_number', 'created_at', 'delivered_at'])->keyBy('id');
+        $orders = CustomerOrder::query()->whereIn('id', $orderIds)->get(['id', 'merchant_id', 'order_number', 'created_at', 'delivered_at'])->keyBy('id');
         $invoices = CustomerOrderInvoice::query()
             ->whereIn('customer_order_id', $orderIds)
             ->where('kind', CustomerOrderInvoice::KIND_GOODS)
@@ -37,7 +37,7 @@ class SettlementsSellerOrderReferenceAdapter implements SellerOrderReferenceLook
         $refs = [];
         foreach ($parts as $key => [$orderId, $sellerId]) {
             $order = $orders->get($orderId);
-            if ($order === null) {
+            if ($order === null || $order->merchant_id !== $sellerId) {
                 continue;
             }
             $refs[$key] = new SellerOrderReferenceDto(

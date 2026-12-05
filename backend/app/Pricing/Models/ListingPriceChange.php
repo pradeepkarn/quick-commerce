@@ -2,6 +2,7 @@
 
 namespace App\Pricing\Models;
 
+use App\Stores\Tenancy\BelongsToMerchant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -21,6 +22,8 @@ use Illuminate\Support\Carbon;
  */
 class ListingPriceChange extends Model
 {
+    use BelongsToMerchant;
+
     public const SELLER = 'seller';
 
     public const SYSTEM = 'system';

@@ -9,7 +9,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-new #[Layout('layouts.admin')] #[Title('Seller Applications')] class extends Component {
+new #[Layout('layouts.admin')] #[Title('Merchant Applications')] class extends Component {
     use WithPagination;
 
     public string $search = '';
@@ -54,8 +54,8 @@ new #[Layout('layouts.admin')] #[Title('Seller Applications')] class extends Com
 <div class="space-y-6">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-            <h2 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Seller Applications</h2>
-            <p class="text-sm text-zinc-500 dark:text-zinc-400">Review onboarding applications, manage KYC, and oversee seller statuses.</p>
+            <h2 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Merchant Applications</h2>
+            <p class="text-sm text-zinc-500 dark:text-zinc-400">Review onboarding applications, manage KYC, and oversee merchant statuses.</p>
         </div>
 
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -74,7 +74,7 @@ new #[Layout('layouts.admin')] #[Title('Seller Applications')] class extends Com
             <div class="relative w-full sm:w-64">
                 <input wire:model.live.debounce.300ms="search"
                        type="text"
-                       placeholder="Search stores or sellers..."
+                       placeholder="Search merchants..."
                        class="w-full rounded-lg border border-zinc-300 bg-white py-2 pl-9 pr-3 text-sm text-zinc-900 placeholder-zinc-400 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white dark:placeholder-zinc-500" />
                 <svg class="pointer-events-none absolute left-3 top-2.5 size-4 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
@@ -156,7 +156,7 @@ new #[Layout('layouts.admin')] #[Title('Seller Applications')] class extends Com
                     @empty
                         <tr>
                             <td colspan="5" class="px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                                No seller applications found matching the criteria.
+                                No merchant applications found matching the criteria.
                             </td>
                         </tr>
                     @endforelse

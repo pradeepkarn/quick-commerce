@@ -52,6 +52,8 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $details_edit_until Until when the seller may change their business details
  * @property int|null $details_edit_allowed_by Admin who allowed it
  * @property string|null $legal_name Registered business name shown to customers
+ * @property string|null $fssai_licence
+ * @property array<string, mixed>|null $branding
  * @property CarbonImmutable|null $declaration_accepted_at When the seller declared their details true
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -99,6 +101,8 @@ class SellerProfile extends Model
         'reviewed_by_admin_id',
         'bank_updated_at',
         'legal_name',
+        'fssai_licence',
+        'branding',
         'declaration_accepted_at',
         'details_edit_until',
         'details_edit_allowed_by',
@@ -117,6 +121,7 @@ class SellerProfile extends Model
             'gstin' => 'encrypted',
             'bank_account_number' => 'encrypted',
             'status' => SellerStatus::class,
+            'branding' => 'array',
             'current_step' => 'integer',
             'submitted_at' => 'datetime',
             'approved_at' => 'datetime',
@@ -352,6 +357,12 @@ class SellerProfile extends Model
         return $this->hasMany(Listing::class);
     }
 
+    /** @return HasMany<Store, $this> */
+    public function stores(): HasMany
+    {
+        return $this->hasMany(Store::class, 'merchant_id');
+    }
+
     /**
      * The app orders with this seller's listings.
      *
@@ -359,7 +370,7 @@ class SellerProfile extends Model
      */
     public function sellerOrders(): Builder
     {
-        return CustomerOrder::query()->whereHas('items.listing', fn (Builder $listing) => $listing->where('seller_profile_id', $this->id));
+        return CustomerOrder::query()->where('merchant_id', $this->id);
     }
 
     /**
@@ -389,6 +400,9 @@ class SellerProfile extends Model
         static::deleting(function (SellerProfile $profile): void {
             if ($profile->hasOpenOrders()) {
                 throw new \DomainException('Cannot delete seller account with active or undelivered orders.');
+            }
+            if ($profile->sellerOrders()->exists()) {
+                throw new \DomainException('A seller with historical orders must be anonymized.');
             }
 
             $profile->deleteFiles();

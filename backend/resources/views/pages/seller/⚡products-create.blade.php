@@ -33,6 +33,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -52,6 +53,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
 
     // Quick Sell Modal state (selling existing approved variant)
     public bool $showQuickSellModal = false;
+    #[Locked]
     public ?int $selectedVariantId = null;
     public string $quick_sku = '';
     public string $quick_mrp = '';
@@ -74,6 +76,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
 
     // Stepper Wizard state
     public int $currentStep = 1;
+    #[Locked]
     public ?int $draftProductId = null;
 
     // Step 1: Vertical
@@ -189,6 +192,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
 
     public function loadDraft(Product $draft): void
     {
+        abort_unless($draft->qc_status === ProductQcStatus::Draft && $draft->created_by === Auth::user()?->sellerProfile?->id, 404);
         $this->draftProductId = $draft->id;
         $this->vertical_id = $draft->vertical_id;
         $this->brand_id = $draft->brand_id;
@@ -495,7 +499,10 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
 
         /** @var SellerProfile $seller */
         $seller = Auth::user()->sellerProfile;
-        $variant = ProductVariant::with('product')->findOrFail($this->selectedVariantId);
+        $variant = ProductVariant::with('product')
+            ->where('qc_status', VariantQcStatus::Approved)
+            ->whereHas('product', fn ($product) => $product->where('qc_status', ProductQcStatus::Approved))
+            ->findOrFail($this->selectedVariantId);
 
         $this->saveDeclaration($variant->product);
 
@@ -1068,10 +1075,9 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         ];
 
         if ($this->draftProductId) {
-            $draft = Product::find($this->draftProductId);
-            if ($draft) {
-                $draft->update($productData);
-            }
+            $draft = Product::query()->where('created_by', $seller->id)
+                ->where('qc_status', ProductQcStatus::Draft)->findOrFail($this->draftProductId);
+            $draft->update($productData);
         } else {
             $draft = Product::create($productData);
             $this->draftProductId = $draft->id;

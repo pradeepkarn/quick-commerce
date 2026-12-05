@@ -8,7 +8,6 @@ use App\Enums\VariantQcStatus;
 use App\Models\Admin;
 use App\Models\Brand;
 use App\Models\Category;
-use App\Models\Listing;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SellerProfile;
@@ -87,7 +86,7 @@ test('admin can approve a product and its variants and activate seller listings'
         'qc_status' => VariantQcStatus::QcPending,
     ]);
 
-    $listing = Listing::create([
+    $listing = testListing([
         'seller_profile_id' => $seller->id,
         'product_variant_id' => $variant->id,
         'sku' => 'SKU-SPEED-9-BLU',

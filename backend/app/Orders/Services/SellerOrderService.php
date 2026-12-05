@@ -14,9 +14,9 @@ class SellerOrderService
     ) {}
 
     /** @return Collection<int, CustomerOrder> */
-    public function orders(string $status): Collection
+    public function orders(int $merchantId, string $storeId, string $status): Collection
     {
-        return CustomerOrder::query()
+        return $this->ownedOrders($merchantId, $storeId)
             ->with(['user', 'items'])
             ->when($status !== 'all', fn (Builder $q) => $q->where('status', $status))
             ->orderByDesc('created_at')
@@ -25,9 +25,9 @@ class SellerOrderService
     }
 
     /** @throws OrderTransitionException */
-    public function advanceOrder(string $id): ?CustomerOrder
+    public function advanceOrder(int $merchantId, string $storeId, string $id): ?CustomerOrder
     {
-        $order = CustomerOrder::query()->with(['user', 'items'])->find($id);
+        $order = $this->ownedOrders($merchantId, $storeId)->find($id);
         if (! $order) {
             return null;
         }
@@ -40,5 +40,11 @@ class SellerOrderService
         $updated = $this->stateMachine->transition($order, $next, OrderStateMachine::ACTOR_SELLER);
 
         return $updated->load(['user', 'items']);
+    }
+
+    /** @return Builder<CustomerOrder> */
+    private function ownedOrders(int $merchantId, string $storeId): Builder
+    {
+        return CustomerOrder::query()->where('merchant_id', $merchantId)->where('store_id', $storeId);
     }
 }

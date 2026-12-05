@@ -23,7 +23,7 @@ php artisan serve
 | --- | --- |
 | Admin panel (`/admin`) | `admin@example.com` / `password` |
 | Customer app | phone `9000000003` |
-| Seller app | phone `9000000001` (the demo store with the most items) |
+| Seller app | phone `9000000001` (Origin Items in Faridabad) |
 | Rider app | phone `9000000002` |
 
 The apps sign in with a one-time code. With `SMS_DRIVER=log` it is written to `storage/logs/laravel.log`
@@ -31,6 +31,11 @@ The apps sign in with a one-time code. With `SMS_DRIVER=log` it is written to `s
 
 The demo stores are Origin Items and Giftkidukan, with grocery and household items. Their PAN, GSTIN, bank
 details and emails are made up; replace them before going live.
+
+For local backend checkout, call `GET /api/v1/customer/serviceability` near Faridabad (28.4089, 77.3178)
+or Noida (28.5355, 77.3910). Use the returned store ID as `X-Store-Id` on catalogue and cart requests.
+Use the same coordinates on the saved checkout address. Demo stores have a 3.5 km radius and accept orders
+from 06:00 to 01:00 India time. Guest carts also require `X-Device-Id`.
 
 ## Checks
 

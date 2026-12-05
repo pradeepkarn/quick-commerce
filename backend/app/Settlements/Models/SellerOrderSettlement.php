@@ -4,6 +4,7 @@ namespace App\Settlements\Models;
 
 use App\Settlements\Enums\SettlementStatus;
 use App\Shared\ValueObjects\Money;
+use App\Stores\Tenancy\BelongsToMerchant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
@@ -34,6 +35,7 @@ use Illuminate\Support\Carbon;
  */
 class SellerOrderSettlement extends Model
 {
+    use BelongsToMerchant;
     use HasUlids;
 
     protected $table = 'seller_order_settlements';

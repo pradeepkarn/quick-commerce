@@ -24,7 +24,7 @@ use Livewire\Livewire;
 function wizardSeller(array $attributes = []): User
 {
     $user = User::factory()->create();
-    SellerProfile::factory()->create(['user_id' => $user->id, 'status' => SellerStatus::Approved, ...$attributes]);
+    SellerProfile::factory()->withStore()->create(['user_id' => $user->id, 'status' => SellerStatus::Approved, ...$attributes]);
 
     return $user;
 }

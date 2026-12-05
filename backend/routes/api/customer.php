@@ -6,9 +6,11 @@ use App\Http\Controllers\Api\V1\Customer\AuthController;
 use App\Http\Controllers\Api\V1\Customer\CartController;
 use App\Http\Controllers\Api\V1\Customer\CatalogController;
 use App\Http\Controllers\Api\V1\Customer\OrderController;
+use App\Http\Controllers\Api\V1\Customer\ServiceabilityController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('customer.api.token:customer,optional')->group(function () {
+    Route::get('serviceability', ServiceabilityController::class)->name('serviceability');
     Route::get('app/config', AppConfigController::class)->name('app.config');
     Route::get('categories', [CatalogController::class, 'categories'])->name('categories.index');
     Route::get('categories/{id}/products', [CatalogController::class, 'categoryProducts'])->name('categories.products');

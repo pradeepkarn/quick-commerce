@@ -13,7 +13,7 @@ use Livewire\Livewire;
 function draftSeller(): User
 {
     $user = User::factory()->create();
-    SellerProfile::factory()->create(['user_id' => $user->id, 'status' => SellerStatus::Approved]);
+    SellerProfile::factory()->withStore()->create(['user_id' => $user->id, 'status' => SellerStatus::Approved]);
 
     return $user;
 }

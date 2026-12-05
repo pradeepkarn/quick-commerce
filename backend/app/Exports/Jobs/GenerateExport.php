@@ -6,8 +6,10 @@ use App\Exports\DTOs\ExportScope;
 use App\Exports\Enums\ExportStatus;
 use App\Exports\Exceptions\TooManyRows;
 use App\Exports\Models\Export;
+use App\Exports\Policies\ExportPolicy;
 use App\Exports\Services\ReportRegistry;
 use App\Exports\Support\CsvWriter;
+use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -30,12 +32,19 @@ class GenerateExport implements ShouldQueue
         public string $exportId,
     ) {}
 
-    public function handle(ReportRegistry $reports): void
+    public function handle(ReportRegistry $reports, ExportPolicy $policy): void
     {
         $export = Export::find($this->exportId);
 
         // Only a queued export is built: a duplicate job or a pruned row does nothing
         if (! $export || $export->status !== ExportStatus::Queued) {
+            return;
+        }
+
+        if ($export->requested_by_type === Export::REQUESTED_BY_USER
+            && ! $policy->download(User::find($export->requested_by_id), $export)) {
+            $this->markFailed($export, 'This account no longer has access to the report.');
+
             return;
         }
 

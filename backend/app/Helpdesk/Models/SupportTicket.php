@@ -9,6 +9,7 @@ use App\Helpdesk\Enums\TicketStatus;
 use App\Models\Admin;
 use App\Models\SellerProfile;
 use App\Models\User;
+use App\Stores\Tenancy\BelongsToMerchant;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -53,6 +54,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class SupportTicket extends Model
 {
+    use BelongsToMerchant;
     use HasUlids;
 
     protected $table = 'support_tickets';

@@ -20,7 +20,7 @@ test('the seller app installs on its own, separate from the shop', function () {
 
 test('an approved seller gets the phone menu with Add, and More opens the full menu', function () {
     $user = User::factory()->create();
-    SellerProfile::factory()->approved()->create(['user_id' => $user->id]);
+    SellerProfile::factory()->withStore()->approved()->create(['user_id' => $user->id]);
 
     $this->actingAs($user)->get(route('seller.dashboard'))->assertOk()
         ->assertSee('data-test="seller-tabs"', false)->assertSee('data-test="seller-tab-add"', false)
@@ -35,7 +35,7 @@ test('an approved seller gets the phone menu with Add, and More opens the full m
 
 test('while signing up the seller keeps the plain menu (no phone tabs)', function () {
     $user = User::factory()->create();
-    SellerProfile::factory()->pending()->create(['user_id' => $user->id]);
+    SellerProfile::factory()->withStore()->pending()->create(['user_id' => $user->id]);
 
     $this->actingAs($user)->get(route('seller.fees.calculator'))->assertOk()->assertDontSee('data-test="seller-tabs"', false);
 });
@@ -44,7 +44,7 @@ test('Add Product on a phone: the step in words, camera or phone photos, and Bac
     $brand = Brand::create(['name' => 'Generic', 'slug' => 'generic-'.uniqid(), 'status' => BrandStatus::Approved]);
     $vertical = Vertical::create(['category_id' => Category::create(['name' => 'Toys'])->id, 'name' => 'Stacking Toys', 'hsn_code' => '9503', 'gst_rate' => 12.0]);
     $user = User::factory()->create();
-    SellerProfile::factory()->approved()->create(['user_id' => $user->id]);
+    SellerProfile::factory()->withStore()->approved()->create(['user_id' => $user->id]);
 
     Livewire::actingAs($user)->test('pages::seller.products-create')
         ->call('startNewProduct')->call('selectVertical', $vertical->id)->call('selectBrand', $brand->id)

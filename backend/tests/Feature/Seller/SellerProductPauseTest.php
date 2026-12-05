@@ -17,9 +17,9 @@ test('a seller pauses a whole product and resumes it; only their own offers chan
 
     // A second option of the same seller, and another seller's offer on the same product
     $variant = ProductVariant::create(['product_id' => $product->id, 'upid' => UpidGenerator::generate(), 'variant_attributes' => ['colour' => 'blue'], 'qc_status' => VariantQcStatus::Approved]);
-    $mine = Listing::create(['seller_profile_id' => $seller->id, 'product_variant_id' => $variant->id, 'sku' => 'SKU-'.Str::random(8), 'mrp' => 150000, 'selling_price' => 120000, 'stock' => 5, 'status' => ListingStatus::Active]);
+    $mine = testListing(['seller_profile_id' => $seller->id, 'product_variant_id' => $variant->id, 'sku' => 'SKU-'.Str::random(8), 'mrp' => 150000, 'selling_price' => 120000, 'stock' => 5, 'status' => ListingStatus::Active]);
     $other = SellerProfile::factory()->create(['status' => SellerStatus::Approved]);
-    $theirs = Listing::create(['seller_profile_id' => $other->id, 'product_variant_id' => $variant->id, 'sku' => 'SKU-'.Str::random(8), 'mrp' => 150000, 'selling_price' => 110000, 'stock' => 5, 'status' => ListingStatus::Active]);
+    $theirs = testListing(['seller_profile_id' => $other->id, 'product_variant_id' => $variant->id, 'sku' => 'SKU-'.Str::random(8), 'mrp' => 150000, 'selling_price' => 110000, 'stock' => 5, 'status' => ListingStatus::Active]);
 
     Livewire::actingAs($seller->user)
         ->test('pages::seller.products-index')

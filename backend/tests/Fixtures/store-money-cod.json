@@ -1,0 +1,129 @@
+{
+    "bill": {
+        "items": 16000,
+        "delivery_fee": 2500,
+        "handling_fee": 500,
+        "coupon": -2000,
+        "tip": 2000
+    },
+    "total": 19000,
+    "invoices": [
+        {
+            "kind": "fees",
+            "invoice_number": "SF2627-00001",
+            "taxable_total": 2543,
+            "gst_total": 457,
+            "total": 3000,
+            "inter_state": true,
+            "lines": [
+                {
+                    "code": "996812",
+                    "qty": null,
+                    "rate": 18,
+                    "taxable": 2119,
+                    "gst": 381,
+                    "total": 2500
+                },
+                {
+                    "code": "998599",
+                    "qty": null,
+                    "rate": 18,
+                    "taxable": 424,
+                    "gst": 76,
+                    "total": 500
+                }
+            ]
+        },
+        {
+            "kind": "goods",
+            "invoice_number": "SP2627-00001",
+            "taxable_total": 13559,
+            "gst_total": 2441,
+            "total": 16000,
+            "inter_state": true,
+            "lines": [
+                {
+                    "code": "8517",
+                    "qty": 2,
+                    "rate": 18,
+                    "taxable": 13559,
+                    "gst": 2441,
+                    "total": 16000
+                }
+            ]
+        }
+    ],
+    "refund": 7000,
+    "refund_transaction": {
+        "amount": 7000,
+        "gateway": "manual",
+        "status": "pending"
+    },
+    "credit_note": {
+        "credit_note_number": "SPC2627-00001",
+        "taxable_total": 6780,
+        "gst_total": 1220,
+        "total": 8000
+    },
+    "settlement": {
+        "gross_amount": 16000,
+        "total_deductions": 4708,
+        "net_payout": 11292,
+        "claimable_credits": 788
+    },
+    "ledger": [
+        [
+            "sale",
+            16000
+        ],
+        [
+            "commission",
+            -1920
+        ],
+        [
+            "closing_fee",
+            -2000
+        ],
+        [
+            "gst_on_fees",
+            -706
+        ],
+        [
+            "tcs",
+            -68
+        ],
+        [
+            "tds",
+            -14
+        ],
+        [
+            "reversal",
+            -8000
+        ],
+        [
+            "reversal",
+            960
+        ],
+        [
+            "reversal",
+            1000
+        ],
+        [
+            "reversal",
+            353
+        ],
+        [
+            "reversal",
+            34
+        ],
+        [
+            "reversal",
+            7
+        ]
+    ],
+    "payout": {
+        "gross_settlement_amount": 11292,
+        "carried_balance_deduction": 5646,
+        "net_amount": 5646
+    }
+}

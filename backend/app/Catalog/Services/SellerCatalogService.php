@@ -22,6 +22,7 @@ use App\Models\Vertical;
 use App\Services\ProductBuyBoxService;
 use App\Services\UpidGenerator;
 use App\Services\VariantKeyNormalizer;
+use App\Stores\Services\SellerStoreSelection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Pagination\Cursor;
@@ -33,18 +34,22 @@ class SellerCatalogService
 {
     public function __construct(
         private readonly ProductBuyBoxService $buyBox,
+        private readonly SellerStoreSelection $stores,
     ) {}
 
     /** @return array<string, mixed> */
     public function dashboard(SellerProfile $seller): array
     {
+        $store = $this->stores->require($seller->id);
+        $listings = Listing::query()->where('seller_profile_id', $seller->id)->where('store_id', $store->id);
+
         return [
-            'storeName' => (string) $seller->store_name,
-            'activeListings' => Listing::query()->where('seller_profile_id', $seller->id)->where('status', ListingStatus::Active)->count(),
-            'pausedListings' => Listing::query()->where('seller_profile_id', $seller->id)->where('status', ListingStatus::Inactive)->whereNotNull('paused_at')->count(),
-            'lowStockCount' => Listing::query()->where('seller_profile_id', $seller->id)->where('status', ListingStatus::Active)->whereBetween('stock', [1, 5])->count(),
-            'outOfStockCount' => Listing::query()->where('seller_profile_id', $seller->id)->where('status', ListingStatus::Active)->where('stock', '<=', 0)->count(),
-            'appOrdersCount' => CustomerOrder::query()->count(),
+            'storeName' => $store->name,
+            'activeListings' => (clone $listings)->where('status', ListingStatus::Active)->count(),
+            'pausedListings' => (clone $listings)->where('status', ListingStatus::Inactive)->whereNotNull('paused_at')->count(),
+            'lowStockCount' => (clone $listings)->where('status', ListingStatus::Active)->whereBetween('stock', [1, 5])->count(),
+            'outOfStockCount' => (clone $listings)->where('status', ListingStatus::Active)->where('stock', '<=', 0)->count(),
+            'appOrdersCount' => CustomerOrder::query()->where('merchant_id', $seller->id)->where('store_id', $store->id)->count(),
         ];
     }
 
@@ -55,6 +60,7 @@ class SellerCatalogService
 
         return Listing::query()
             ->where('seller_profile_id', $seller->id)
+            ->where('store_id', $this->stores->require($seller->id)->id)
             ->with([
                 'variant.product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
             ])
@@ -76,6 +82,7 @@ class SellerCatalogService
     /** @return array<string, mixed> */
     public function barcode(SellerProfile $seller, string $code): array
     {
+        $store = $this->stores->require($seller->id);
         $barcode = trim($code);
 
         $variant = ProductVariant::query()
@@ -95,6 +102,7 @@ class SellerCatalogService
 
         $listing = Listing::query()
             ->where('seller_profile_id', $seller->id)
+            ->where('store_id', $store->id)
             ->where('product_variant_id', $variant->id)
             ->with([
                 'variant.product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
@@ -110,7 +118,7 @@ class SellerCatalogService
         return [
             'barcode' => $barcode,
             'listing' => $listing ? (new SellerListingResource($listing))->resolve() : null,
-            'catalogProduct' => $product->qc_status === ProductQcStatus::Approved
+            'catalogProduct' => $product->qc_status === ProductQcStatus::Approved && $variant->qc_status === VariantQcStatus::Approved
                 ? [
                     'productId' => (string) $product->id,
                     'variantId' => (string) $variant->id,
@@ -125,8 +133,9 @@ class SellerCatalogService
     /** @param array<string, mixed> $data */
     public function updateListing(SellerProfile $seller, string $id, array $data): ?Listing
     {
+        $store = $this->stores->require($seller->id);
         $listing = ctype_digit($id)
-            ? Listing::query()->where('seller_profile_id', $seller->id)->find((int) $id)
+            ? Listing::query()->where('seller_profile_id', $seller->id)->where('store_id', $store->id)->find((int) $id)
             : null;
 
         if (! $listing) {

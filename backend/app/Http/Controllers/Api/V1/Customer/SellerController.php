@@ -11,6 +11,7 @@ use App\Models\SellerProfile;
 use App\Models\User;
 use App\Orders\Exceptions\OrderTransitionException;
 use App\Orders\Services\SellerOrderService;
+use App\Stores\Services\SellerStoreSelection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -19,6 +20,7 @@ class SellerController
     public function __construct(
         private readonly SellerCatalogService $catalog,
         private readonly SellerOrderService $orders,
+        private readonly SellerStoreSelection $stores,
     ) {}
 
     public function dashboard(Request $request): JsonResponse
@@ -69,15 +71,17 @@ class SellerController
 
     public function orders(Request $request): JsonResponse
     {
-        $list = $this->orders->orders((string) $request->query('status', 'all'));
+        $merchant = $this->seller($request);
+        $list = $this->orders->orders($merchant->id, $this->stores->require($merchant->id)->id, (string) $request->query('status', 'all'));
 
         return SellerOrderResource::collection($list)->response();
     }
 
-    public function advanceOrder(string $id): JsonResponse
+    public function advanceOrder(Request $request, string $id): JsonResponse
     {
         try {
-            $order = $this->orders->advanceOrder($id);
+            $merchant = $this->seller($request);
+            $order = $this->orders->advanceOrder($merchant->id, $this->stores->require($merchant->id)->id, $id);
         } catch (OrderTransitionException $e) {
             return response()->json(['error' => ['code' => $e->errorCode, 'message' => $e->getMessage()]], $e->httpStatus);
         }

@@ -11,7 +11,7 @@ use Livewire\Livewire;
 
 test('an SVG upload gets no preview link and does not break the page; a photo still previews', function () {
     $user = User::factory()->create();
-    SellerProfile::factory()->approved()->create(['user_id' => $user->id]);
+    SellerProfile::factory()->withStore()->approved()->create(['user_id' => $user->id]);
 
     $svg = UploadedFile::fake()->createWithContent('logo.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(document.domain)</script></svg>');
 

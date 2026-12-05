@@ -31,7 +31,6 @@ class OrderDeliveredReviewEligibilityAdapter implements ReviewEligibilityInterfa
 
         $deliveredItems = DB::table('customer_order_items')
             ->join('customer_orders', 'customer_order_items.customer_order_id', '=', 'customer_orders.id')
-            ->leftJoin('listings', 'customer_order_items.listing_id', '=', 'listings.id')
             ->where('customer_orders.user_id', $userId)
             ->where('customer_orders.status', 'delivered')
             ->where('customer_order_items.product_id', $productId)
@@ -39,7 +38,7 @@ class OrderDeliveredReviewEligibilityAdapter implements ReviewEligibilityInterfa
             ->get([
                 'customer_order_items.id as order_item_id',
                 'customer_order_items.product_variant_id',
-                'listings.seller_profile_id',
+                'customer_orders.merchant_id as seller_profile_id',
             ]);
 
         if ($deliveredItems->isEmpty()) {

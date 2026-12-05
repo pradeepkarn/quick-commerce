@@ -11,6 +11,7 @@ use App\Enums\ProductImageStatus;
 use App\Enums\ProductQcStatus;
 use App\Search\Contracts\SearchIndexerInterface;
 use App\Services\ProductBuyBoxService;
+use App\Stores\Tenancy\MerchantScope;
 use Database\Factories\ProductFactory;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
@@ -178,6 +179,12 @@ class Product extends Model
     public function buyBoxListing(): BelongsTo
     {
         return $this->belongsTo(Listing::class, 'buy_box_listing_id');
+    }
+
+    /** @return BelongsTo<Listing, $this> */
+    public function storeListing(): BelongsTo
+    {
+        return $this->belongsTo(Listing::class, 'store_listing_id');
     }
 
     /**
@@ -437,7 +444,9 @@ class Product extends Model
      */
     public function flagNeedsUpdate(): bool
     {
-        $issues = $this->variantIssues();
+        $issues = $this->withoutRelations()
+            ->load(['variants.listings' => fn ($listing) => $listing->withoutGlobalScope(MerchantScope::class)])
+            ->variantIssues();
 
         if (! empty($issues)) {
             $this->update([

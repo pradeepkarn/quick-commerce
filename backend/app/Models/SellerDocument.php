@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Stores\Tenancy\BelongsToMerchant;
 use Database\Factories\SellerDocumentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -21,6 +22,8 @@ use Illuminate\Support\Facades\Storage;
  */
 class SellerDocument extends Model
 {
+    use BelongsToMerchant;
+
     /** @use HasFactory<SellerDocumentFactory> */
     use HasFactory;
 

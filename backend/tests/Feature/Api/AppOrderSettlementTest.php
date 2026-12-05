@@ -31,8 +31,8 @@ beforeEach(function () {
     // ₹80 a piece: a ₹160 cart pays delivery and handling on top, and a ₹20 tip
     $this->product = makeSearchableProduct(['selling_price' => 8000, 'mrp' => 9000]);
     $this->seller = $this->product->variants()->first()->listings()->first()->sellerProfile;
-    $this->customerApi = fn () => $this->withToken($this->customerToken)->withHeader('X-Store-Id', 'store-1');
-    $this->riderApi = fn () => $this->withToken($this->riderToken)->withHeader('X-Store-Id', 'store-1');
+    $this->customerApi = fn () => $this->withToken($this->customerToken)->withHeader('X-Store-Id', $this->product->variants()->firstOrFail()->listings()->firstOrFail()->store_id);
+    $this->riderApi = fn () => $this->withToken($this->riderToken)->withHeader('X-Store-Id', $this->product->variants()->firstOrFail()->listings()->firstOrFail()->store_id);
 });
 
 function deliveredAppOrder($test): CustomerOrder

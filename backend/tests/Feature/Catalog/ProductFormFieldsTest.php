@@ -122,7 +122,7 @@ test('a seller can submit a food product with its package size, order limit and 
     $this->seed(StarterProductTypesSeeder::class);
     $type = Vertical::where('slug', 'atta-flours')->sole();
     $user = User::factory()->create();
-    $seller = SellerProfile::factory()->create(['user_id' => $user->id, 'status' => SellerStatus::Approved]);
+    $seller = SellerProfile::factory()->withStore()->create(['user_id' => $user->id, 'status' => SellerStatus::Approved]);
 
     $wizard = Livewire::actingAs($user)->test('pages::seller.products-create')
         ->call('startNewProduct')

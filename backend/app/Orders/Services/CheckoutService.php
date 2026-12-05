@@ -10,10 +10,14 @@ use App\Models\CustomerOrder;
 use App\Models\CustomerOrderTransaction;
 use App\Models\Listing;
 use App\Models\ProductVariant;
+use App\Models\SellerProfile;
+use App\Models\Store;
 use App\Models\User;
 use App\Payments\Enums\PaymentMethod;
 use App\Payments\Services\AppOrderPaymentService;
 use App\Payments\Services\PaymentSettingsService;
+use App\Stores\Services\StoreAvailability;
+use App\Stores\Tenancy\MerchantScope;
 use DomainException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
@@ -27,6 +31,7 @@ class CheckoutService
         private readonly AppOrderPaymentService $payments,
         private readonly CouponRedemptionInterface $coupons,
         private readonly PaymentSettingsService $paymentSettings,
+        private readonly StoreAvailability $availability,
     ) {}
 
     /**
@@ -51,40 +56,37 @@ class CheckoutService
         $orderId = (string) Str::ulid();
         $orderNumber = 'SP-'.random_int(48000, 99999).strtoupper(Str::random(2));
 
+        $quote = $this->validateQuote($cart, $address, (int) $data['cartVersion']);
         $charge = null;
-        $chargedTotal = null;
         if ($isCod) {
-            try {
-                $this->paymentSettings->assertAllowed(PaymentMethod::CashOnDelivery, (int) $this->carts->serializeCart($cart)['bill']['grandTotal']);
-            } catch (DomainException $e) {
-                $this->abortInvalid(['paymentMethod' => [$e->getMessage()]]);
-            }
+            $this->assertCodAllowed((int) $quote['bill']['grandTotal']);
         } else {
-            $chargedTotal = (int) $this->carts->serializeCart($cart)['bill']['grandTotal'];
             try {
-                $charge = $this->payments->openCharge($orderId, $orderNumber, $chargedTotal);
+                $charge = $this->payments->openCharge($orderId, $orderNumber, (int) $quote['bill']['grandTotal']);
             } catch (DomainException $e) {
                 $this->abortError(503, 'payment_unavailable', $e->getMessage());
             }
         }
 
-        $order = DB::transaction(function () use ($data, $user, $address, $paymentMethod, $instructions, $cart, $isCod, $orderId, $orderNumber, $charge, $chargedTotal): CustomerOrder {
+        $order = DB::transaction(function () use ($data, $user, $address, $paymentMethod, $instructions, $cart, $isCod, $orderId, $orderNumber, $charge, $quote): CustomerOrder {
             /** @var CustomerCart $lockedCart */
             $lockedCart = CustomerCart::query()->whereKey($cart->id)->lockForUpdate()->firstOrFail();
 
-            if ((int) $lockedCart->version !== (int) $data['cartVersion']) {
-                $this->abortError(409, 'cart_changed', 'Your cart changed. Please check it again.');
-            }
+            $merchant = SellerProfile::query()->lockForUpdate()->findOrFail($lockedCart->merchant_id);
+            $store = Store::withoutGlobalScope(MerchantScope::class)->lockForUpdate()->findOrFail($lockedCart->store_id);
+            $store->setRelation('merchant', $merchant);
+            $lockedCart->setRelation('store', $store);
+            $address = CustomerAddress::query()->where('user_id', $user->id)->lockForUpdate()->findOrFail($address->id);
+            Listing::query()->where('store_id', $store->id)
+                ->whereIn('product_variant_id', $lockedCart->items()->select('product_variant_id'))
+                ->orderBy('id')->lockForUpdate()->get();
 
-            $cartPayload = $this->carts->serializeCart($lockedCart);
-            if ($cartPayload['items'] === []) {
-                $this->abortInvalid(['cart' => ['Your cart is empty.']]);
-            }
-            if ($cartPayload['unavailableItems'] !== []) {
-                $this->abortError(409, 'out_of_stock', 'Some items are no longer available.');
-            }
-            if ($chargedTotal !== null && (int) $cartPayload['bill']['grandTotal'] !== $chargedTotal) {
+            $cartPayload = $this->validateQuote($lockedCart, $address, (int) $data['cartVersion']);
+            if ($cartPayload['items'] !== $quote['items'] || $cartPayload['bill'] !== $quote['bill']) {
                 $this->abortError(409, 'cart_changed', 'Your cart changed. Please check it again.');
+            }
+            if ($isCod) {
+                $this->assertCodAllowed((int) $cartPayload['bill']['grandTotal']);
             }
 
             $resolvedItems = [];
@@ -92,9 +94,10 @@ class CheckoutService
                 $variantId = (int) $entry['variant']['id'];
                 /** @var ProductVariant|null $variant */
                 $variant = ProductVariant::query()->with('product')->find($variantId);
-                $listing = $variant ? $this->carts->activeListingForVariant($variant) : null;
+                $listing = $variant ? $this->carts->activeListingForVariant($variant, $store->id) : null;
 
-                if (! $listing) {
+                if (! $listing || $listing->maxPerOrder() < $entry['qty']
+                    || $listing->selling_price !== $entry['variant']['price'] || $listing->mrp !== $entry['variant']['mrp']) {
                     $this->abortError(409, 'out_of_stock', "{$entry['product']['name']} is no longer available.");
                 }
 
@@ -149,6 +152,13 @@ class CheckoutService
                 'order_number' => $orderNumber,
                 'user_id' => $user->id,
                 'store_id' => $lockedCart->store_id,
+                'merchant_id' => $lockedCart->merchant_id,
+                'store_snapshot' => [
+                    'name' => $store->name,
+                    'location' => ['lat' => (float) $store->lat, 'lng' => (float) $store->lng],
+                    'address' => $store->only(['address_line1', 'address_line2', 'city', 'state', 'postal_code']),
+                ],
+                'delivery_mode' => $store->delivery_mode->value,
                 'status' => $initialStatus,
                 'payment_method' => $paymentMethod,
                 'payment_status' => 'pending',
@@ -203,6 +213,44 @@ class CheckoutService
             'order' => $order,
             'razorpay' => $isCod ? null : $this->payments->start($order, $user),
         ];
+    }
+
+    /** @return array<string, mixed> */
+    private function validateQuote(CustomerCart $cart, CustomerAddress $address, int $version): array
+    {
+        if ($cart->version !== $version) {
+            $this->abortError(409, 'cart_changed', 'Your cart changed. Please check it again.');
+        }
+        if (! $cart->store->isOpenAt(now())) {
+            $this->abortError(409, 'store_closed', 'The selected store is closed.');
+        }
+        if (! $this->availability->covers($cart->store, $address->lat, $address->lng)) {
+            $this->abortInvalid(['addressId' => ['This address is outside the selected store’s delivery area.']]);
+        }
+        $quote = $this->carts->serializeCart($cart);
+        if ($quote['unavailableItems'] !== []) {
+            $this->abortError(409, 'out_of_stock', 'Some items are no longer available.');
+        }
+        if ($quote['items'] === []) {
+            $this->abortInvalid(['cart' => ['Your cart is empty.']]);
+        }
+        if ($quote['bill']['itemsTotal'] < $cart->store->min_order_paise) {
+            $this->abortInvalid(['cart' => [(string) $quote['blockReason']]]);
+        }
+        if ($cart->coupon_code !== null && $quote['coupon'] === null) {
+            $this->abortError(409, 'coupon_unavailable', 'Your coupon can no longer be used. Please check your cart again.');
+        }
+
+        return $quote;
+    }
+
+    private function assertCodAllowed(int $total): void
+    {
+        try {
+            $this->paymentSettings->assertAllowed(PaymentMethod::CashOnDelivery, $total);
+        } catch (DomainException $e) {
+            $this->abortInvalid(['paymentMethod' => [$e->getMessage()]]);
+        }
     }
 
     /** @param array<string, mixed> $data */

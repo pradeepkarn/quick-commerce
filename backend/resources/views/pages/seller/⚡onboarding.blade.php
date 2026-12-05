@@ -42,6 +42,8 @@ new #[Layout('layouts.seller')] #[Title('Seller Onboarding')] class extends Comp
 
     public string $pan = '';
     public string $gstin = '';
+
+    public string $fssai_licence = '';
     public string $bank_account_holder = '';
     public string $bank_account_number = '';
     public string $bank_account_number_confirmation = '';
@@ -216,12 +218,14 @@ new #[Layout('layouts.seller')] #[Title('Seller Onboarding')] class extends Comp
         }
 
         $this->legal_name = trim($this->legal_name);
+        $this->fssai_licence = trim($this->fssai_licence);
 
         $this->validate([
             // Shown to customers on the seller details page, as the e-commerce rules require
             'legal_name' => ['required', 'string', 'min:2', 'max:191'],
             'pan' => ['required', 'string', 'regex:/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/'],
             'gstin' => ['nullable', 'string', 'regex:/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/'],
+            'fssai_licence' => ['nullable', 'string', 'regex:/^[0-9]{14}$/D'],
             'bank_account_holder' => ['required', 'string', 'max:255'],
             'bank_account_number' => ['required', 'string', 'min:9', 'max:25', 'confirmed'],
             'ifsc' => ['required', 'string', 'regex:/^[A-Z]{4}0[A-Z0-9]{6}$/'],
@@ -232,6 +236,7 @@ new #[Layout('layouts.seller')] #[Title('Seller Onboarding')] class extends Comp
             'legal_name' => $this->legal_name,
             'pan' => $this->pan,
             'gstin' => $this->gstin ?: null,
+            'fssai_licence' => $this->fssai_licence ?: null,
             'bank_account_holder' => $this->bank_account_holder,
             'bank_account_number' => $this->bank_account_number,
             'ifsc' => $this->ifsc,
@@ -365,6 +370,7 @@ new #[Layout('layouts.seller')] #[Title('Seller Onboarding')] class extends Comp
 
         $this->pan = $p->pan;
         $this->gstin = $p->gstin ?? '';
+        $this->fssai_licence = $p->fssai_licence ?? '';
         $this->bank_account_holder = $p->bank_account_holder;
         $this->bank_account_number = $p->bank_account_number;
         $this->bank_account_number_confirmation = $p->bank_account_number;
@@ -478,7 +484,7 @@ new #[Layout('layouts.seller')] #[Title('Seller Onboarding')] class extends Comp
 
                 <form wire:submit="saveStep1" class="mt-6 space-y-5">
                     <div>
-                        <label for="store_name" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Store Name *</label>
+                        <label for="store_name" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Business Name *</label>
                         <input wire:model.live.debounce.300ms="store_name" type="text" id="store_name" required placeholder="e.g. Wonderland Toys"
                                class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
                         @error('store_name') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
@@ -661,6 +667,8 @@ new #[Layout('layouts.seller')] #[Title('Seller Onboarding')] class extends Comp
                         </div>
                     </div>
 
+                    <flux:input wire:model="fssai_licence" label="FSSAI licence number (if applicable)" inputmode="numeric" maxlength="14" />
+
                     <div>
                         <label for="bank_account_holder" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Bank Account Holder Name *</label>
                         <input wire:model="bank_account_holder" type="text" id="bank_account_holder" required placeholder="Name as per bank records"
@@ -767,7 +775,7 @@ new #[Layout('layouts.seller')] #[Title('Seller Onboarding')] class extends Comp
                                 <button type="button" wire:click="goToStep(1)" class="text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400">Edit</button>
                             </div>
                             <dl class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                                <div><span class="text-zinc-500">Store Name:</span> <span class="font-medium text-zinc-900 dark:text-white">{{ $store_name }}</span></div>
+                                <div><span class="text-zinc-500">Business Name:</span> <span class="font-medium text-zinc-900 dark:text-white">{{ $store_name }}</span></div>
                                 <div><span class="text-zinc-500">Slug:</span> <span class="font-medium text-zinc-900 dark:text-white">/stores/{{ $store_slug }}</span></div>
                                 <div><span class="text-zinc-500">Business Type:</span> <span class="font-medium capitalize text-zinc-900 dark:text-white">{{ $business_type }}</span></div>
                             </dl>
@@ -776,7 +784,7 @@ new #[Layout('layouts.seller')] #[Title('Seller Onboarding')] class extends Comp
                         <!-- Contact & Pickup -->
                         <div class="pt-4">
                             <div class="flex items-center justify-between">
-                                <h4 class="text-sm font-semibold text-zinc-900 dark:text-white">Contact & Pickup Address</h4>
+                                <h4 class="text-sm font-semibold text-zinc-900 dark:text-white">Contact & Business Address</h4>
                                 <button type="button" wire:click="goToStep(2)" class="text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400">Edit</button>
                             </div>
                             <dl class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

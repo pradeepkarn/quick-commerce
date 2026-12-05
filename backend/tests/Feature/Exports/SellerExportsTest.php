@@ -209,7 +209,7 @@ test('a seller sees and downloads only their own exports', function () {
     settledOrder($owner, 'KH-5001', '2026-10-10 12:00');
     $export = exportFor($owner, 'settlements', '2026-10-01', '2026-10-31')['export'];
 
-    $this->actingAs($other)->get(route('seller.reports.download', $export))->assertForbidden();
+    $this->actingAs($other)->get(route('seller.reports.download', $export))->assertNotFound();
     Livewire::actingAs($other)->test('pages::seller.reports-index')->assertDontSeeHtml('data-test="download-export"');
 
     $response = $this->actingAs($owner)->get(route('seller.reports.download', $export));

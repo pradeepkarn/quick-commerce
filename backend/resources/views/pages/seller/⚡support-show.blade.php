@@ -11,6 +11,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -18,6 +19,7 @@ use Livewire\WithFileUploads;
 new #[Layout('layouts.seller')] #[Title('Support Request')] class extends Component {
     use WithFileUploads;
 
+    #[Locked]
     public string $ticketNumber;
 
     public string $reply = '';

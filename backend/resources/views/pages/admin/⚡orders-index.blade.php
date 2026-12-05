@@ -2,9 +2,11 @@
 
 use App\Models\CustomerOrder;
 use App\Models\Rider;
+use App\Models\Store;
 use App\Orders\Services\AppOrderAdminActions;
 use App\Services\AdminActivityLogger;
 use App\Support\AdminPermissions;
+use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -27,6 +29,12 @@ new #[Layout('layouts.admin')] #[Title('Orders')] class extends Component
     #[Url]
     public string $search = '';
 
+    #[Url]
+    public string $storeId = '';
+
+    #[Url]
+    public string $merchantId = '';
+
     /** @var array<string, string> */
     public array $dispatchSelection = [];
 
@@ -43,6 +51,19 @@ new #[Layout('layouts.admin')] #[Title('Orders')] class extends Component
     public function updatingStatus(): void
     {
         $this->resetPage();
+    }
+
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['storeId', 'merchantId'], true)) {
+            $this->resetPage();
+        }
+    }
+
+    #[Computed]
+    public function stores()
+    {
+        return Store::withoutGlobalScope(MerchantScope::class)->with('merchant')->orderBy('name')->get();
     }
 
     public function nextStatus(string $current): ?string
@@ -93,6 +114,8 @@ new #[Layout('layouts.admin')] #[Title('Orders')] class extends Component
 
         return CustomerOrder::query()
             ->with(['user', 'items', 'transactions', 'delivery.rider'])
+            ->when($this->storeId !== '', fn ($q) => $q->where('store_id', $this->storeId))
+            ->when($this->merchantId !== '', fn ($q) => $q->where('merchant_id', $this->merchantId))
             ->when($this->status !== 'all', fn ($q) => $q->where('status', $this->status))
             ->when($term !== '', function ($q) use ($term) {
                 $q->where(function ($sub) use ($term) {
@@ -118,6 +141,21 @@ new #[Layout('layouts.admin')] #[Title('Orders')] class extends Component
         <div class="flex items-center gap-3">
             <input wire:model.live.debounce.300ms="search" type="search" placeholder="Search order # or phone..." class="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200" />
         </div>
+    </div>
+
+    <div class="grid max-w-xl gap-3 sm:grid-cols-2">
+        <flux:select wire:model.live="merchantId" label="Merchant">
+            <flux:select.option value="">All merchants</flux:select.option>
+            @foreach ($this->stores->unique('merchant_id') as $store)
+                <flux:select.option :value="$store->merchant_id">{{ $store->merchant->store_name }}</flux:select.option>
+            @endforeach
+        </flux:select>
+        <flux:select wire:model.live="storeId" label="Store">
+            <flux:select.option value="">All stores</flux:select.option>
+            @foreach ($this->stores as $store)
+                <flux:select.option :value="$store->id">{{ $store->name }} ({{ $store->city }})</flux:select.option>
+            @endforeach
+        </flux:select>
     </div>
 
     @if (session('order_error'))
@@ -152,6 +190,7 @@ new #[Layout('layouts.admin')] #[Title('Orders')] class extends Component
                                 <a href="{{ route('admin.orders.show', $order) }}" wire:navigate class="font-semibold text-zinc-900 hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400" data-test="order-link">{{ $order->order_number }}</a>
                                 <div class="text-[11px] font-mono text-zinc-400">{{ $order->id }}</div>
                                 <div class="text-xs text-zinc-500 mt-1">{{ $order->created_at?->timezone('Asia/Kolkata')->format('d M Y, h:i A') }}</div>
+                                <div class="text-xs text-zinc-500">{{ $order->store_snapshot['name'] }}</div>
                             </td>
                             <td class="px-4 py-3 text-xs">
                                 <div class="font-medium text-zinc-900 dark:text-white">{{ $order->address_snapshot['receiverName'] ?? $order->user?->name ?? 'Customer' }}</div>

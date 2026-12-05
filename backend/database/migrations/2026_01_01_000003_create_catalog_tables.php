@@ -150,6 +150,8 @@ return new class extends Migration
         Schema::create('listings', function (Blueprint $table) {
             $table->id();
             $table->foreignId('seller_profile_id')->constrained('seller_profiles')->cascadeOnDelete();
+            $table->ulid('store_id');
+            $table->foreign(['store_id', 'seller_profile_id'])->references(['id', 'merchant_id'])->on('stores');
             $table->foreignId('product_variant_id')->constrained('product_variants')->cascadeOnDelete();
             $table->string('sku', 100);
             $table->unsignedInteger('mrp');
@@ -157,14 +159,16 @@ return new class extends Migration
             $table->unsignedInteger('stock')->default(0);
             $table->string('status', 20)->default('draft');
             $table->timestamp('paused_at')->nullable();
+            $table->string('shelf')->nullable();
             $table->unsignedInteger('settlement_paise')->nullable();
             $table->unsignedInteger('price_shipping_paise')->nullable();
             $table->unsignedSmallInteger('max_per_order')->nullable();
             $table->softDeletes();
             $table->timestamps();
             $table->index(['product_variant_id', 'status']);
-            $table->unique(['seller_profile_id', 'product_variant_id']);
-            $table->unique(['seller_profile_id', 'sku']);
+            $table->unique(['store_id', 'product_variant_id']);
+            $table->unique(['store_id', 'sku']);
+            $table->index(['store_id', 'status']);
             $table->index(['seller_profile_id', 'status']);
         });
 

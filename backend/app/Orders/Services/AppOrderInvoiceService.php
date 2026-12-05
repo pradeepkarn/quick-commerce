@@ -8,7 +8,6 @@ use App\Models\CustomerOrderInvoice;
 use App\Models\CustomerOrderItem;
 use App\Models\CustomerOrderRefund;
 use App\Models\InvoiceSequence;
-use App\Models\Listing;
 use App\Models\Product;
 use App\Sellers\Contracts\SellerTaxDetailsLookupInterface;
 use App\Support\GstStateCodes;
@@ -41,38 +40,33 @@ class AppOrderInvoiceService
         $order->loadMissing('items');
         $date = $order->delivered_at ?? now();
         $recipient = $this->recipient($order);
-        $sellerOf = Listing::query()->whereIn('id', $order->items->pluck('listing_id'))->pluck('seller_profile_id', 'id');
         $products = Product::query()->with('vertical')->whereIn('id', $order->items->pluck('product_id'))->get()->keyBy('id');
 
         $invoices = [];
-        foreach ($order->items->groupBy(fn (CustomerOrderItem $item) => (int) ($sellerOf[$item->listing_id] ?? 0)) as $sellerId => $items) {
-            if ($sellerId === 0) {
-                continue;
-            }
-            $tax = $this->sellers->getSellerTaxDetails((int) $sellerId);
-            $supplier = [
-                'legal_name' => $tax->legalName ?? 'Seller '.$sellerId,
-                'gstin' => $tax?->gstin,
-                'address' => $tax->address ?? '',
-                'state' => $tax->state ?? '',
-            ];
-            $lines = array_values($items->map(function (CustomerOrderItem $item) use ($products) {
-                $product = $products->get($item->product_id);
-                $rate = (float) ($product->vertical->gst_rate ?? 0);
+        $sellerId = $order->merchant_id;
+        $tax = $this->sellers->getSellerTaxDetails((int) $sellerId);
+        $supplier = [
+            'legal_name' => $tax->legalName ?? 'Seller '.$sellerId,
+            'gstin' => $tax?->gstin,
+            'address' => $tax->address ?? '',
+            'state' => $tax->state ?? '',
+        ];
+        $lines = array_values($order->items->map(function (CustomerOrderItem $item) use ($products) {
+            $product = $products->get($item->product_id);
+            $rate = (float) ($product->vertical->gst_rate ?? 0);
 
-                return $this->line(
-                    description: (string) ($item->product_snapshot['name'] ?? $product->title ?? 'Item'),
-                    detail: isset($item->variant_snapshot['label']) ? (string) $item->variant_snapshot['label'] : null,
-                    code: $product?->vertical?->hsn_code,
-                    qty: (int) $item->qty,
-                    rate: $rate,
-                    total: (int) $item->line_total,
-                );
-            })->all());
+            return $this->line(
+                description: (string) ($item->product_snapshot['name'] ?? $product->title ?? 'Item'),
+                detail: isset($item->variant_snapshot['label']) ? (string) $item->variant_snapshot['label'] : null,
+                code: $product?->vertical?->hsn_code,
+                qty: (int) $item->qty,
+                rate: $rate,
+                total: (int) $item->line_total,
+            );
+        })->all());
 
-            $invoices[] = $this->issue($order, CustomerOrderInvoice::KIND_GOODS, (int) $sellerId, 'seller:'.$sellerId,
-                (string) config('invoices.goods_prefix', 'SP'), $supplier, $recipient, $lines, $date);
-        }
+        $invoices[] = $this->issue($order, CustomerOrderInvoice::KIND_GOODS, (int) $sellerId, 'seller:'.$sellerId,
+            (string) config('invoices.goods_prefix', 'SP'), $supplier, $recipient, $lines, $date);
 
         $feeLines = [];
         $feeRate = (float) config('invoices.fees.gst_rate', 18);
@@ -119,6 +113,7 @@ class AppOrderInvoiceService
     private function issue(CustomerOrder $order, string $kind, ?int $sellerId, string $series, string $prefix, array $supplier, array $recipient, array $lines, CarbonInterface $date): CustomerOrderInvoice
     {
         return DB::transaction(function () use ($order, $kind, $sellerId, $series, $prefix, $supplier, $recipient, $lines, $date) {
+            CustomerOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             $existing = CustomerOrderInvoice::query()
                 ->where('customer_order_id', $order->id)
                 ->where('kind', $kind)
@@ -160,8 +155,10 @@ class AppOrderInvoiceService
         /** @var CustomerOrder $order */
         $order = $refund->order()->with('items')->firstOrFail();
         // The invoice's lines are this seller's items in the order's item order (issueForDelivered)
-        $sellerOf = Listing::query()->whereIn('id', $order->items->pluck('listing_id'))->pluck('seller_profile_id', 'id');
-        $items = $order->items->filter(fn (CustomerOrderItem $item) => (int) ($sellerOf[$item->listing_id] ?? 0) === (int) $invoice->seller_profile_id)->values();
+        if ($invoice->customer_order_id !== $order->id || $invoice->seller_profile_id !== $order->merchant_id || $invoice->kind !== CustomerOrderInvoice::KIND_GOODS) {
+            throw new \DomainException('The invoice does not belong to the order merchant.');
+        }
+        $items = $order->items->values();
 
         $lines = [];
         foreach ($items as $index => $item) {

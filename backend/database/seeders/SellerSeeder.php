@@ -6,6 +6,9 @@ use App\Enums\SellerStatus;
 use App\Models\SellerDocument;
 use App\Models\SellerProfile;
 use App\Models\User;
+use App\Stores\Services\OpeningHours;
+use App\Stores\Services\StoreProvisioning;
+use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -182,6 +185,24 @@ class SellerSeeder extends Seeder
         );
 
         $this->attachSampleDocuments($bankUpdatedProfile);
+
+        foreach ([$approvedProfile, $bankUpdatedProfile] as $merchant) {
+            if ($merchant->status === SellerStatus::Approved
+                && ! $merchant->stores()->withoutGlobalScope(MerchantScope::class)->exists()) {
+                app(StoreProvisioning::class)->create($merchant, [
+                    'name' => $merchant->store_name,
+                    'address_line1' => $merchant->pickup_address_line1,
+                    'city' => $merchant->pickup_city,
+                    'state' => $merchant->pickup_state,
+                    'postal_code' => $merchant->pickup_postal_code,
+                    'lat' => $merchant->id === $approvedProfile->id ? 19.0760 : 17.3850,
+                    'lng' => $merchant->id === $approvedProfile->id ? 72.8777 : 78.4867,
+                    'delivery_radius_m' => 3500,
+                    'opening_hours' => OpeningHours::fromForm(['mon' => '07:00-23:00']),
+                    'avg_prep_minutes' => 5,
+                ]);
+            }
+        }
     }
 
     /**

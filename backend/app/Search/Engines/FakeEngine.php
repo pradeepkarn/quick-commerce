@@ -49,14 +49,18 @@ class FakeEngine implements SearchEngineInterface
 
         $words = $this->normalizer->words($query->text);
         $matches = [];
+        $eligible = $query->eligibleIds === null ? null : array_fill_keys($query->eligibleIds, true);
 
         foreach ($this->documents as $id => $document) {
+            if ($eligible !== null && ! isset($eligible[$id])) {
+                continue;
+            }
             $title = $this->normalizer->normalize((string) ($document['title'] ?? ''));
             $text = $title.' '.$this->normalizer->normalize(json_encode($document) ?: '');
 
             if ($words !== [] && collect($words)->every(fn (string $word) => str_contains($text, $word))) {
                 $titleHits = collect($words)->filter(fn (string $word) => str_contains($title, $word))->count();
-                $matches[] = ['id' => $id, 'score' => $titleHits, 'in_stock' => (bool) ($document['in_stock'] ?? false)];
+                $matches[] = ['id' => $id, 'score' => $titleHits, 'in_stock' => $eligible === null && (bool) ($document['in_stock'] ?? false)];
             }
         }
 

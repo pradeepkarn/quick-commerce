@@ -6,7 +6,6 @@ use App\Models\CustomerOrder;
 use App\Models\CustomerOrderInvoice;
 use App\Models\CustomerOrderItem;
 use App\Models\CustomerOrderRefund;
-use App\Models\Listing;
 use App\Payments\Services\AppOrderPaymentService;
 use App\Settlements\Contracts\SellerLedgerServiceInterface;
 use App\Settlements\Contracts\SettlementServiceInterface;
@@ -140,7 +139,6 @@ class AppOrderItemRefunds
     private function lines(CustomerOrder $order, array $unitsByItem): array
     {
         $already = $this->refundedUnits($order);
-        $sellerOf = Listing::query()->whereIn('id', $order->items->pluck('listing_id'))->pluck('seller_profile_id', 'id');
         $itemsTotal = (int) $order->items->sum('line_total');
         $discount = 0;
         foreach ((array) ($order->bill_snapshot['lines'] ?? []) as $billLine) {
@@ -164,16 +162,11 @@ class AppOrderItemRefunds
             if ($units < 0 || $units > $left) {
                 throw new DomainException("Only {$left} of ".($item->product_snapshot['name'] ?? 'this item').' can still be refunded.');
             }
-            $sellerId = (int) ($sellerOf[$item->listing_id] ?? 0);
-            if ($sellerId === 0) {
-                throw new DomainException('The seller of an item could not be found.');
-            }
-
             $value = (int) $item->unit_price * $units;
             $couponShare = $itemsTotal > 0 ? (int) round($discount * $value / $itemsTotal) : 0;
             $lines[] = [
                 'order_item_id' => (int) $item->id,
-                'seller_profile_id' => $sellerId,
+                'seller_profile_id' => $order->merchant_id,
                 'qty' => $units,
                 'item_value' => $value,
                 'refund_amount' => max(0, $value - $couponShare),

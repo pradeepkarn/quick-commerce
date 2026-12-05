@@ -20,6 +20,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $alternate_phone
  * @property string $type
  * @property bool $is_default
+ * @property float|null $lat
+ * @property float|null $lng
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read User $user

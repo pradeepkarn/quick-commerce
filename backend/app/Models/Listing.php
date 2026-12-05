@@ -7,6 +7,8 @@ use App\Enums\ListingStatus;
 use App\Enums\SellerStatus;
 use App\Enums\VariantQcStatus;
 use App\Services\ProductBuyBoxService;
+use App\Stores\Services\SellerStoreSelection;
+use App\Stores\Tenancy\BelongsToMerchant;
 use Carbon\CarbonInterface;
 use Database\Factories\ListingFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,6 +23,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * @property int $id
  * @property int $seller_profile_id
+ * @property string $store_id
  * @property int $product_variant_id
  * @property string $sku
  * @property int $mrp In paise
@@ -37,6 +40,8 @@ use Illuminate\Support\Facades\DB;
  */
 class Listing extends Model
 {
+    use BelongsToMerchant;
+
     /** @use HasFactory<ListingFactory> */
     use HasFactory;
 
@@ -44,6 +49,8 @@ class Listing extends Model
 
     protected $fillable = [
         'seller_profile_id',
+        'store_id',
+        'shelf',
         'product_variant_id',
         'sku',
         'mrp',
@@ -72,6 +79,9 @@ class Listing extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (Listing $listing): void {
+            $listing->store_id ??= app(SellerStoreSelection::class)->require($listing->seller_profile_id)->id;
+        });
         // A pause date only belongs to a paused offer
         static::saving(function (Listing $listing) {
             if ($listing->status !== ListingStatus::Inactive) {
@@ -205,19 +215,17 @@ class Listing extends Model
     }
 
     /**
-     * Upsert helper: if an archived listing with this (seller, variant) or (seller, sku) exists,
+     * Upsert helper: if an archived listing with this store and variant exists,
      * restore it with updated values.
      *
-     * @param  array{seller_profile_id: int, product_variant_id: int, sku: string, mrp: int, selling_price: int, stock: int, status?: ListingStatus, paused_at?: CarbonInterface|null}  $attributes
+     * @param  array{seller_profile_id: int, store_id?: string, product_variant_id: int, sku: string, mrp: int, selling_price: int, stock: int, status?: ListingStatus, paused_at?: CarbonInterface|null}  $attributes
      */
     public static function createOrRestore(array $attributes): self
     {
+        $attributes['store_id'] ??= app(SellerStoreSelection::class)->require($attributes['seller_profile_id'])->id;
         $existing = static::withTrashed()
-            ->where('seller_profile_id', $attributes['seller_profile_id'])
-            ->where(function ($q) use ($attributes) {
-                $q->where('product_variant_id', $attributes['product_variant_id'])
-                    ->orWhere('sku', $attributes['sku']);
-            })
+            ->where('store_id', $attributes['store_id'])
+            ->where('product_variant_id', $attributes['product_variant_id'])
             ->first();
 
         if ($existing) {

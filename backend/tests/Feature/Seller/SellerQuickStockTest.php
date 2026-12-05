@@ -51,7 +51,7 @@ function createSellerAndProduct(string $title = 'Test Product', int $stock = 25)
         'qc_status' => VariantQcStatus::Approved,
     ]);
 
-    $listing = Listing::create([
+    $listing = testListing([
         'seller_profile_id' => $seller->id,
         'product_variant_id' => $variant->id,
         'sku' => 'SKU-'.strtoupper(bin2hex(random_bytes(4))),
@@ -144,7 +144,7 @@ test('offer IDs outside the opened product are rejected', function () {
         'variant_key' => 'standard',
         'qc_status' => VariantQcStatus::Approved,
     ]);
-    $foreignListing = Listing::create([
+    $foreignListing = testListing([
         'seller_profile_id' => $data1['seller']->id,
         'product_variant_id' => $variantOther->id,
         'sku' => 'FOREIGN-SKU',
@@ -269,7 +269,7 @@ test('single variant and multi variant products both work with quick stock modal
         'qc_status' => VariantQcStatus::Approved,
     ]);
 
-    $listingS = Listing::create([
+    $listingS = testListing([
         'seller_profile_id' => $seller->id,
         'product_variant_id' => $varS->id,
         'sku' => 'TEE-BLK-S',
@@ -279,7 +279,7 @@ test('single variant and multi variant products both work with quick stock modal
         'status' => ListingStatus::Active,
     ]);
 
-    $listingM = Listing::create([
+    $listingM = testListing([
         'seller_profile_id' => $seller->id,
         'product_variant_id' => $varM->id,
         'sku' => 'TEE-BLK-M',

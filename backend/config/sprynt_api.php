@@ -23,6 +23,8 @@ return [
         'ttl_days' => (int) env('CUSTOMER_API_TOKEN_TTL_DAYS', 90),
     ],
 
+    'delivery_speed_kmh' => (float) env('CUSTOMER_DELIVERY_SPEED_KMH', 20),
+
     'features' => [
         'cod' => (bool) env('CUSTOMER_API_COD_ENABLED', true),
         'tipping' => (bool) env('CUSTOMER_API_TIPPING_ENABLED', true),

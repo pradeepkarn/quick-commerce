@@ -18,33 +18,39 @@ class ProductSearchService implements ProductSearchInterface
         protected QueryNormalizer $normalizer,
     ) {}
 
-    public function search(string $text): SearchResult
+    public function search(string $text, ?array $eligibleIds = null): SearchResult
     {
         $normalized = $this->normalizer->normalize($text);
-        if ($normalized === '') {
+        if ($normalized === '' || $eligibleIds === []) {
             return SearchResult::empty();
         }
 
         try {
-            return $this->engine->search(new SearchQuery($normalized, $this->maxHits()));
+            return $this->engine->search(new SearchQuery($normalized, $this->maxHits(), $eligibleIds));
         } catch (Throwable $e) {
             Log::warning('Search engine failed, falling back to database search', [
                 'query' => $normalized,
                 'error' => $e->getMessage(),
             ]);
 
-            return $this->fallback($normalized);
+            return $this->fallback($normalized, $eligibleIds);
         }
     }
 
     /**
      * Live LIKE search on title and brand name, used only while the engine is down.
+     *
+     * @param  list<int>|null  $eligibleIds
      */
-    protected function fallback(string $normalized): SearchResult
+    protected function fallback(string $normalized, ?array $eligibleIds): SearchResult
     {
         $query = Product::query()
-            ->where('qc_status', ProductQcStatus::Approved)
-            ->whereNotNull('buy_box_listing_id');
+            ->where('qc_status', ProductQcStatus::Approved);
+        if ($eligibleIds === null) {
+            $query->whereNotNull('buy_box_listing_id')->orderByDesc('in_stock');
+        } else {
+            $query->whereIntegerInRaw('id', $eligibleIds);
+        }
 
         foreach ($this->normalizer->words($normalized) as $word) {
             $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $word).'%';
@@ -56,7 +62,6 @@ class ProductSearchService implements ProductSearchInterface
         }
 
         $productIds = $query
-            ->orderByDesc('in_stock')
             ->orderByDesc('id')
             ->limit($this->maxHits())
             ->pluck('id')

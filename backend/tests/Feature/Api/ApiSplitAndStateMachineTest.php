@@ -55,7 +55,9 @@ function splitTestOrder(User $customer, ?SellerProfile $seller = null, string $s
     $order = CustomerOrder::query()->create([
         'order_number' => 'SP-'.random_int(10000, 99999),
         'user_id' => $customer->id,
-        'store_id' => 'store-1',
+        'store_id' => $listing->store_id,
+        'merchant_id' => $listing->seller_profile_id,
+        'store_snapshot' => testStoreSnapshot(testStore($listing->seller_profile_id)),
         'status' => $status,
         'payment_method' => $paymentMethod,
         'payment_status' => $paymentMethod === 'cod' ? 'pending' : 'paid',

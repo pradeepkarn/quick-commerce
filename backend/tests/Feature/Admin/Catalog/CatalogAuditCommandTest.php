@@ -8,7 +8,6 @@ use App\Enums\SellerStatus;
 use App\Enums\VariantQcStatus;
 use App\Models\Brand;
 use App\Models\Category;
-use App\Models\Listing;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SellerProfile;
@@ -52,7 +51,7 @@ test('catalog:audit reports zero issues on valid clean data', function () {
         'qc_status' => VariantQcStatus::Approved,
     ]);
 
-    Listing::create([
+    testListing([
         'seller_profile_id' => $seller->id,
         'product_variant_id' => $variant->id,
         'sku' => 'NIKE-TEE-M',
@@ -94,7 +93,7 @@ test('catalog:audit detects selling price exceeding MRP and unapproved brand on 
         'qc_status' => VariantQcStatus::Approved,
     ]);
 
-    Listing::create([
+    testListing([
         'seller_profile_id' => $seller->id,
         'product_variant_id' => $variant->id,
         'sku' => 'INVALID-PRICING-SKU',

@@ -8,7 +8,6 @@ use App\Enums\SellerStatus;
 use App\Enums\VariantQcStatus;
 use App\Models\Brand;
 use App\Models\Category;
-use App\Models\Listing;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SellerProfile;
@@ -22,7 +21,7 @@ use Livewire\Livewire;
 
 beforeEach(function () {
     $this->user = User::factory()->create();
-    $this->seller = SellerProfile::factory()->create([
+    $this->seller = SellerProfile::factory()->withStore()->create([
         'user_id' => $this->user->id,
         'status' => SellerStatus::Approved,
     ]);
@@ -183,7 +182,7 @@ test('products:flag-invalid-variants command flags invalid products and is idemp
         'qc_status' => VariantQcStatus::Approved,
     ]);
 
-    $listing = Listing::create([
+    $listing = testListing([
         'seller_profile_id' => $this->seller->id,
         'product_variant_id' => $variant->id,
         'sku' => '', // blank SKU
@@ -262,7 +261,7 @@ test('hiding retiring or deleting an admin option leaves existing variants untou
         'qc_status' => VariantQcStatus::Approved,
     ]);
 
-    $listing = Listing::create([
+    $listing = testListing([
         'seller_profile_id' => $this->seller->id,
         'product_variant_id' => $variant->id,
         'sku' => 'VALID-SKU-M',
@@ -341,7 +340,7 @@ test('remove unused variant soft-deletes the variant and listing', function () {
         'qc_status' => VariantQcStatus::Draft, // Never QC approved
     ]);
 
-    $listing = Listing::create([
+    $listing = testListing([
         'seller_profile_id' => $this->seller->id,
         'product_variant_id' => $variant->id,
         'sku' => 'UNUSED-S',
@@ -361,7 +360,7 @@ test('remove unused variant soft-deletes the variant and listing', function () {
 
 test('remove variant with other seller listing archives only this sellers listing', function () {
     $otherUser = User::factory()->create();
-    $otherSeller = SellerProfile::factory()->create([
+    $otherSeller = SellerProfile::factory()->withStore()->create([
         'user_id' => $otherUser->id,
         'status' => SellerStatus::Approved,
     ]);
@@ -382,7 +381,7 @@ test('remove variant with other seller listing archives only this sellers listin
         'qc_status' => VariantQcStatus::Draft,
     ]);
 
-    $sellerListing = Listing::create([
+    $sellerListing = testListing([
         'seller_profile_id' => $this->seller->id,
         'product_variant_id' => $variant->id,
         'sku' => 'SELLER1-S',
@@ -392,7 +391,7 @@ test('remove variant with other seller listing archives only this sellers listin
         'status' => ListingStatus::Active,
     ]);
 
-    $otherListing = Listing::create([
+    $otherListing = testListing([
         'seller_profile_id' => $otherSeller->id,
         'product_variant_id' => $variant->id,
         'sku' => 'SELLER2-S',
@@ -428,7 +427,7 @@ test('remove variant with order history or prior approval archives listing and k
         'qc_status' => VariantQcStatus::Approved, // Prior QC approval
     ]);
 
-    $listing = Listing::create([
+    $listing = testListing([
         'seller_profile_id' => $this->seller->id,
         'product_variant_id' => $variant->id,
         'sku' => 'APPROVED-S',
@@ -463,7 +462,7 @@ test('removal of last valid active variant on approved live product is blocked',
         'qc_status' => VariantQcStatus::Approved,
     ]);
 
-    Listing::create([
+    testListing([
         'seller_profile_id' => $this->seller->id,
         'product_variant_id' => $variant->id,
         'sku' => 'LAST-ACTIVE-S',

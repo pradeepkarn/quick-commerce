@@ -10,7 +10,6 @@ use App\Models\Admin;
 use App\Models\AdminActivityLog;
 use App\Models\Brand;
 use App\Models\Category;
-use App\Models\Listing;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SellerDocument;
@@ -590,7 +589,7 @@ test('activity log records product QC approve and reject', function () {
         'qc_status' => VariantQcStatus::QcPending,
     ]);
 
-    Listing::create([
+    testListing([
         'seller_profile_id' => $seller->id,
         'product_variant_id' => $variant->id,
         'sku' => 'SKU-BLOCKS-RED',

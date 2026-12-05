@@ -10,11 +10,14 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SellerProfile;
 use App\Models\User;
+use App\Stores\Services\SellerStoreSelection;
+use App\Stores\Tenancy\MerchantScope;
 use DomainException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class VariantSyncService
 {
@@ -27,9 +30,12 @@ class VariantSyncService
      */
     public function sync(Product $product, SellerProfile $seller, array $validRows): array
     {
-        return DB::transaction(function () use ($product, $seller, $validRows) {
+        $storeId = app(SellerStoreSelection::class)->require($seller->id)->id;
+
+        return DB::transaction(function () use ($product, $seller, $validRows, $storeId) {
             /** @var Product $lockedProduct */
             $lockedProduct = Product::where('id', $product->id)->lockForUpdate()->firstOrFail();
+            $isCreator = $lockedProduct->created_by === $seller->id;
 
             $syncedVariantIds = [];
             $syncedKeys = [];
@@ -78,7 +84,11 @@ class VariantSyncService
 
                 $quantity = array_intersect_key($row, array_flip(['net_quantity', 'net_quantity_unit']));
 
-                if ($variant) {
+                if (! $isCreator && (! $variant || $variant->trashed() || $variant->qc_status !== VariantQcStatus::Approved)) {
+                    throw ValidationException::withMessages(['general' => 'Choose an approved catalogue variant.']);
+                }
+
+                if ($variant && $isCreator) {
                     if ($variant->trashed()) {
                         $variant->restore();
                     }
@@ -97,7 +107,7 @@ class VariantSyncService
                     if (! empty($updateData)) {
                         $variant->update($updateData);
                     }
-                } else {
+                } elseif (! $variant) {
                     $variant = ProductVariant::create([
                         ...$quantity,
                         'product_id' => $lockedProduct->id,
@@ -125,6 +135,7 @@ class VariantSyncService
                 Listing::createOrRestore([
                     ...array_intersect_key($row, ['max_per_order' => true]),
                     'seller_profile_id' => $seller->id,
+                    'store_id' => $storeId,
                     'product_variant_id' => $variant->id,
                     'sku' => strtoupper(trim((string) $row['sku'])),
                     'mrp' => $mrpPaise,
@@ -139,6 +150,7 @@ class VariantSyncService
             // 2. Handle variants in DB that are no longer selected
             $unselectedVariants = ProductVariant::where('product_id', $lockedProduct->id)
                 ->whereNotIn('id', $syncedVariantIds)
+                ->when(! $isCreator, fn ($variants) => $variants->whereHas('listings', fn ($listing) => $listing->where('seller_profile_id', $seller->id)))
                 ->get();
 
             // Guard: If product is approved, check that removal will not remove the last active valid variant
@@ -151,7 +163,7 @@ class VariantSyncService
 
             $removedCount = 0;
             foreach ($unselectedVariants as $unselectedVariant) {
-                $outcome = $this->handleVariantRemoval($lockedProduct, $seller, $unselectedVariant, Auth::user());
+                $outcome = $this->handleVariantRemoval($lockedProduct, $seller, $unselectedVariant, $storeId, Auth::user());
                 if ($outcome['soft_deleted']) {
                     $removedCount++;
                 }
@@ -176,7 +188,9 @@ class VariantSyncService
      */
     public function updateStock(Product $product, SellerProfile $seller, array $stockChanges): array
     {
-        return DB::transaction(function () use ($product, $seller, $stockChanges) {
+        $storeId = app(SellerStoreSelection::class)->require($seller->id)->id;
+
+        return DB::transaction(function () use ($product, $seller, $stockChanges, $storeId) {
             /** @var Product $lockedProduct */
             $lockedProduct = Product::where('id', $product->id)->lockForUpdate()->firstOrFail();
 
@@ -186,6 +200,7 @@ class VariantSyncService
                 /** @var Listing|null $listing */
                 $listing = Listing::where('id', $listingId)
                     ->where('seller_profile_id', $seller->id)
+                    ->where('store_id', $storeId)
                     ->whereHas('variant', fn ($q) => $q->where('product_id', $lockedProduct->id))
                     ->lockForUpdate()
                     ->first();
@@ -227,18 +242,25 @@ class VariantSyncService
      */
     public function removeVariant(Product $product, SellerProfile $seller, int $variantId, ?Authenticatable $user = null): array
     {
-        return DB::transaction(function () use ($product, $seller, $variantId, $user) {
+        $storeId = app(SellerStoreSelection::class)->require($seller->id)->id;
+
+        return DB::transaction(function () use ($product, $seller, $variantId, $storeId, $user) {
             /** @var Product $lockedProduct */
             $lockedProduct = Product::where('id', $product->id)->lockForUpdate()->firstOrFail();
 
             /** @var ProductVariant $variant */
             $variant = ProductVariant::where('product_id', $lockedProduct->id)->findOrFail($variantId);
+            if ($lockedProduct->created_by !== $seller->id
+                && ! $variant->listings()->where('store_id', $storeId)->exists()) {
+                throw new DomainException('This variant has no listing you can remove.');
+            }
 
             // Block removal of the last valid active variant on an approved product
             if ($lockedProduct->qc_status === ProductQcStatus::Approved) {
                 $otherValidActiveVariantsCount = $lockedProduct->variants()
                     ->where('id', '!=', $variant->id)
-                    ->whereHas('listings', fn ($q) => $q->where('status', ListingStatus::Active)->where('selling_price', '>', 0))
+                    ->whereHas('listings', fn ($q) => $q->withoutGlobalScope(MerchantScope::class)
+                        ->where('status', ListingStatus::Active)->where('selling_price', '>', 0))
                     ->count();
 
                 if ($otherValidActiveVariantsCount === 0) {
@@ -246,7 +268,7 @@ class VariantSyncService
                 }
             }
 
-            $result = $this->handleVariantRemoval($lockedProduct, $seller, $variant, $user);
+            $result = $this->handleVariantRemoval($lockedProduct, $seller, $variant, $storeId, $user);
 
             // Re-evaluate integrity
             $lockedProduct->flagNeedsUpdate();
@@ -260,17 +282,18 @@ class VariantSyncService
      *
      * @return array{outcome: string, message: string, soft_deleted: bool}
      */
-    protected function handleVariantRemoval(Product $product, SellerProfile $seller, ProductVariant $variant, ?Authenticatable $user = null): array
+    protected function handleVariantRemoval(Product $product, SellerProfile $seller, ProductVariant $variant, string $storeId, ?Authenticatable $user = null): array
     {
         $hasOtherSellerListing = $variant->listings()
-            ->where('seller_profile_id', '!=', $seller->id)
+            ->withoutGlobalScope(MerchantScope::class)
+            ->where('store_id', '!=', $storeId)
             ->exists();
 
         $hasHistory = $variant->hasHistory();
         $wasQcApproved = ($variant->qc_status === VariantQcStatus::Approved);
 
         $sellerListing = $variant->listings()
-            ->where('seller_profile_id', $seller->id)
+            ->where('store_id', $storeId)
             ->first();
 
         if ($hasOtherSellerListing) {
@@ -281,7 +304,7 @@ class VariantSyncService
             $outcome = 'other_seller_listing_archived';
             $message = 'Your listing offer for this variant has been deactivated. The variant remains available in the catalog from other sellers.';
             $softDeleted = false;
-        } elseif ($hasHistory || $wasQcApproved) {
+        } elseif ($hasHistory || $wasQcApproved || $product->created_by !== $seller->id) {
             // Case 2: Has order/cart history or was previously QC-approved -> archive listing, keep variant
             if ($sellerListing) {
                 $sellerListing->deactivate();

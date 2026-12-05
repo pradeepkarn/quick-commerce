@@ -27,7 +27,7 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class extends Component
+new #[Layout('layouts.admin')] #[Title('Review Merchant Application')] class extends Component
 {
     use WithPagination;
 
@@ -148,7 +148,7 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
         $query = DB::table('customer_order_items as i')
             ->join('listings as l', 'l.id', '=', 'i.listing_id')
             ->join('customer_orders as o', 'o.id', '=', 'i.customer_order_id')
-            ->where('l.seller_profile_id', $this->sellerProfile->id);
+            ->where('o.merchant_id', $this->sellerProfile->id);
         $this->applySellerDateRange($query, 'o.');
 
         return $query;
@@ -392,7 +392,7 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
             <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
             </svg>
-            <span>Back to Seller Applications</span>
+            <span>Back to Merchant Applications</span>
         </a>
     </div>
 
@@ -526,7 +526,8 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
             <div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
                 <h3 class="text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Store Details</h3>
                 <dl class="mt-4 space-y-3 text-xs">
-                    <div><span class="text-zinc-500">Store Name:</span> <span class="font-medium text-zinc-900 dark:text-white">{{ $sellerProfile->isAnonymized() ? 'Deleted seller' : $sellerProfile->store_name }}</span></div>
+                    <div><span class="text-zinc-500">Business Name:</span> <span class="font-medium text-zinc-900 dark:text-white">{{ $sellerProfile->isAnonymized() ? 'Deleted merchant' : $sellerProfile->store_name }}</span></div>
+                    <div><span class="text-zinc-500">FSSAI licence:</span> <span class="font-medium text-zinc-900 dark:text-white">{{ $this->maskKycField($sellerProfile->fssai_licence) }}</span></div>
                     <div><span class="text-zinc-500">Store Slug:</span> <span class="font-medium text-zinc-900 dark:text-white">/stores/{{ $sellerProfile->store_slug }}</span></div>
                     <div><span class="text-zinc-500">Registered Business Name:</span> <span class="font-medium text-zinc-900 dark:text-white">{{ $sellerProfile->isAnonymized() ? 'Deleted seller' : ($sellerProfile->legal_name ?: 'Not provided yet') }}</span></div>
                     <div><span class="text-zinc-500">Business Type:</span> <span class="font-medium capitalize text-zinc-900 dark:text-white">{{ $sellerProfile->business_type }}</span></div>
@@ -539,7 +540,7 @@ new #[Layout('layouts.admin')] #[Title('Review Seller Application')] class exten
 
             <!-- Pickup Address -->
             <div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-                <h3 class="text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Pickup Address</h3>
+                <h3 class="text-sm font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Business Address</h3>
                 <p class="mt-4 text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed">
                     {{ $sellerProfile->pickup_address_line1 }}
                     @if ($sellerProfile->pickup_address_line2)

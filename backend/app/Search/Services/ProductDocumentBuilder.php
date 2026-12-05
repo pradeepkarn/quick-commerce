@@ -9,6 +9,7 @@ use App\Enums\VariantQcStatus;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\VerticalAttribute;
+use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -22,7 +23,7 @@ class ProductDocumentBuilder
 
     /**
      * Build documents for the given products. Products that are not searchable
-     * (not approved, or without a buy box) map to null.
+     * (not approved, or without an eligible listing) map to null.
      *
      * @param  array<int, int>  $productIds
      * @return array<int, array<string, mixed>|null> keyed by product ID
@@ -38,15 +39,12 @@ class ProductDocumentBuilder
         $products = Product::query()
             ->whereIn('id', $productIds)
             ->where('qc_status', ProductQcStatus::Approved)
-            ->whereNotNull('buy_box_listing_id')
-            ->with([
-                'brand',
-                'vertical.category',
-                'variants' => fn ($q) => $q->where('qc_status', VariantQcStatus::Approved)
-                    ->whereHas('listings', fn (Builder $listing) => $listing->where('status', ListingStatus::Active)->declarationsMet()
-                        ->whereHas('sellerProfile', fn (Builder $seller) => $seller->where('status', SellerStatus::Approved))),
-            ])
-            ->with('sellerDeclarations', fn ($q) => $q->onSale())
+            ->with(['brand', 'vertical.category'])
+            ->withWhereHas('variants', fn ($q) => $q->where('qc_status', VariantQcStatus::Approved)
+                ->whereHas('listings', fn (Builder $listing) => $listing->withoutGlobalScope(MerchantScope::class)
+                    ->where('status', ListingStatus::Active)->declarationsMet()
+                    ->whereHas('sellerProfile', fn (Builder $seller) => $seller->where('status', SellerStatus::Approved))))
+            ->with('sellerDeclarations', fn ($q) => $q->withoutGlobalScope(MerchantScope::class)->onSale())
             ->get();
 
         $attributesByVertical = VerticalAttribute::query()

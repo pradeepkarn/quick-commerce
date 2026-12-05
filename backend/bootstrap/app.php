@@ -8,10 +8,12 @@ use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserIsApprovedSeller;
 use App\Http\Middleware\EnsureUserPasswordChanged;
 use App\Http\Middleware\ResolveCustomerApiToken;
+use App\Http\Middleware\ResolveMerchantContext;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Route;
 
@@ -50,12 +52,15 @@ return Application::configure(basePath: dirname(__DIR__))
             AuthenticateAdminSession::class,
             CheckSupportSession::class,
             AddRobotsHeader::class,
+            ResolveMerchantContext::class.':cleanup',
         ]);
         $middleware->alias([
             'ensure.seller' => EnsureUserIsApprovedSeller::class,
             'ensure.seller.orders' => EnsureSellerCanFulfillOrders::class,
             'customer.api.token' => ResolveCustomerApiToken::class,
         ]);
+        $middleware->prependToPriorityList(SubstituteBindings::class, ResolveMerchantContext::class);
+        $middleware->prependToPriorityList(ResolveMerchantContext::class, ResolveCustomerApiToken::class);
 
         $middleware->validateCsrfTokens(except: [
             'webhooks/payments/*',

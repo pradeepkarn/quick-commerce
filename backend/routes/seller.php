@@ -3,9 +3,10 @@
 use App\Exports\Http\Controllers\ExportDownloadController;
 use App\Http\Controllers\FeeInvoiceController;
 use App\Http\Controllers\SellerDocumentController;
+use App\Http\Middleware\ResolveMerchantContext;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'verified', ResolveMerchantContext::class])->group(function () {
     Route::livewire('seller/apply', 'pages::seller.onboarding')->name('seller.apply');
     Route::get('seller/documents/{document}', [SellerDocumentController::class, 'show'])->name('seller.documents.show');
 
@@ -33,6 +34,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Store operations requiring active approval (Overview, Products, Store Profile, Settings)
     Route::middleware(['ensure.seller'])->prefix('seller')->name('seller.')->group(function () {
         Route::livewire('/', 'pages::seller.dashboard')->name('dashboard');
+        Route::livewire('stores', 'pages::seller.stores-index')->name('stores.index');
+        Route::livewire('stores/create', 'pages::seller.store-settings')->name('stores.create');
+        Route::livewire('stores/{storeId}', 'pages::seller.store-settings')->name('stores.edit');
         Route::livewire('products', 'pages::seller.products-index')->name('products.index');
         Route::livewire('products/create', 'pages::seller.products-create')->name('products.create');
         Route::livewire('products/{product}/edit', 'pages::seller.products-edit')->name('products.edit');

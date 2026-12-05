@@ -7,6 +7,7 @@ use App\Models\Listing;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\VerticalAttribute;
+use App\Stores\Services\SellerStoreSelection;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
@@ -51,6 +52,7 @@ class VariantOfferValidator
         $seenSkus = [];
         $seenBarcodes = [];
         $activeValidCount = 0;
+        $storeId = app(SellerStoreSelection::class)->find($sellerProfileId)?->id;
 
         // Preload vertical attributes if product is present
         $attributesMap = [];
@@ -118,6 +120,7 @@ class VariantOfferValidator
 
                     // Check DB uniqueness per seller (ignoring this product's / this variant's listing if exists)
                     $query = Listing::where('seller_profile_id', $sellerProfileId)
+                        ->where('store_id', $storeId)
                         ->where('sku', $upperSku);
 
                     if (! empty($productVariantIds)) {

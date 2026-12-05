@@ -17,10 +17,12 @@ use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use App\Models\SellerProfile;
+use App\Models\Store;
 use App\Models\Vertical;
 use App\Services\ProductBuyBoxService;
 use App\Services\UpidGenerator;
 use App\Services\VariantKeyNormalizer;
+use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -34,15 +36,16 @@ class GroceryProductSeeder extends Seeder
 {
     public function run(): void
     {
-        $seller = SellerProfile::where('status', SellerStatus::Approved)
-            ->whereHas('user', fn ($q) => $q->where('email', 'seller@example.com'))
-            ->first()
-            ?? SellerProfile::where('status', SellerStatus::Approved)->first();
-
-        if (! $seller) {
-            return;
+        foreach ([OriginItemsSellersSeeder::FARIDABAD_STORE, OriginItemsSellersSeeder::NOIDA_STORE] as $storeId) {
+            $store = Store::withoutGlobalScope(MerchantScope::class)->with('merchant')->find($storeId);
+            if ($store?->merchant?->status === SellerStatus::Approved) {
+                $this->seedStore($store->merchant, $storeId);
+            }
         }
+    }
 
+    private function seedStore(SellerProfile $seller, string $storeId): void
+    {
         $genericBrand = Brand::firstOrCreate(
             ['slug' => 'sprynt-fresh'],
             [
@@ -133,10 +136,11 @@ class GroceryProductSeeder extends Seeder
 
                 Listing::updateOrCreate(
                     [
-                        'seller_profile_id' => $seller->id,
+                        'store_id' => $storeId,
                         'product_variant_id' => $variant->id,
                     ],
                     [
+                        'seller_profile_id' => $seller->id,
                         'sku' => 'SPRYNT-GROC-'.$product->id.'-'.($vIdx + 1),
                         'mrp' => $vData['mrp'],
                         'selling_price' => $vData['price'],

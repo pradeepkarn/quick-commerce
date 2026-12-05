@@ -64,6 +64,9 @@ class DatabaseEngine implements SearchEngineInterface
         }
 
         $builder = SearchDocument::query()->toBase()->select('product_id');
+        if ($query->eligibleIds !== null) {
+            $builder->whereIntegerInRaw('product_id', $query->eligibleIds);
+        }
         $scores = [];
         $bindings = [];
 
@@ -87,7 +90,7 @@ class DatabaseEngine implements SearchEngineInterface
         $productIds = $builder
             ->selectRaw('('.implode(' + ', $scores).') AS score', $bindings)
             ->orderByDesc('score')
-            ->orderByDesc('in_stock')
+            ->when($query->eligibleIds === null, fn ($documents) => $documents->orderByDesc('in_stock'))
             ->orderByDesc('product_id')
             ->limit($query->limit)
             ->pluck('product_id')

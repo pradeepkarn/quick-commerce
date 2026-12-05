@@ -60,7 +60,7 @@ class AppOrderCancellation
                 ->whereIn('status', ['pending', 'assigned'])->update(['status' => 'cancelled']);
 
             foreach ($locked->items as $item) {
-                Listing::query()->whereKey($item->listing_id)->increment('stock', $item->qty);
+                Listing::withTrashed()->where('store_id', $locked->store_id)->whereKey($item->listing_id)->increment('stock', $item->qty);
             }
 
             $locked->status = 'cancelled';

@@ -7,6 +7,8 @@ use App\Enums\SellerStatus;
 use App\Models\Listing;
 use App\Models\ProductVariant;
 use App\Models\SellerProfile;
+use App\Models\Store;
+use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -15,6 +17,17 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 class ListingFactory extends Factory
 {
     protected $model = Listing::class;
+
+    public function configure(): static
+    {
+        return $this->afterMaking(function (Listing $listing): void {
+            if ($listing->getAttribute('store_id') === null) {
+                $store = Store::withoutGlobalScope(MerchantScope::class)->where('merchant_id', $listing->seller_profile_id)->first()
+                    ?? Store::factory()->create(['merchant_id' => $listing->seller_profile_id]);
+                $listing->store_id = $store->id;
+            }
+        });
+    }
 
     public function definition(): array
     {

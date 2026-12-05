@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ListingStatus;
 use App\Enums\SellerStatus;
 use App\Services\ProductBuyBoxService;
+use App\Stores\Tenancy\MerchantScope;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -196,6 +197,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
                     // Deactivate listings so they no longer appear on storefront
                     $this->sellerProfile->listings()->update(['status' => ListingStatus::Inactive]);
+                    $this->sellerProfile->stores()->withoutGlobalScope(MerchantScope::class)
+                        ->whereNull('archived_at')->update(['is_open' => false, 'archived_at' => now()]);
 
                     $this->sellerProfile->update([
                         'store_name' => 'Deleted seller',
@@ -203,6 +206,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                         'support_phone' => '0000000000',
                         'pan' => 'XXXXX0000X',
                         'gstin' => null,
+                        'fssai_licence' => null,
+                        'branding' => null,
                         'bank_account_holder' => 'Deleted Seller',
                         'bank_account_number' => '000000000000',
                         'ifsc' => 'XXXX0000000',

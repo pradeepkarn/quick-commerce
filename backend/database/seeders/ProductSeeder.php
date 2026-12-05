@@ -19,6 +19,7 @@ use App\Models\Vertical;
 use App\Services\ProductBuyBoxService;
 use App\Services\UpidGenerator;
 use App\Services\VariantKeyNormalizer;
+use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -37,7 +38,9 @@ class ProductSeeder extends Seeder
         $imagePaths = $this->ensurePlaceholderImages();
 
         // Fetch Approved Sellers
-        $sellers = SellerProfile::where('status', SellerStatus::Approved)->get();
+        $sellers = SellerProfile::where('status', SellerStatus::Approved)->with([
+            'stores' => fn ($stores) => $stores->withoutGlobalScope(MerchantScope::class)->whereNull('archived_at')->orderBy('id'),
+        ])->get()->filter(fn (SellerProfile $seller) => $seller->stores->isNotEmpty())->values();
         if ($sellers->isEmpty()) {
             return;
         }
@@ -727,6 +730,7 @@ class ProductSeeder extends Seeder
                 Listing::firstOrCreate(
                     [
                         'seller_profile_id' => $primarySeller->id,
+                        'store_id' => $primarySeller->stores->firstOrFail()->id,
                         'product_variant_id' => $variant->id,
                     ],
                     [
@@ -745,6 +749,7 @@ class ProductSeeder extends Seeder
                     Listing::firstOrCreate(
                         [
                             'seller_profile_id' => $secondarySeller->id,
+                            'store_id' => $secondarySeller->stores->firstOrFail()->id,
                             'product_variant_id' => $variant->id,
                         ],
                         [

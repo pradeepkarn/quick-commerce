@@ -30,7 +30,7 @@ test('non-seller is redirected away from add product page', function () {
 
 test('seller can search catalog by UPID and list instantly with zero QC', function () {
     $user = User::factory()->create();
-    $seller = SellerProfile::factory()->create([
+    $seller = SellerProfile::factory()->withStore()->create([
         'user_id' => $user->id,
         'status' => SellerStatus::Approved,
     ]);
@@ -83,7 +83,7 @@ test('seller can search catalog by UPID and list instantly with zero QC', functi
 
 test('seller can create new product through 5-step wizard and submit to QC', function () {
     $user = User::factory()->create();
-    $seller = SellerProfile::factory()->create([
+    $seller = SellerProfile::factory()->withStore()->create([
         'user_id' => $user->id,
         'status' => SellerStatus::Approved,
     ]);
@@ -180,7 +180,7 @@ test('seller can create new product through 5-step wizard and submit to QC', fun
 
 test('selling price cannot exceed MRP in variant matrix', function () {
     $user = User::factory()->create();
-    SellerProfile::factory()->create([
+    SellerProfile::factory()->withStore()->create([
         'user_id' => $user->id,
         'status' => SellerStatus::Approved,
     ]);
@@ -215,7 +215,7 @@ test('selling price cannot exceed MRP in variant matrix', function () {
 
 test('seller can toggle variant options to generate and remove grid rows', function () {
     $user = User::factory()->create();
-    SellerProfile::factory()->create([
+    SellerProfile::factory()->withStore()->create([
         'user_id' => $user->id,
         'status' => SellerStatus::Approved,
     ]);
@@ -267,7 +267,7 @@ test('seller can toggle variant options to generate and remove grid rows', funct
 
 test('variant matrix rejects duplicate SKUs across variants', function () {
     $user = User::factory()->create();
-    SellerProfile::factory()->create([
+    SellerProfile::factory()->withStore()->create([
         'user_id' => $user->id,
         'status' => SellerStatus::Approved,
     ]);
@@ -311,7 +311,7 @@ test('variant matrix rejects duplicate SKUs across variants', function () {
 
 test('resaving step 4 does not trigger false positive sku collision on existing listings for this draft product', function () {
     $user = User::factory()->create();
-    $seller = SellerProfile::factory()->create([
+    $seller = SellerProfile::factory()->withStore()->create([
         'user_id' => $user->id,
         'status' => SellerStatus::Approved,
     ]);
@@ -385,7 +385,7 @@ test('resaving step 4 does not trigger false positive sku collision on existing 
 function photoStepWizard(): Testable
 {
     $user = User::factory()->create();
-    SellerProfile::factory()->create(['user_id' => $user->id, 'status' => SellerStatus::Approved]);
+    SellerProfile::factory()->withStore()->create(['user_id' => $user->id, 'status' => SellerStatus::Approved]);
     $product = Product::factory()->create();
 
     return Livewire::actingAs($user)
@@ -451,7 +451,7 @@ test('a seller cannot remove or promote photos of a product that is not their dr
 
 test('a category with no variant options sells one item: one row to price, then submit to QC', function () {
     $user = User::factory()->create();
-    SellerProfile::factory()->create(['user_id' => $user->id, 'status' => SellerStatus::Approved]);
+    SellerProfile::factory()->withStore()->create(['user_id' => $user->id, 'status' => SellerStatus::Approved]);
     $brand = Brand::create(['name' => 'Generic', 'slug' => 'generic', 'status' => BrandStatus::Approved]);
     $cat = Category::create(['name' => 'Home Decor']);
     $lamps = Vertical::create(['category_id' => $cat->id, 'name' => 'Table Lamps', 'hsn_code' => '9405', 'gst_rate' => 12.0]);

@@ -10,6 +10,7 @@ use App\Models\Listing;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Search\Contracts\SearchIndexerInterface;
+use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Database\Eloquent\Builder;
 
 class ProductBuyBoxService
@@ -53,7 +54,7 @@ class ProductBuyBoxService
             return null;
         }
 
-        $baseListingQuery = Listing::query()
+        $baseListingQuery = Listing::withoutGlobalScope(MerchantScope::class)
             ->where('status', ListingStatus::Active)
             ->declarationsMet()
             ->whereHas('variant', function (Builder $q) use ($productId) {
@@ -86,7 +87,7 @@ class ProductBuyBoxService
             return null;
         }
 
-        $baseListingQuery = Listing::query()
+        $baseListingQuery = Listing::withoutGlobalScope(MerchantScope::class)
             ->where('product_variant_id', $variantId)
             ->where('status', ListingStatus::Active)
             ->declarationsMet()

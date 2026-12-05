@@ -3,6 +3,7 @@
 use App\Models\CustomerAddress;
 use App\Models\CustomerOrder;
 use App\Models\CustomerOrderTransaction;
+use App\Models\Listing;
 use App\Models\User;
 use App\Payments\Models\PaymentSetting;
 use App\Payments\Services\PaymentSettingsService;
@@ -42,7 +43,7 @@ beforeEach(function () {
     $this->customer = User::factory()->create(['phone' => '9876543210']);
     $this->token = app(CustomerApiTokenService::class)->issue($this->customer, 'Test phone')['plain'];
     $this->product = makeSearchableProduct(['selling_price' => 25000, 'mrp' => 30000]);
-    $this->api = fn () => $this->withToken($this->token)->withHeader('X-Store-Id', 'store-1');
+    $this->api = fn () => $this->withToken($this->token)->withHeader('X-Store-Id', $this->product->variants()->firstOrFail()->listings()->firstOrFail()->store_id);
 });
 
 /** A cart with two of the test product and a saved address; returns [cartVersion, addressId]. */
@@ -84,6 +85,20 @@ test('an online order opens a Razorpay order on the server for the cart total', 
     Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/v1/orders')
         && $r['amount'] === (int) $order->grand_total && $r['receipt'] === $order->order_number
         && $r['notes']['customer_order_id'] === (string) $order->id);
+});
+
+test('a competing stock change during payment initialization prevents local order placement', function () {
+    $listing = Listing::sole();
+    Http::fake(['api.razorpay.com/v1/orders' => function (HttpRequest $request) use ($listing) {
+        $listing->update(['stock' => 1]);
+
+        return Http::response(['id' => 'order_STOCK_CHANGED', 'amount' => $request['amount'], 'currency' => 'INR']);
+    }]);
+
+    placeAppOrder($this)->assertConflict()->assertJsonPath('error.code', 'out_of_stock');
+    expect(CustomerOrder::count())->toBe(0)
+        ->and(CustomerOrderTransaction::count())->toBe(0)
+        ->and($listing->fresh()->stock)->toBe(1);
 });
 
 test('a made-up payment is refused: the order stays unpaid', function () {

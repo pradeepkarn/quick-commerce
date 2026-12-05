@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\SellerStatus;
 use App\Models\SellerProfile;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
@@ -13,6 +14,11 @@ use Illuminate\Support\Str;
  */
 class SellerProfileFactory extends Factory
 {
+    public function withStore(): static
+    {
+        return $this->afterCreating(fn (SellerProfile $seller) => Store::factory()->create(['merchant_id' => $seller->id]));
+    }
+
     /**
      * Define the model's default state.
      *

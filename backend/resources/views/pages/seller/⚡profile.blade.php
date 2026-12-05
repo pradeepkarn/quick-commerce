@@ -14,7 +14,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
-new #[Layout('layouts.seller')] #[Title('Store Profile')] class extends Component {
+new #[Layout('layouts.seller')] #[Title('Merchant Profile')] class extends Component {
     use WithFileUploads;
 
     public string $store_name = '';
@@ -192,13 +192,13 @@ new #[Layout('layouts.seller')] #[Title('Store Profile')] class extends Componen
             'banner_path' => $bannerPath,
         ]);
 
-        session()->flash('status', 'Store profile information updated successfully.');
+        session()->flash('status', 'Merchant profile information updated successfully.');
     }
 }; ?>
 
 <div class="space-y-6">
     <div>
-        <h2 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Store Profile</h2>
+        <h2 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Merchant Profile</h2>
         <p class="text-sm text-zinc-500 dark:text-zinc-400">Manage your store appearance, contact information, and warehouse pickup location.</p>
     </div>
 
@@ -216,7 +216,7 @@ new #[Layout('layouts.seller')] #[Title('Store Profile')] class extends Componen
 
             <div class="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <div>
-                    <label for="store_name" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Store Name *</label>
+                    <label for="store_name" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Business Name *</label>
                     <input wire:model="store_name" type="text" id="store_name" required
                            class="mt-1 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white" />
                     @error('store_name') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
@@ -299,7 +299,7 @@ new #[Layout('layouts.seller')] #[Title('Store Profile')] class extends Componen
         {{-- Phones: Save stays in reach at the bottom of this long form --}}
         <div class="flex justify-end max-md:sticky max-md:z-20 max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-md:-mx-4 max-md:border-t max-md:border-zinc-200 max-md:bg-zinc-100/95 max-md:px-4 max-md:py-3 max-md:backdrop-blur max-md:dark:border-zinc-800 max-md:dark:bg-zinc-950/95 max-md:[&>button]:w-full max-md:[&>button]:py-3 max-md:[&>button]:text-sm">
             <button type="submit" data-test="save-store-profile-button" class="rounded-lg bg-zinc-900 px-6 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100 transition">
-                <span wire:loading.remove wire:target="updateStoreProfile">Save Store Profile</span>
+                <span wire:loading.remove wire:target="updateStoreProfile">Save Merchant Profile</span>
                 <span wire:loading wire:target="updateStoreProfile">Saving...</span>
             </button>
         </div>

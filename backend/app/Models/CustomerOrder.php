@@ -16,6 +16,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string $order_number
  * @property int $user_id
  * @property string $store_id
+ * @property int $merchant_id
+ * @property array{name: string, location: array{lat: float, lng: float}, address: array<string, mixed>} $store_snapshot
+ * @property string $delivery_mode
  * @property string $status
  * @property string $payment_method
  * @property string $payment_status
@@ -40,6 +43,7 @@ class CustomerOrder extends Model
         return [
             'bill_snapshot' => 'array',
             'address_snapshot' => 'array',
+            'store_snapshot' => 'array',
             'timeline' => 'array',
             'delivered_at' => 'datetime',
             'cancelled_at' => 'datetime',

@@ -14,7 +14,9 @@ return new class extends Migration
         Schema::create('customer_carts', function (Blueprint $table) {
             $table->id();
             $table->string('owner_key', 128);
-            $table->string('store_id', 64);
+            $table->ulid('store_id');
+            $table->foreignId('merchant_id')->constrained('seller_profiles')->cascadeOnDelete();
+            $table->foreign(['store_id', 'merchant_id'])->references(['id', 'merchant_id'])->on('stores')->cascadeOnDelete();
             $table->unsignedInteger('version')->default(1);
             $table->unsignedInteger('tip')->default(0);
             $table->string('coupon_code', 64)->nullable();
@@ -36,7 +38,11 @@ return new class extends Migration
             $table->ulid('id')->primary();
             $table->string('order_number', 32)->unique();
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
-            $table->string('store_id', 64);
+            $table->ulid('store_id');
+            $table->foreignId('merchant_id')->constrained('seller_profiles');
+            $table->foreign(['store_id', 'merchant_id'])->references(['id', 'merchant_id'])->on('stores');
+            $table->json('store_snapshot');
+            $table->string('delivery_mode')->default('platform_pool');
             $table->string('status', 32)->default('placed');
             $table->string('payment_method', 24);
             $table->string('payment_status', 24)->default('pending');
@@ -57,6 +63,7 @@ return new class extends Migration
             $table->timestamp('cancelled_at')->nullable();
             $table->timestamps();
             $table->index(['user_id', 'created_at']);
+            $table->index(['merchant_id', 'store_id', 'status', 'created_at'], 'orders_merchant_store_status_created_idx');
         });
 
         Schema::create('customer_order_items', function (Blueprint $table) {
@@ -64,7 +71,7 @@ return new class extends Migration
             $table->foreignUlid('customer_order_id')->constrained('customer_orders')->cascadeOnDelete();
             $table->unsignedBigInteger('product_id');
             $table->unsignedBigInteger('product_variant_id');
-            $table->unsignedBigInteger('listing_id');
+            $table->foreignId('listing_id')->constrained('listings')->restrictOnDelete();
             $table->unsignedInteger('qty');
             $table->unsignedBigInteger('unit_price');
             $table->unsignedBigInteger('unit_mrp');

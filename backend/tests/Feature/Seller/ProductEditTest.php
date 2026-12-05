@@ -8,7 +8,6 @@ use App\Enums\SellerStatus;
 use App\Enums\VariantQcStatus;
 use App\Models\Brand;
 use App\Models\Category;
-use App\Models\Listing;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SellerProfile;
@@ -152,7 +151,7 @@ test('seller can update price and stock on existing listings with instant save',
     ]);
     SellerProductDeclaration::factory()->create(['seller_profile_id' => $seller->id, 'product_id' => $product->id]);
 
-    $listing = Listing::create([
+    $listing = testListing([
         'seller_profile_id' => $seller->id,
         'product_variant_id' => $variant->id,
         'sku' => 'NIKE-TEE-M',

@@ -4,6 +4,7 @@ namespace App\Settlements\Models;
 
 use App\Settlements\Enums\LedgerEntryType;
 use App\Shared\ValueObjects\Money;
+use App\Stores\Tenancy\BelongsToMerchant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -22,6 +23,8 @@ use Illuminate\Support\Carbon;
  */
 class SellerLedgerEntry extends Model
 {
+    use BelongsToMerchant;
+
     public $timestamps = false;
 
     protected $table = 'seller_ledger_entries';

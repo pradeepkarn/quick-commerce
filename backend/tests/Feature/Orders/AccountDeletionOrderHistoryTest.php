@@ -67,7 +67,7 @@ function setupOrderHistoryContext(): array
         'qc_status' => VariantQcStatus::Approved,
     ]);
 
-    $listing = Listing::create([
+    $listing = testListing([
         'seller_profile_id' => $seller->id,
         'product_variant_id' => $variant->id,
         'sku' => 'SKU-GOLD-'.uniqid(),
@@ -134,7 +134,7 @@ test('seller account deletion is blocked when seller has open/undelivered orders
     expect($ctx['seller']->exists())->toBeTrue();
 });
 
-test('when seller account is deleted after orders are delivered or cancelled, order history and snapshots remain intact', function () {
+test('seller account closure anonymizes the merchant and retains the store and historical order references', function () {
     $ctx = setupOrderHistoryContext();
 
     $order = placeHistoryOrder($ctx);
@@ -143,16 +143,18 @@ test('when seller account is deleted after orders are delivered or cancelled, or
 
     expect($ctx['seller']->hasOpenOrders())->toBeFalse();
 
-    // Deleting the seller profile succeeds
     $sellerProfileId = $ctx['seller']->id;
-    $ctx['seller']->delete();
+    expect(fn () => $ctx['seller']->delete())->toThrow(DomainException::class, 'A seller with historical orders must be anonymized.');
+    $ctx['sellerUser']->anonymize();
 
-    expect(SellerProfile::find($sellerProfileId))->toBeNull();
+    expect(SellerProfile::findOrFail($sellerProfileId)->isAnonymized())->toBeTrue();
+    $this->assertDatabaseHas('stores', ['id' => $order->store_id, 'merchant_id' => $sellerProfileId, 'is_open' => false]);
 
     // The order and its item, as the customer bought it, stay
     $freshOrder = CustomerOrder::with('items')->find($order->id);
     expect($freshOrder)->not->toBeNull()
         ->and($freshOrder->status)->toBe('delivered')
+        ->and($freshOrder->merchant_id)->toBe($sellerProfileId)
         ->and($freshOrder->grand_total)->toBe(399900)
         ->and($freshOrder->items->first()->product_snapshot['name'])->toBe('Collector Edition Toy')
         ->and($freshOrder->items->first()->line_total)->toBe(399900);

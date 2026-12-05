@@ -16,9 +16,11 @@ use App\Models\Listing;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SellerProfile;
+use App\Models\Store;
 use App\Models\User;
 use App\Models\Vertical;
 use App\Services\UpidGenerator;
+use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -101,9 +103,9 @@ function validDeclaration(array $overrides = []): array
  *
  * @param  array{title?: string, brand?: string, vertical?: string, category?: string, highlights?: array<int, string>, variant_attributes?: array<string, string>, selling_price?: int, mrp?: int, stock?: int}  $options
  */
-function makeSearchableProduct(array $options = []): Product
+function makeSearchableProduct(array $options = [], ?SellerProfile $seller = null, ?Store $store = null): Product
 {
-    $seller = SellerProfile::query()->where('status', SellerStatus::Approved)->first()
+    $seller ??= SellerProfile::query()->where('status', SellerStatus::Approved)->first()
         ?? SellerProfile::factory()->create(['status' => SellerStatus::Approved]);
 
     $brandName = $options['brand'] ?? 'Acme';
@@ -144,6 +146,7 @@ function makeSearchableProduct(array $options = []): Product
 
     Listing::create([
         'seller_profile_id' => $seller->id,
+        'store_id' => ($store ?? testStore($seller->id))->id,
         'product_variant_id' => $variant->id,
         'sku' => 'SKU-'.Str::upper(Str::random(8)),
         'mrp' => $options['mrp'] ?? 150000,
@@ -215,24 +218,27 @@ function wizardPhoto(string $name = 'photo.jpg'): UploadedFile
 /**
  * An app order of one item from $seller (a listing is made for it). $status 'delivered' also sets delivered_at.
  */
-function appTestOrder(User $customer, ?SellerProfile $seller = null, string $status = 'placed', ?string $number = null, ?int $variantId = null, int $price = 50000): CustomerOrder
+function appTestOrder(User $customer, ?SellerProfile $seller = null, string $status = 'placed', ?string $number = null, ?int $variantId = null, int $price = 50000, ?Store $store = null): CustomerOrder
 {
     $seller ??= SellerProfile::factory()->create(['status' => SellerStatus::Approved]);
+    $store ??= testStore($seller->id);
     if ($variantId === null) {
-        $product = makeSearchableProduct(['title' => 'Test item '.Str::random(4), 'selling_price' => $price, 'mrp' => $price]);
+        $product = makeSearchableProduct(['title' => 'Test item '.Str::random(4), 'selling_price' => $price, 'mrp' => $price], $seller, $store);
         $variantId = (int) $product->variants()->firstOrFail()->id;
     }
     $variant = ProductVariant::query()->with('product')->findOrFail($variantId);
-    $listing = Listing::query()->where('product_variant_id', $variantId)->where('seller_profile_id', $seller->id)->first()
+    $listing = Listing::query()->where('product_variant_id', $variantId)->where('store_id', $store->id)->first()
         ?? Listing::create([
-            'seller_profile_id' => $seller->id, 'product_variant_id' => $variantId, 'sku' => 'SKU-'.Str::upper(Str::random(8)),
+            'seller_profile_id' => $seller->id, 'store_id' => $store->id, 'product_variant_id' => $variantId, 'sku' => 'SKU-'.Str::upper(Str::random(8)),
             'mrp' => $price, 'selling_price' => $price, 'stock' => 10, 'status' => ListingStatus::Active,
         ]);
 
     $order = CustomerOrder::create([
         'order_number' => $number ?? 'SP-'.Str::upper(Str::random(8)),
         'user_id' => $customer->id,
-        'store_id' => 'store-1',
+        'store_id' => $store->id,
+        'merchant_id' => $seller->id,
+        'store_snapshot' => testStoreSnapshot($store),
         'status' => $status,
         'payment_method' => 'cod',
         'payment_status' => $status === 'delivered' ? 'paid' : 'pending',
@@ -250,4 +256,22 @@ function appTestOrder(User $customer, ?SellerProfile $seller = null, string $sta
     ]);
 
     return $order->load('items');
+}
+
+function testStore(int $merchantId): Store
+{
+    return Store::withoutGlobalScope(MerchantScope::class)->where('merchant_id', $merchantId)->first()
+        ?? Store::factory()->create(['merchant_id' => $merchantId]);
+}
+
+function testStoreSnapshot(Store $store): array
+{
+    return ['name' => $store->name, 'location' => ['lat' => (float) $store->lat, 'lng' => (float) $store->lng], 'address' => []];
+}
+
+function testListing(array $fields): Listing
+{
+    $fields['store_id'] ??= testStore($fields['seller_profile_id'])->id;
+
+    return Listing::create($fields);
 }

@@ -4,6 +4,7 @@ namespace App\Settlements\Models;
 
 use App\Settlements\Enums\PayoutStatus;
 use App\Shared\ValueObjects\Money;
+use App\Stores\Tenancy\BelongsToMerchant;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -32,6 +33,7 @@ use Illuminate\Support\Carbon;
  */
 class SellerPayout extends Model
 {
+    use BelongsToMerchant;
     use HasUlids;
 
     protected $table = 'seller_payouts';

@@ -11,6 +11,7 @@ use App\Http\Controllers\FeeInvoiceController;
 use App\Http\Middleware\AuthenticateAdminSession;
 use App\Http\Middleware\EnsureAdminIsActive;
 use App\Http\Middleware\EnsureAdminPasswordChanged;
+use App\Support\AdminPermissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -38,6 +39,8 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     Route::livewire('sellers', 'pages::admin.sellers-index')->name('sellers.index')->middleware('can:sellers.view');
     Route::livewire('sellers/{sellerProfile}', 'pages::admin.sellers-show')->name('sellers.show')->middleware('can:sellers.view');
     Route::get('sellers/documents/{document}', [AdminSellerDocumentController::class, 'show'])->name('sellers.documents.show')->middleware('can:sellers.kyc');
+    Route::livewire('stores', 'pages::admin.stores-index')->name('stores.index')->can(AdminPermissions::SELLERS_VIEW);
+    Route::livewire('stores/{storeId}/fees', 'pages::admin.store-fees')->name('stores.fees')->can(AdminPermissions::STORES_FEES_MANAGE);
 
     // Catalog & Brands
     Route::livewire('catalog/categories', 'pages::admin.catalog.categories')->name('catalog.categories')->middleware('can:catalog.categories');

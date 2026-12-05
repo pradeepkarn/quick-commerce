@@ -46,7 +46,7 @@ test('a creator edit to a live product leaves it on sale until QC decides', func
         ->and($product->pending_changes['title'])->toBe('Wooden Train Set with Tracks');
 
     // Customers still see and can buy the live version
-    $this->withHeader('X-Store-Id', 'store-1')->get(($this->url)())->assertOk()->assertSee('Wooden Train Set')->assertDontSee('with Tracks');
+    $this->withHeader('X-Store-Id', $this->variant->listings()->firstOrFail()->store_id)->get(($this->url)())->assertOk()->assertSee('Wooden Train Set')->assertDontSee('with Tracks');
 
     // QC sees it waiting; the seller sees why nothing changed yet
     expect(Product::awaitingReview()->pluck('id')->all())->toBe([$product->id]);
@@ -68,7 +68,7 @@ test('approving the edit puts the changes live', function () {
         ->and($product->edit_pending)->toBeFalse()
         ->and($product->pending_changes)->toBeNull()
         ->and($product->title)->toBe('Wooden Train Set with Tracks');
-    $this->withHeader('X-Store-Id', 'store-1')->get(($this->url)())->assertOk()->assertSee('with Tracks');
+    $this->withHeader('X-Store-Id', $this->variant->listings()->firstOrFail()->store_id)->get(($this->url)())->assertOk()->assertSee('with Tracks');
 });
 
 test('rejecting the edit drops only the changes; the product, its variants and photos stay as they were', function () {
@@ -80,7 +80,7 @@ test('rejecting the edit drops only the changes; the product, its variants and p
     editLiveProduct('Cheapest Train Ever');
 
     // Removing a photo did not take the product off sale either
-    $this->withHeader('X-Store-Id', 'store-1')->get(($this->url)())->assertOk();
+    $this->withHeader('X-Store-Id', $this->variant->listings()->firstOrFail()->store_id)->get(($this->url)())->assertOk();
 
     Livewire::actingAs($this->admin, 'admin')->test('pages::admin.catalog.products')
         ->call('openReviewModal', $this->product->id)
@@ -100,7 +100,7 @@ test('rejecting the edit drops only the changes; the product, its variants and p
         ->and($kept->fresh()->status)->toBe(ProductImageStatus::Live)
         ->and(ProductImage::find($added->id))->toBeNull();
 
-    $this->withHeader('X-Store-Id', 'store-1')->get(($this->url)())->assertOk()->assertSee('Wooden Train Set');
+    $this->withHeader('X-Store-Id', $this->variant->listings()->firstOrFail()->store_id)->get(($this->url)())->assertOk()->assertSee('Wooden Train Set');
     Livewire::actingAs($this->seller->user)->test('pages::seller.products-edit', ['product' => $product])
         ->assertSee('Your last changes were not approved:')
         ->assertSee('Price claims are not allowed in titles.');

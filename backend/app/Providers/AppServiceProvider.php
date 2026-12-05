@@ -5,14 +5,18 @@ namespace App\Providers;
 use App\Http\Middleware\AuthenticateAdminSession;
 use App\Http\Middleware\EnsureAdminIsActive;
 use App\Http\Middleware\EnsureAdminPasswordChanged;
+use App\Http\Middleware\EnsureSellerCanFulfillOrders;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserIsApprovedSeller;
 use App\Http\Middleware\EnsureUserPasswordChanged;
 use App\Models\Admin;
+use App\Models\User;
 use App\PhoneAuth\Contracts\SmsSender;
 use App\PhoneAuth\Drivers\LogSmsSender;
 use App\PhoneAuth\Drivers\Msg91SmsSender;
 use App\PhoneAuth\Drivers\TwoFactorSmsSender;
+use App\Stores\Services\SellerStoreSelection;
+use App\Stores\Tenancy\MerchantContext;
 use App\Support\SeoData;
 use Carbon\CarbonImmutable;
 use Illuminate\Session\Middleware\AuthenticateSession;
@@ -24,6 +28,9 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Livewire\Livewire;
+
+use function Livewire\before;
+use function Livewire\on;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -92,7 +99,38 @@ class AppServiceProvider extends ServiceProvider
             EnsureUserIsActive::class,
             EnsureUserPasswordChanged::class,
             EnsureUserIsApprovedSeller::class,
+            EnsureSellerCanFulfillOrders::class,
         ]);
+
+        // Livewire verifies each component's snapshot before binding or hydrating it.
+        before('snapshot-verified', function (array $snapshot): void {
+            $request = request();
+            $path = trim((string) data_get($snapshot, 'memo.path'), '/');
+            MerchantContext::clear($request);
+            $request->attributes->set('sellerInventorySnapshot', self::isSellerInventoryPath($path));
+            if ($path === 'seller' || str_starts_with($path, 'seller/')) {
+                $user = auth('web')->user();
+                $snapshotUser = data_get($snapshot, 'memo.merchantUser');
+                abort_if($snapshotUser === null, 419);
+                abort_unless($user instanceof User && $user->id === $snapshotUser, 404);
+                MerchantContext::set($request, $user);
+                $merchantId = MerchantContext::id($request);
+                if ($merchantId !== null && self::isSellerInventoryPath($path)) {
+                    $storeId = app(SellerStoreSelection::class)->find($merchantId)?->id;
+                    abort_unless(data_get($snapshot, 'memo.sellerStore') === $storeId, 409, 'The selected store changed. Reload this page.');
+                }
+            }
+        });
+        on('dehydrate', function ($component, $context): void {
+            $request = request();
+            if (MerchantContext::isSellerRequest($request)) {
+                $context->addMemo('merchantUser', auth('web')->id());
+                $merchantId = MerchantContext::id($request);
+                if ($merchantId !== null && ($request->attributes->get('sellerInventorySnapshot') || self::isSellerInventoryPath($request->path()))) {
+                    $context->addMemo('sellerStore', app(SellerStoreSelection::class)->find($merchantId)?->id);
+                }
+            }
+        });
 
         // A page component's seo() becomes its layout's $seo. Livewire reads layout data only from the
         // page (parent-most) component, so child components that define seo() cannot override it.
@@ -108,6 +146,11 @@ class AppServiceProvider extends ServiceProvider
                 $view->layoutData(['seo' => $seo]);
             }
         });
+    }
+
+    private static function isSellerInventoryPath(string $path): bool
+    {
+        return $path === 'seller/products' || str_starts_with($path, 'seller/products/');
     }
 
     /**
