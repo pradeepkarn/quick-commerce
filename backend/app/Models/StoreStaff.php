@@ -7,6 +7,12 @@ use App\Stores\Tenancy\BelongsToMerchant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property int $id
+ * @property string $store_id
+ * @property int $user_id
+ * @property StoreStaffRole $role
+ */
 class StoreStaff extends Model
 {
     use BelongsToMerchant;

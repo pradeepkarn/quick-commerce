@@ -158,7 +158,10 @@ test('seller tokens list their own stores and advance orders in the selected sto
 
     $token = app(CustomerApiTokenService::class)->issue($alice->user, 'Owner phone', 'seller')['plain'];
     $this->withToken($token)->withHeader('X-Store-Id', $b->id)->getJson('/api/v1/seller/stores')->assertOk()
-        ->assertExactJson(['data' => [['id' => $a->id, 'name' => $a->name], ['id' => $second->id, 'name' => $second->name]]]);
+        ->assertExactJson(['data' => [
+            ['id' => $a->id, 'name' => $a->name, 'role' => 'owner', 'isOpen' => (bool) $a->is_open],
+            ['id' => $second->id, 'name' => $second->name, 'role' => 'owner', 'isOpen' => (bool) $second->is_open],
+        ]]);
     $this->getJson('/api/v1/seller/orders')->assertUnprocessable();
     $this->withHeader('X-Store-Id', $a->id);
     $this->getJson('/api/v1/seller/orders')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $owned->id);

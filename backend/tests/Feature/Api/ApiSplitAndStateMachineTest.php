@@ -6,6 +6,8 @@ use App\Models\CustomerOrder;
 use App\Models\CustomerOrderInvoice;
 use App\Models\Rider;
 use App\Models\SellerProfile;
+use App\Models\Store;
+use App\Models\StoreStaff;
 use App\Models\User;
 use App\Orders\Events\OrderStatusChanged;
 use App\Orders\Exceptions\OrderTransitionException;
@@ -14,6 +16,8 @@ use App\Orders\Services\OrderStateMachine;
 use App\PhoneAuth\Contracts\SmsSender;
 use App\Services\CustomerApiTokenService;
 use App\Settlements\Models\SellerOrderSettlement;
+use App\Stores\Enums\StoreStaffRole;
+use App\Stores\Tenancy\MerchantScope;
 use Database\Seeders\FeeScheduleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
@@ -167,6 +171,18 @@ test('the API signed into decides the token\'s app; an "app" field that disagree
     $this->travel(5)->minutes();
     verifyAppOtp($this, '/api/v1/customer', '9876501011', 'seller')->assertStatus(422)->assertJsonPath('error.code', 'validation_failed');
     expect(CustomerApiToken::query()->where('user_id', $seller->user_id)->count())->toBe(1);
+});
+
+test('store staff sign in to the seller app with a one-time code, and lose it once removed', function () {
+    $store = Store::factory()->create();
+    $manager = User::factory()->create(['phone' => '9876501021', 'phone_verified_at' => now()]);
+    $store->staff()->create(['user_id' => $manager->id, 'role' => StoreStaffRole::Manager]);
+
+    verifyAppOtp($this, '/api/v1/seller', '9876501021', 'seller')->assertOk()->assertJsonPath('data.user.isSeller', true);
+
+    StoreStaff::withoutGlobalScope(MerchantScope::class)->where('user_id', $manager->id)->delete();
+    $this->travel(5)->minutes();
+    verifyAppOtp($this, '/api/v1/seller', '9876501021', 'seller')->assertForbidden();
 });
 
 test('every seller and rider route returns 403 for a customer token and cross-app tokens are refused', function () {

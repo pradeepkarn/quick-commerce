@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\CustomerApiToken;
 use App\Services\CustomerApiTokenService;
+use App\Stores\Access\SellerAccessResolver;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,8 +34,8 @@ class ResolveCustomerApiToken
                 return $this->forbidden("This token is for the {$token->app} app and cannot access {$app} endpoints.");
             }
 
-            if ($app === CustomerApiToken::APP_SELLER && ! $token->user->isSeller()) {
-                return $this->forbidden('Seller access is only available for approved seller accounts.');
+            if ($app === CustomerApiToken::APP_SELLER && ! app(SellerAccessResolver::class)->admissible($token->user)) {
+                return $this->forbidden('Seller access is only available for approved sellers and their store staff.');
             }
 
             if ($app === CustomerApiToken::APP_RIDER && ! $token->user->isRider()) {

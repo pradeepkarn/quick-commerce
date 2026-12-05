@@ -5,6 +5,8 @@ namespace App\Http\Resources\Api\V1;
 use App\Models\CustomerOrder;
 use App\Models\CustomerOrderItem;
 use App\Orders\Services\OrderStateMachine;
+use App\Stores\Enums\StoreStaffRole;
+use App\Stores\Tenancy\MerchantContext;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -20,6 +22,8 @@ class SellerOrderResource extends JsonResource
         }
 
         $addr = $this->address_snapshot ?? [];
+        // Pickers pick and pack: the customer's phone and address are for whoever hands the order over
+        $picker = MerchantContext::access($request)?->role === StoreStaffRole::Picker;
 
         return [
             'id' => (string) $this->id,
@@ -33,8 +37,8 @@ class SellerOrderResource extends JsonResource
             'grandTotal' => (int) $this->grand_total,
             'itemCount' => (int) $this->item_count,
             'customerName' => (string) ($addr['receiverName'] ?? $this->user->name ?? 'Customer'),
-            'customerPhone' => (string) ($addr['receiverPhone'] ?? $this->user->phone ?? ''),
-            'addressLine' => trim(implode(', ', array_filter([
+            'customerPhone' => $picker ? '' : (string) ($addr['receiverPhone'] ?? $this->user->phone ?? ''),
+            'addressLine' => $picker ? '' : trim(implode(', ', array_filter([
                 $addr['houseDetails'] ?? '',
                 $addr['area'] ?? '',
                 $addr['city'] ?? '',

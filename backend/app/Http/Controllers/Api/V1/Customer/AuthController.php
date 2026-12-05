@@ -8,6 +8,7 @@ use App\Models\User;
 use App\PhoneAuth\Exceptions\OtpThrottledException;
 use App\PhoneAuth\Services\PhoneOtpService;
 use App\Services\CustomerApiTokenService;
+use App\Stores\Access\SellerAccessResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -122,8 +123,8 @@ class AuthController extends Controller
             return $this->error(403, 'forbidden', 'This account needs an additional verification step that is not available in the app yet.');
         }
 
-        if ($app === CustomerApiToken::APP_SELLER && (! $user || ! $user->isSeller())) {
-            return $this->error(403, 'forbidden', 'Seller access is only available for approved seller accounts.');
+        if ($app === CustomerApiToken::APP_SELLER && (! $user || ! app(SellerAccessResolver::class)->admissible($user))) {
+            return $this->error(403, 'forbidden', 'Seller access is only available for approved sellers and their store staff.');
         }
 
         if ($app === CustomerApiToken::APP_RIDER && (! $user || ! $user->isRider())) {
@@ -222,7 +223,8 @@ class AuthController extends Controller
     private function userPayload(User $user): array
     {
         $user->loadMissing(['sellerProfile', 'riderProfile']);
-        $isSeller = $user->isSeller();
+        // Can use the seller app: an approved owner, or staff in a store of an approved merchant
+        $isSeller = app(SellerAccessResolver::class)->admissible($user);
 
         return [
             'id' => (string) $user->getKey(),
@@ -231,7 +233,7 @@ class AuthController extends Controller
             'email' => $user->email,
             'createdAt' => $user->created_at->toISOString(),
             'isSeller' => $isSeller,
-            'seller' => $isSeller && $user->sellerProfile
+            'seller' => $user->isSeller() && $user->sellerProfile
                 ? [
                     'id' => (string) $user->sellerProfile->id,
                     'storeName' => (string) $user->sellerProfile->store_name,

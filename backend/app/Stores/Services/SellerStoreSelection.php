@@ -3,6 +3,7 @@
 namespace App\Stores\Services;
 
 use App\Models\Store;
+use App\Stores\Tenancy\MerchantContext;
 use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Str;
@@ -12,6 +13,12 @@ final class SellerStoreSelection
     public function find(int $merchantId): ?Store
     {
         $request = request();
+        // Seller API: the store was already checked against the account's memberships for this request
+        $access = MerchantContext::access($request);
+        if ($access !== null) {
+            return $access->merchant?->id === $merchantId ? $access->store : null;
+        }
+
         $selected = $request->is('api/v1/seller/*')
             ? $request->header('X-Store-Id')
             : ($request->hasSession() ? $request->session()->get('seller_store_id') : null);

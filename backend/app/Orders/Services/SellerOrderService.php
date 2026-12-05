@@ -25,11 +25,16 @@ class SellerOrderService
     }
 
     /** @throws OrderTransitionException */
-    public function advanceOrder(int $merchantId, string $storeId, string $id): ?CustomerOrder
+    /** @param bool $mayAccept Accepting a new order is for owners and managers; pickers only pick and pack. */
+    public function advanceOrder(int $merchantId, string $storeId, string $id, bool $mayAccept = true): ?CustomerOrder
     {
         $order = $this->ownedOrders($merchantId, $storeId)->find($id);
         if (! $order) {
             return null;
+        }
+
+        if (! $mayAccept && $order->status === 'placed') {
+            throw new OrderTransitionException('Only the owner or a manager can accept new orders.', 'forbidden', 403);
         }
 
         $next = OrderStateMachine::nextForActor((string) $order->status, OrderStateMachine::ACTOR_SELLER);

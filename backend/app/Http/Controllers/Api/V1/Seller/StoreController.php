@@ -2,14 +2,24 @@
 
 namespace App\Http\Controllers\Api\V1\Seller;
 
-use App\Http\Resources\Api\V1\SellerStoreResource;
-use App\Models\Store;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use App\Models\User;
+use App\Stores\Access\SellerAccessResolver;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class StoreController
 {
-    public function __invoke(): AnonymousResourceCollection
+    /** The stores this account may work in, with its role in each, to pick one as X-Store-Id. */
+    public function __invoke(Request $request, SellerAccessResolver $resolver): JsonResponse
     {
-        return SellerStoreResource::collection(Store::query()->whereNull('archived_at')->orderBy('name')->orderBy('id')->get());
+        $user = $request->user();
+        abort_unless($user instanceof User, 401);
+
+        return response()->json(['data' => $resolver->stores($user)->map(fn (array $entry) => [
+            'id' => $entry['store']->id,
+            'name' => $entry['store']->name,
+            'role' => $entry['role']->value,
+            'isOpen' => (bool) $entry['store']->is_open,
+        ])->all()]);
     }
 }

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\Customer\AuthController;
 use App\Http\Controllers\Api\V1\Customer\SellerController;
 use App\Http\Controllers\Api\V1\Seller\StoreController;
+use App\Http\Controllers\Api\V1\Seller\StoreStaffController;
 use App\Http\Middleware\ResolveMerchantContext;
 use Illuminate\Support\Facades\Route;
 
@@ -15,13 +16,22 @@ Route::middleware(['customer.api.token:seller,required', ResolveMerchantContext:
     Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
     Route::get('me', [AuthController::class, 'me'])->name('me.show');
     Route::patch('me', [AuthController::class, 'updateMe'])->name('me.update');
-    Route::get('dashboard', [SellerController::class, 'dashboard'])->name('dashboard');
     Route::get('stores', StoreController::class)->name('stores.index');
-    Route::get('orders', [SellerController::class, 'orders'])->name('orders.index');
-    Route::post('orders/{id}/advance', [SellerController::class, 'advanceOrder'])->name('orders.advance');
-    Route::get('product-types', [SellerController::class, 'productTypes'])->name('product-types');
-    Route::get('products', [SellerController::class, 'products'])->name('products.index');
-    Route::post('products', [SellerController::class, 'createProduct'])->name('products.store');
-    Route::get('products/barcode/{code}', [SellerController::class, 'barcode'])->name('products.barcode');
-    Route::patch('listings/{id}', [SellerController::class, 'updateListing'])->name('listings.update');
+    Route::get('dashboard', [SellerController::class, 'dashboard'])->middleware('seller.can:view_reports')->name('dashboard');
+    Route::get('orders', [SellerController::class, 'orders'])->middleware('seller.can:view_orders')->name('orders.index');
+    Route::post('orders/{id}/advance', [SellerController::class, 'advanceOrder'])->middleware('seller.can:fulfil_orders')->name('orders.advance');
+
+    Route::middleware('seller.can:manage_catalog')->group(function () {
+        Route::get('product-types', [SellerController::class, 'productTypes'])->name('product-types');
+        Route::get('products', [SellerController::class, 'products'])->name('products.index');
+        Route::post('products', [SellerController::class, 'createProduct'])->name('products.store');
+        Route::get('products/barcode/{code}', [SellerController::class, 'barcode'])->name('products.barcode');
+        Route::patch('listings/{id}', [SellerController::class, 'updateListing'])->name('listings.update');
+    });
+
+    Route::middleware('seller.can:manage_staff')->group(function () {
+        Route::get('stores/{storeId}/staff', [StoreStaffController::class, 'index'])->name('stores.staff.index');
+        Route::post('stores/{storeId}/staff', [StoreStaffController::class, 'store'])->name('stores.staff.store');
+        Route::delete('stores/{storeId}/staff/{userId}', [StoreStaffController::class, 'destroy'])->name('stores.staff.destroy');
+    });
 });

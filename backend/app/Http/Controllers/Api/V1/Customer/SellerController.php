@@ -8,10 +8,11 @@ use App\Http\Requests\Api\V1\SellerUpdateListingRequest;
 use App\Http\Resources\Api\V1\SellerListingResource;
 use App\Http\Resources\Api\V1\SellerOrderResource;
 use App\Models\SellerProfile;
-use App\Models\User;
 use App\Orders\Exceptions\OrderTransitionException;
 use App\Orders\Services\SellerOrderService;
+use App\Stores\Enums\StorePermission;
 use App\Stores\Services\SellerStoreSelection;
+use App\Stores\Tenancy\MerchantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -81,7 +82,8 @@ class SellerController
     {
         try {
             $merchant = $this->seller($request);
-            $order = $this->orders->advanceOrder($merchant->id, $this->stores->require($merchant->id)->id, $id);
+            $mayAccept = MerchantContext::access($request)?->can(StorePermission::AcceptOrders) === true;
+            $order = $this->orders->advanceOrder($merchant->id, $this->stores->require($merchant->id)->id, $id, $mayAccept);
         } catch (OrderTransitionException $e) {
             return response()->json(['error' => ['code' => $e->errorCode, 'message' => $e->getMessage()]], $e->httpStatus);
         }
@@ -91,11 +93,12 @@ class SellerController
             : response()->json(['error' => ['code' => 'not_found', 'message' => 'Order not found.']], 404);
     }
 
+    /** The merchant this request works for: the owner's own, or the one whose store the staff member picked. */
     private function seller(Request $request): SellerProfile
     {
-        $user = $request->user();
-        abort_unless($user instanceof User && $user->sellerProfile !== null, 403);
+        $merchant = MerchantContext::access($request)?->merchant;
+        abort_unless($merchant !== null, 403);
 
-        return $user->sellerProfile;
+        return $merchant;
     }
 }
