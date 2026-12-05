@@ -19,7 +19,9 @@ use App\Models\SellerProfile;
 use App\Models\Store;
 use App\Models\User;
 use App\Models\Vertical;
+use App\Services\CustomerApiTokenService;
 use App\Services\UpidGenerator;
+use App\Stores\Enums\StoreStaffRole;
 use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -274,4 +276,18 @@ function testListing(array $fields): Listing
     $fields['store_id'] ??= testStore($fields['seller_profile_id'])->id;
 
     return Listing::create($fields);
+}
+
+/** A seller-app token for the account. */
+function staffToken(User $user): string
+{
+    return app(CustomerApiTokenService::class)->issue($user, 'Staff phone', 'seller')['plain'];
+}
+
+function staffMember(Store $store, StoreStaffRole $role, ?string $phone = null): User
+{
+    $user = User::factory()->create(['phone' => $phone ?? '98'.fake()->unique()->numerify('########'), 'phone_verified_at' => now()]);
+    $store->staff()->create(['user_id' => $user->id, 'role' => $role]);
+
+    return $user;
 }

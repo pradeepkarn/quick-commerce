@@ -5,22 +5,7 @@ use App\Models\Listing;
 use App\Models\SellerProfile;
 use App\Models\Store;
 use App\Models\User;
-use App\Services\CustomerApiTokenService;
 use App\Stores\Enums\StoreStaffRole;
-
-/** A seller-app token for the account. */
-function staffToken(User $user): string
-{
-    return app(CustomerApiTokenService::class)->issue($user, 'Staff phone', 'seller')['plain'];
-}
-
-function staffMember(Store $store, StoreStaffRole $role, ?string $phone = null): User
-{
-    $user = User::factory()->create(['phone' => $phone ?? '98'.fake()->unique()->numerify('########'), 'phone_verified_at' => now()]);
-    $store->staff()->create(['user_id' => $user->id, 'role' => $role]);
-
-    return $user;
-}
 
 beforeEach(function () {
     $this->merchant = SellerProfile::factory()->approved()->create();
@@ -109,15 +94,32 @@ test('the owner adds, changes and removes staff, and removal works on the very n
     $this->withToken($staff)->getJson('/api/v1/seller/orders')->assertForbidden();
 });
 
-test('staff of a merchant that is no longer approved, or of an archived store, lose access', function () {
+test('staff of an archived store lose access; a suspended merchant can only finish accepted orders', function () {
     $manager = staffMember($this->storeA, StoreStaffRole::Manager);
     $token = staffToken($manager);
     $this->withToken($token)->getJson('/api/v1/seller/orders')->assertOk();
 
     $this->storeA->forceFill(['archived_at' => now()])->save();
     $this->withToken($token)->getJson('/api/v1/seller/orders')->assertForbidden();
-
     $this->storeA->forceFill(['archived_at' => null])->save();
+
+    $accepted = appTestOrder($this->buyer, $this->merchant, 'accepted', store: $this->storeA);
+    $placed = appTestOrder($this->buyer, $this->merchant, 'placed', store: $this->storeA);
+    $listing = Listing::query()->where('store_id', $this->storeA->id)->firstOrFail();
     $this->merchant->update(['status' => SellerStatus::Suspended]);
+
+    foreach ([$token, staffToken($this->merchant->user)] as $who) {
+        $this->withToken($who)->withHeader('X-Store-Id', $this->storeA->id);
+        $this->getJson('/api/v1/seller/orders')->assertOk();
+        $this->postJson("/api/v1/seller/orders/{$placed->id}/advance")->assertForbidden();
+        $this->patchJson("/api/v1/seller/listings/{$listing->id}", ['stock' => 0])->assertForbidden();
+        $this->getJson('/api/v1/seller/dashboard')->assertForbidden();
+    }
+    $this->getJson("/api/v1/seller/stores/{$this->storeA->id}/staff")->assertForbidden();
+    $this->postJson("/api/v1/seller/orders/{$accepted->id}/advance")->assertOk()->assertJsonPath('data.status', 'picking');
+    $this->assertDatabaseHas('customer_orders', ['id' => $placed->id, 'status' => 'placed']);
+
+    // Rejected merchants are out entirely
+    $this->merchant->update(['status' => SellerStatus::Rejected]);
     $this->withToken($token)->getJson('/api/v1/seller/stores')->assertForbidden();
 });

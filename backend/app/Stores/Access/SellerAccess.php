@@ -27,10 +27,20 @@ final readonly class SellerAccess
         return $this->role === StoreStaffRole::Owner;
     }
 
-    /** Only an approved merchant trades; the role then decides. */
+    /**
+     * An approved merchant trades and the role decides. A suspended merchant's staff may only see and finish orders
+     * already accepted: no new orders, catalogue, stock or staffing changes.
+     */
     public function can(StorePermission $permission): bool
     {
-        return $this->merchant?->status === SellerStatus::Approved
-            && $this->role?->can($permission) === true;
+        if ($this->role?->can($permission) !== true) {
+            return false;
+        }
+
+        return match ($this->merchant?->status) {
+            SellerStatus::Approved => true,
+            SellerStatus::Suspended => in_array($permission, [StorePermission::ViewOrders, StorePermission::FulfilOrders], true),
+            default => false,
+        };
     }
 }

@@ -17,14 +17,17 @@ use Illuminate\Support\Str;
  */
 final class SellerAccessResolver
 {
+    /** Merchants whose stores can still be worked in: approved, or suspended (to finish accepted orders). */
+    private const WORKING = [SellerStatus::Approved, SellerStatus::Suspended];
+
     /**
-     * Active stores of approved merchants this account may work in, by name, each with the account's role.
+     * Active stores of approved or suspended merchants this account may work in, by name, each with the account's role.
      *
      * @return Collection<int, array{store: Store, role: StoreStaffRole}>
      */
     public function stores(User $user): Collection
     {
-        $owned = $user->sellerProfile?->status === SellerStatus::Approved
+        $owned = in_array($user->sellerProfile?->status, self::WORKING, true)
             ? Store::withoutGlobalScope(MerchantScope::class)->where('merchant_id', $user->sellerProfile->id)
                 ->whereNull('archived_at')->get()
                 ->map(fn (Store $store) => ['store' => $store, 'role' => StoreStaffRole::Owner])
@@ -36,7 +39,7 @@ final class SellerAccessResolver
             ->with(['store' => fn ($store) => $store->withoutGlobalScope(MerchantScope::class)->with('merchant')])
             ->get()
             ->filter(fn (StoreStaff $member) => $member->store !== null && $member->store->archived_at === null
-                && $member->store->merchant?->status === SellerStatus::Approved
+                && in_array($member->store->merchant?->status, self::WORKING, true)
                 && $member->store->merchant_id !== $user->sellerProfile?->id)
             ->map(fn (StoreStaff $member) => ['store' => $member->store, 'role' => $member->role]);
 
@@ -48,7 +51,7 @@ final class SellerAccessResolver
     /** May this account sign in to the seller app at all? Each action is still checked on its own. */
     public function admissible(User $user): bool
     {
-        return $user->isSeller() || $this->stores($user)->isNotEmpty();
+        return $this->ownsWorkingMerchant($user) || $this->stores($user)->isNotEmpty();
     }
 
     /**
@@ -66,7 +69,7 @@ final class SellerAccessResolver
             return $match ? $this->access($user, $match['store'], $match['role']) : new SellerAccess($user, null, null, null);
         }
 
-        if ($user->isSeller()) {
+        if ($this->ownsWorkingMerchant($user)) {
             $own = $stores->filter(fn (array $e) => $e['role'] === StoreStaffRole::Owner);
 
             return new SellerAccess($user, $user->sellerProfile, $own->count() === 1 ? $own->first()['store'] : null, StoreStaffRole::Owner);
@@ -75,6 +78,11 @@ final class SellerAccessResolver
         return $stores->count() === 1
             ? $this->access($user, $stores->first()['store'], $stores->first()['role'])
             : new SellerAccess($user, null, null, null);
+    }
+
+    private function ownsWorkingMerchant(User $user): bool
+    {
+        return in_array($user->sellerProfile?->status, self::WORKING, true);
     }
 
     private function access(User $user, Store $store, StoreStaffRole $role): SellerAccess

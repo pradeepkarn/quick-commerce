@@ -239,8 +239,8 @@ test('every seller and rider route returns 403 for a customer token and cross-ap
     $this->withToken($riderToken)->getJson('/api/v1/seller/orders')->assertForbidden();
     $this->withToken($riderToken)->withHeader('X-Store-Id', 'store-1')->getJson('/api/v1/customer/cart')->assertForbidden();
 
-    // Role revocation after token issuance immediately returns 403
-    $seller->update(['status' => SellerStatus::Suspended]);
+    // Losing approval after token issuance immediately returns 403 (suspended merchants may still finish orders)
+    $seller->update(['status' => SellerStatus::Rejected]);
     $this->withToken($sellerToken)->getJson('/api/v1/seller/dashboard')->assertForbidden();
 
     $rider->update(['is_active' => false]);

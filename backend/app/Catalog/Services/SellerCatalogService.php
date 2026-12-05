@@ -2,7 +2,6 @@
 
 namespace App\Catalog\Services;
 
-use App\Catalog\Models\SellerProductDeclaration;
 use App\Enums\BrandStatus;
 use App\Enums\FoodMark;
 use App\Enums\ListingStatus;
@@ -212,16 +211,29 @@ class SellerCatalogService
             ], 422));
         }
 
+        // One barcode, one catalogue variant: an existing one is listed through the barcode lookup instead
+        $barcode = trim((string) ($data['barcode'] ?? '')) ?: null;
+        if ($barcode !== null && ProductVariant::query()->where('barcode', $barcode)->exists()) {
+            throw new HttpResponseException(response()->json([
+                'error' => [
+                    'code' => 'validation_failed',
+                    'message' => 'This barcode is already in the catalogue. Scan it to add it to your store.',
+                    'fields' => ['barcode' => ['This barcode is already in the catalogue.']],
+                ],
+            ], 422));
+        }
+
         $vertical = Vertical::query()->findOrFail((int) $data['verticalId']);
         $unit = NetQuantityUnit::from((string) $data['netQuantityUnit']);
         $qty = (float) $data['netQuantity'];
         $packLabel = NetQuantityUnit::shopperLabel($qty, $unit) ?? ($qty.' '.$unit->value);
 
-        $listing = DB::transaction(function () use ($data, $seller, $vertical, $unit, $qty, $packLabel, $mrp, $price): Listing {
+        $listing = DB::transaction(function () use ($data, $seller, $vertical, $unit, $qty, $packLabel, $mrp, $price, $barcode): Listing {
             $brandName = trim((string) ($data['brandName'] ?? '')) ?: ($seller->store_name ?: 'Sprynt Fresh');
+            // A new brand waits for admin review like any other brand request
             $brand = Brand::query()->firstOrCreate(
                 ['slug' => Str::slug($brandName)],
-                ['name' => $brandName, 'status' => BrandStatus::Approved],
+                ['name' => $brandName, 'status' => BrandStatus::Pending, 'requested_by' => $seller->id],
             );
 
             $title = trim((string) $data['title']);
@@ -244,7 +256,9 @@ class SellerCatalogService
                 'food_mark' => $foodMark,
                 'net_quantity' => $qty,
                 'net_quantity_unit' => $unit,
-                'qc_status' => ProductQcStatus::Approved,
+                // New products go to admin QC; only the creating merchant sees them until approved
+                'created_by' => $seller->id,
+                'qc_status' => ProductQcStatus::QcPending,
             ]);
 
             ProductImage::query()->create([
@@ -255,16 +269,8 @@ class SellerCatalogService
                 'status' => ProductImageStatus::Live,
             ]);
 
-            SellerProductDeclaration::query()->create([
-                'seller_profile_id' => $seller->id,
-                'product_id' => $product->id,
-                'country_of_origin' => 'India',
-                'manufacturer_name' => $brand->name,
-                'manufacturer_address' => $seller->pickup_address_line1 ?: 'India',
-                'consumer_care' => $seller->support_phone ?: ($seller->support_email ?: 'support@sprynt.in'),
-                'fssai_licence' => $vertical->requires_fssai ? '11524001000123' : null,
-                'declared_at' => now(),
-            ]);
+            // No declaration is made up here: the merchant declares origin, manufacturer and licences before the
+            // listing can sell (the listing stays off sale until QC approval and those declarations)
 
             $attrs = ['pack_size' => $packLabel];
             $variant = ProductVariant::query()->create([
@@ -272,12 +278,12 @@ class SellerCatalogService
                 'upid' => UpidGenerator::generate(),
                 'variant_key' => VariantKeyNormalizer::normalize($attrs),
                 'variant_attributes' => $attrs,
-                'barcode' => trim((string) ($data['barcode'] ?? '')) ?: null,
+                'barcode' => $barcode,
                 'net_quantity' => $qty,
                 'net_quantity_unit' => $unit,
                 'weight' => 0.5,
                 'dimensions' => ['length' => 15, 'width' => 12, 'height' => 8],
-                'qc_status' => VariantQcStatus::Approved,
+                'qc_status' => VariantQcStatus::QcPending,
             ]);
 
             return Listing::query()->create([
