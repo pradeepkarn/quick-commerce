@@ -24,7 +24,7 @@ const FILTERS: { key: SellerProductFilter; label: string }[] = [
 export default function Products() {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
-  const { filter: paramFilter } = useLocalSearchParams<{ filter?: string }>();
+  const { filter: paramFilter, submitted } = useLocalSearchParams<{ filter?: string; submitted?: string }>();
   const validFilter = (v?: string): SellerProductFilter =>
     v === 'active' || v === 'low_stock' || v === 'out_of_stock' || v === 'paused' ? v : 'all';
 
@@ -114,6 +114,13 @@ export default function Products() {
             </Pressable>
           </View>
         </View>
+        {submitted === '1' ? (
+          <View className="rounded-lg bg-warning-soft p-3">
+            <Text variant="caption" tone="warning">
+              Product sent for checking. Customers can buy it once our team approves it and your product declaration is complete.
+            </Text>
+          </View>
+        ) : null}
         <TextInput
           value={q}
           onChangeText={setQ}
@@ -166,6 +173,9 @@ export default function Products() {
                     {formatPaise(item.price)}
                   </Text>
                   <Badge label={item.status} tone={item.status === 'active' ? 'success' : 'warning'} />
+                  {item.qcStatus !== 'approved' ? (
+                    <Badge label={item.qcStatus === 'rejected' ? 'QC rejected' : 'Waiting for QC'} tone={item.qcStatus === 'rejected' ? 'danger' : 'warning'} />
+                  ) : null}
                 </View>
               </View>
               <Ionicons name="create-outline" size={20} color={colors.ink.muted} />

@@ -80,7 +80,8 @@ export default function CreateProduct() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['seller-products'] });
       void qc.invalidateQueries({ queryKey: ['seller-dashboard'] });
-      router.replace('/products');
+      // New products are checked by our team before customers can buy them
+      router.replace({ pathname: '/products', params: { submitted: '1' } });
     },
     onError: (e) => {
       setError(isApiError(e) ? e.message : 'Could not create product.');

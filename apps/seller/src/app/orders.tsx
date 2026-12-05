@@ -9,6 +9,8 @@ import { colors } from '@sprynt/brand';
 import { Badge, Button, cn, formatPaise, Text } from '@sprynt/ui';
 
 import { api } from '@/lib/api';
+import { useSession } from '@/lib/session';
+import { useCurrentStore } from '@/lib/stores';
 
 const STATUS_TABS = [
   { key: 'all', label: 'All' },
@@ -25,9 +27,13 @@ export default function Orders() {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const [status, setStatus] = useState('all');
+  const storeId = useSession((s) => s.storeId);
+  const { store, role, storeCount } = useCurrentStore();
+  // Accepting a new order is for owners and managers; pickers pick and pack
+  const canMove = (next: string | null) => !!next && !(role === 'picker' && next === 'accepted');
 
   const list = useQuery({
-    queryKey: ['seller-orders', status],
+    queryKey: ['seller-orders', storeId, status],
     queryFn: async () => (await api.request('GET /seller/orders', { query: status === 'all' ? {} : { status } })).data,
   });
 
@@ -43,11 +49,30 @@ export default function Orders() {
   return (
     <View className="flex-1 bg-surface-sunken">
       <View className="gap-3 border-b border-surface-line bg-surface px-4 pb-3" style={{ paddingTop: insets.top + 10 }}>
-        <View className="flex-row items-center gap-2">
-          <Pressable onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={22} color={colors.ink.DEFAULT} />
-          </Pressable>
-          <Text variant="heading">Orders</Text>
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="flex-row items-center gap-2">
+            {router.canGoBack() ? (
+              <Pressable onPress={() => router.back()} accessibilityLabel="Back">
+                <Ionicons name="arrow-back" size={22} color={colors.ink.DEFAULT} />
+              </Pressable>
+            ) : null}
+            <View>
+              <Text variant="heading">Orders</Text>
+              {store ? (
+                <Text variant="caption" tone="muted">
+                  {store.name}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+          {storeCount > 1 ? (
+            <Pressable onPress={() => router.push('/stores')} className="flex-row items-center gap-1 rounded-lg bg-primary-50 px-3 py-1.5">
+              <Ionicons name="swap-horizontal" size={16} color={colors.primary.DEFAULT} />
+              <Text variant="caption" tone="primary">
+                Switch store
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {STATUS_TABS.map((t) => (
@@ -122,7 +147,7 @@ export default function Orders() {
                     {item.paymentMethod.toUpperCase()} · {item.paymentStatus}
                   </Text>
                 </View>
-                {item.nextStatus ? (
+                {canMove(item.nextStatus) ? (
                   <Button
                     title={advance.isPending && advance.variables === item.id ? 'Updating...' : `Move to ${item.nextStatusLabel ?? item.nextStatus}`}
                     size="sm"

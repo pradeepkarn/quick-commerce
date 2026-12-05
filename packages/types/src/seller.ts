@@ -22,6 +22,33 @@ export interface SellerListingItem {
   price: Paise;
   stock: number;
   status: 'active' | 'paused' | 'inactive';
+  /** New products wait for admin QC before customers can buy them. */
+  qcStatus: 'approved' | 'qc_pending' | 'draft' | 'rejected';
+}
+
+/** Owner: every store of the merchant. Manager: products, stock and orders. Picker: picks and packs orders. */
+export type SellerStoreRole = 'owner' | 'manager' | 'picker';
+
+// GET /seller/stores   (the stores this account works in; send the chosen one as X-Store-Id)
+export interface SellerStore {
+  id: Id;
+  name: string;
+  role: SellerStoreRole;
+  isOpen: boolean;
+}
+
+// GET /seller/stores/{storeId}/staff   (owner only)
+export interface SellerStaffMember {
+  userId: Id;
+  name: string | null;
+  phone: string;
+  role: SellerStoreRole;
+}
+
+export interface GrantSellerStaffRequest {
+  /** The mobile number of an account that has signed in once. */
+  phone: string;
+  role: 'manager' | 'picker';
 }
 
 export interface UpdateSellerListingRequest {

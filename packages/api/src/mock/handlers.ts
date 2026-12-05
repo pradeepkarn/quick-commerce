@@ -3,7 +3,7 @@ import type { Address, AddressInput, BodyOf, CustomerEndpointKey, HelpTopic, Hom
 
 import { fail } from '../errors';
 import { bannerImages, buildCategories, categorySeeds, parentCategoryOf, places, type ProductSeed } from './data';
-import type { MockDb } from './db';
+import { STORE_ID, type MockDb } from './db';
 import { iso, paginate, randomToken } from './util';
 
 export interface Ctx {
@@ -469,6 +469,10 @@ export const handlers: MockHandlers = {
   },
 
   // ---------- seller ----------
+  'GET /seller/stores': () => ({ data: [{ id: STORE_ID, name: 'Origin Items', role: 'owner', isOpen: true }] }),
+  'GET /seller/stores/{storeId}/staff': () => ({ data: [] }),
+  'POST /seller/stores/{storeId}/staff': () => fail('validation_failed', 'Mock only'),
+  'DELETE /seller/stores/{storeId}/staff/{userId}': () => fail('not_found', 'Staff member not found.'),
   'GET /seller/dashboard': () => ({
     data: { storeName: 'Sprynt Demo Store', activeListings: 0, pausedListings: 0, lowStockCount: 0, outOfStockCount: 0, appOrdersCount: 0 },
   }),

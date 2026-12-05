@@ -27,7 +27,19 @@ import type {
 import type { CreateTicketRequest, HelpTopic, ReplyTicketRequest, Ticket } from './help';
 import type { AppConfig, RegisterDeviceRequest } from './app';
 import type { RiderOrder, RiderProfile } from './rider';
-import type { CreateSellerProductRequest, SellerBarcodeLookupResponse, SellerDashboard, SellerListingItem, SellerOrderSummary, SellerProductFilter, SellerProductType, UpdateSellerListingRequest } from './seller';
+import type {
+  CreateSellerProductRequest,
+  GrantSellerStaffRequest,
+  SellerBarcodeLookupResponse,
+  SellerDashboard,
+  SellerListingItem,
+  SellerOrderSummary,
+  SellerProductFilter,
+  SellerProductType,
+  SellerStaffMember,
+  SellerStore,
+  UpdateSellerListingRequest,
+} from './seller';
 
 type Auth = 'none' | 'optional' | 'required';
 
@@ -112,6 +124,10 @@ export interface CustomerEndpoints {
   'DELETE /devices/{token}': Endpoint<{ token: string }, None, None, None, 'required', false>;
 
   // Seller (only accessible when user.isSeller === true)
+  'GET /seller/stores': Endpoint<None, None, None, Ok<SellerStore[]>, 'required', false>;
+  'GET /seller/stores/{storeId}/staff': Endpoint<{ storeId: Id }, None, None, Ok<SellerStaffMember[]>, 'required', false>;
+  'POST /seller/stores/{storeId}/staff': Endpoint<{ storeId: Id }, None, GrantSellerStaffRequest, Ok<SellerStaffMember>, 'required', false>;
+  'DELETE /seller/stores/{storeId}/staff/{userId}': Endpoint<{ storeId: Id; userId: Id }, None, None, None, 'required', false>;
   'GET /seller/dashboard': Endpoint<None, None, None, Ok<SellerDashboard>, 'required', false>;
   'GET /seller/orders': Endpoint<None, { status?: string }, None, Ok<SellerOrderSummary[]>, 'required', false>;
   'POST /seller/orders/{id}/advance': Endpoint<{ id: Id }, None, None, Ok<SellerOrderSummary>, 'required', false>;

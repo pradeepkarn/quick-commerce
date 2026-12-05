@@ -9,21 +9,28 @@ import { Button, Text } from '@sprynt/ui';
 
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
+import { useCurrentStore } from '@/lib/stores';
+
+const ROLE_LABEL = { owner: 'Owner', manager: 'Manager', picker: 'Picker' } as const;
 
 export default function Dashboard() {
   const insets = useSafeAreaInsets();
   const token = useSession((s) => s.token);
   const user = useSession((s) => s.user);
   const signOut = useSession((s) => s.signOut);
+  const storeId = useSession((s) => s.storeId);
+  const { store, role, storeCount } = useCurrentStore();
 
   const dash = useQuery({
-    queryKey: ['seller-dashboard'],
+    queryKey: ['seller-dashboard', storeId],
     queryFn: async () => (await api.request('GET /seller/dashboard')).data,
-    enabled: !!token && !!user?.isSeller,
+    enabled: !!token && !!user?.isSeller && !!storeId && role !== 'picker',
   });
 
   if (!token || !user) return <Redirect href="/login" />;
-  if (!user.isSeller) return <Redirect href="/" />;
+  if (!user.isSeller || !storeId) return <Redirect href="/" />;
+  // Pickers work from the order queue
+  if (role === 'picker') return <Redirect href="/orders" />;
 
   const kpi = (
     label: string,
@@ -49,11 +56,19 @@ export default function Dashboard() {
       <View className="flex-row items-center justify-between bg-primary px-4 pb-5" style={{ paddingTop: insets.top + 14 }}>
         <View>
           <Text variant="title" tone="inverse">
-            {dash.data?.storeName ?? user.seller?.storeName ?? 'Seller Dashboard'}
+            {store?.name ?? dash.data?.storeName ?? 'Seller Dashboard'}
           </Text>
           <Text variant="caption" tone="inverse" className="opacity-80">
-            +91 {user.phone}
+            {role ? `${ROLE_LABEL[role]} · ` : ''}+91 {user.phone}
           </Text>
+          {storeCount > 1 ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push('/stores')} className="mt-1 flex-row items-center gap-1">
+              <Ionicons name="swap-horizontal" size={14} color={colors.ink.inverse} />
+              <Text variant="caption" tone="inverse" className="underline">
+                Switch store
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
         <Pressable onPress={() => { signOut(); router.replace('/login'); }} className="rounded-lg bg-white/15 px-3 py-1.5">
           <Text variant="caption" tone="inverse">
@@ -97,6 +112,9 @@ export default function Dashboard() {
             fullWidth
             onPress={() => router.push('/products')}
           />
+          {role === 'owner' ? (
+            <Button title="Store Staff" look="outline" size="lg" fullWidth onPress={() => router.push('/staff')} />
+          ) : null}
         </View>
 
         <Pressable onPress={() => router.push({ pathname: '/products', params: { filter: 'paused' } })} className="mt-2 flex-row items-center justify-between rounded-xl border border-surface-line bg-surface p-4">

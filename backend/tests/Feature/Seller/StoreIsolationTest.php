@@ -113,7 +113,7 @@ test('a product added in the app waits for QC, has no made-up declaration and st
         'netQuantity' => 200, 'netQuantityUnit' => 'g', 'mrp' => 9000, 'price' => 8500, 'stock' => 10];
 
     $this->withToken(staffToken($this->manager))->withHeader('X-Store-Id', $this->a->id);
-    $listingId = $this->postJson('/api/v1/seller/products', $body)->assertCreated()->json('data.listingId');
+    $listingId = $this->postJson('/api/v1/seller/products', $body)->assertCreated()->assertJsonPath('data.qcStatus', 'qc_pending')->json('data.listingId');
     $this->postJson('/api/v1/seller/products', $body)->assertUnprocessable()->assertJsonPath('error.fields.barcode.0', 'This barcode is already in the catalogue.');
 
     $listing = Listing::withoutGlobalScope(MerchantScope::class)->with('variant.product')->findOrFail($listingId);

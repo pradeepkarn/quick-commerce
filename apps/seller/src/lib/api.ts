@@ -24,7 +24,7 @@ export const api = createApiClient(transport, () => {
   const s = useSession.getState();
   return {
     token: s.token,
-    storeId: null,
+    storeId: s.storeId,
     deviceId: s.deviceId,
     appVersion: '0.1.0',
     platform: Platform.OS === 'ios' ? 'ios' : 'android',

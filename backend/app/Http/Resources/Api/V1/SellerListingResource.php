@@ -4,6 +4,7 @@ namespace App\Http\Resources\Api\V1;
 
 use App\Enums\ListingStatus;
 use App\Enums\NetQuantityUnit;
+use App\Enums\ProductQcStatus;
 use App\Models\Listing;
 use App\Models\ProductImage;
 use Illuminate\Http\Request;
@@ -37,6 +38,8 @@ class SellerListingResource extends JsonResource
             'status' => $this->status === ListingStatus::Inactive && $this->paused_at !== null
                 ? 'paused'
                 : $this->status->value,
+            // On sale only once both the product and this variant pass QC
+            'qcStatus' => $product->qc_status === ProductQcStatus::Approved ? $variant->qc_status->value : $product->qc_status->value,
         ];
     }
 }

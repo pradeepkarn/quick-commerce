@@ -1,6 +1,6 @@
 import '../global.css';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -9,13 +9,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { colors } from '@sprynt/brand';
 
+import { queryClient } from '@/lib/queryClient';
 import { useSession } from '@/lib/session';
-
-const qc = new QueryClient({
-  defaultOptions: {
-    queries: { retry: 1, staleTime: 30_000 },
-  },
-});
 
 export default function RootLayout() {
   const ready = useSession((s) => s.ready);
@@ -27,7 +22,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={qc}>
+      <QueryClientProvider client={queryClient}>
         <StatusBar style="dark" />
         {!ready ? (
           <View className="flex-1 items-center justify-center bg-surface">

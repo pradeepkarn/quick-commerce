@@ -4,12 +4,16 @@ import { create } from 'zustand';
 
 import type { User } from '@sprynt/types';
 
+import { queryClient } from './queryClient';
+
 const STORAGE_KEY = 'sprynt.seller.session.v1';
 
 interface Persisted {
   token: string | null;
   user: User | null;
   deviceId: string;
+  /** The store being worked in, sent as X-Store-Id. */
+  storeId: string | null;
 }
 
 const storage = {
@@ -31,6 +35,7 @@ interface SessionState extends Persisted {
   ready: boolean;
   hydrate: () => Promise<void>;
   signIn: (token: string, user: User) => void;
+  setStore: (storeId: string | null) => void;
   setUser: (user: User) => void;
   signOut: () => void;
 }
@@ -40,6 +45,7 @@ export const useSession = create<SessionState>((set, get) => ({
   token: null,
   user: null,
   deviceId: newDeviceId(),
+  storeId: null,
 
   async hydrate() {
     if (get().ready) return;
@@ -51,6 +57,7 @@ export const useSession = create<SessionState>((set, get) => ({
           token: saved.token ?? null,
           user: saved.user ?? null,
           deviceId: saved.deviceId ?? get().deviceId,
+          storeId: saved.storeId ?? null,
           ready: true,
         });
         return;
@@ -63,7 +70,15 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   signIn(token, user) {
-    set({ token, user });
+    queryClient.clear();
+    set({ token, user, storeId: null });
+    void save(get());
+  },
+
+  // Another store's prices, stock and orders must never show: start the cache fresh
+  setStore(storeId) {
+    queryClient.clear();
+    set({ storeId });
     void save(get());
   },
 
@@ -73,13 +88,14 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   signOut() {
-    set({ token: null, user: null });
+    queryClient.clear();
+    set({ token: null, user: null, storeId: null });
     void save(get());
   },
 }));
 
 async function save(s: SessionState) {
-  const payload: Persisted = { token: s.token, user: s.user, deviceId: s.deviceId };
+  const payload: Persisted = { token: s.token, user: s.user, deviceId: s.deviceId, storeId: s.storeId };
   try {
     await storage.set(JSON.stringify(payload));
   } catch {
