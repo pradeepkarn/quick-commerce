@@ -65,7 +65,7 @@ export default function Staff() {
           <Text variant="heading">Staff · {store?.name ?? ''}</Text>
         </Pressable>
         <Text variant="caption" tone="muted">
-          Managers run products, stock and orders. Pickers pick and pack orders. Ask them to sign in to this app once first.
+          Managers run products, stock and orders. Pickers pick and pack orders. They sign in to this app with their mobile number.
         </Text>
       </View>
 

@@ -71,7 +71,7 @@ test('managers run catalogue and orders in their store but not staff; pickers on
 test('the owner adds, changes and removes staff, and removal works on the very next request', function () {
     $owner = staffToken($this->merchant->user);
     $person = User::factory()->create(['phone' => '9811112222', 'phone_verified_at' => now()]);
-    User::factory()->create(['phone' => '9811113333', 'phone_verified_at' => null]);
+    User::factory()->create(['phone' => '9811113333', 'phone_verified_at' => now(), 'is_active' => false]);
 
     $this->withToken($owner);
     $this->postJson("/api/v1/seller/stores/{$this->storeA->id}/staff", ['phone' => '9811112222', 'role' => 'owner'])->assertUnprocessable();
@@ -83,6 +83,12 @@ test('the owner adds, changes and removes staff, and removal works on the very n
     $this->postJson("/api/v1/seller/stores/{$this->storeA->id}/staff", ['phone' => '9811112222', 'role' => 'manager'])->assertCreated()
         ->assertJsonPath('data.role', 'manager');
     $this->getJson("/api/v1/seller/stores/{$this->storeA->id}/staff")->assertOk()->assertJsonCount(1, 'data');
+
+    // A number new to us gets an account straight away; the person verifies it with the OTP at first sign-in
+    $this->postJson("/api/v1/seller/stores/{$this->storeA->id}/staff", ['phone' => '9811114444', 'role' => 'picker'])->assertCreated();
+    expect(User::query()->where('phone', '9811114444')->first())->not->toBeNull()
+        ->phone_verified_at->toBeNull();
+    $this->deleteJson("/api/v1/seller/stores/{$this->storeA->id}/staff/".User::query()->where('phone', '9811114444')->value('id'))->assertNoContent();
 
     $staff = staffToken($person);
     $this->withToken($staff)->getJson('/api/v1/seller/orders')->assertOk();

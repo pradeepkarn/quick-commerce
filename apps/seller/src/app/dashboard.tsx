@@ -113,7 +113,11 @@ export default function Dashboard() {
             onPress={() => router.push('/products')}
           />
           {role === 'owner' ? (
-            <Button title="Store Staff" look="outline" size="lg" fullWidth onPress={() => router.push('/staff')} />
+            <>
+              <Button title="Store Staff" look="outline" size="lg" fullWidth onPress={() => router.push('/staff')} />
+              <Button title="Your Riders" look="outline" size="lg" fullWidth onPress={() => router.push('/riders')} />
+              <Button title="Payouts" look="outline" size="lg" fullWidth onPress={() => router.push('/payouts')} />
+            </>
           ) : null}
         </View>
 

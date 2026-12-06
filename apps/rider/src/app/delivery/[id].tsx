@@ -92,6 +92,21 @@ export default function DeliveryDetail() {
         keyboardShouldPersistTaps="handled"
       >
         <View className="gap-2 rounded-xl border border-surface-line bg-surface p-4">
+          <Text variant="label">Pick Up From</Text>
+          <Text>{order.pickup.name || 'Store'}</Text>
+          {order.pickup.addressLine ? <Text tone="muted">{order.pickup.addressLine}</Text> : null}
+          {order.pickup.location ? (
+            <View className="mt-2 flex-row gap-2">
+              <Button
+                title="Navigate to Store"
+                look="outline"
+                onPress={() => void Linking.openURL(`https://maps.google.com/?q=${order.pickup.location?.lat},${order.pickup.location?.lng}`)}
+              />
+            </View>
+          ) : null}
+        </View>
+
+        <View className="gap-2 rounded-xl border border-surface-line bg-surface p-4">
           <Text variant="label">Customer &amp; Drop Address</Text>
           <Text>{order.customerName}</Text>
           <Text tone="muted">{order.addressLine}</Text>

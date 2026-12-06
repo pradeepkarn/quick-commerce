@@ -28,14 +28,19 @@ import type { CreateTicketRequest, HelpTopic, ReplyTicketRequest, Ticket } from 
 import type { AppConfig, RegisterDeviceRequest } from './app';
 import type { RiderOrder, RiderProfile } from './rider';
 import type {
+  AddSellerListingRequest,
+  AddSellerRiderRequest,
   CreateSellerProductRequest,
   GrantSellerStaffRequest,
   SellerBarcodeLookupResponse,
   SellerDashboard,
   SellerListingItem,
+  SellerOnboarding,
   SellerOrderSummary,
+  SellerPayouts,
   SellerProductFilter,
   SellerProductType,
+  SellerRider,
   SellerStaffMember,
   SellerStore,
   UpdateSellerListingRequest,
@@ -128,6 +133,7 @@ export interface CustomerEndpoints {
   'GET /seller/stores/{storeId}/staff': Endpoint<{ storeId: Id }, None, None, Ok<SellerStaffMember[]>, 'required', false>;
   'POST /seller/stores/{storeId}/staff': Endpoint<{ storeId: Id }, None, GrantSellerStaffRequest, Ok<SellerStaffMember>, 'required', false>;
   'DELETE /seller/stores/{storeId}/staff/{userId}': Endpoint<{ storeId: Id; userId: Id }, None, None, None, 'required', false>;
+  'GET /seller/onboarding': Endpoint<None, None, None, Ok<SellerOnboarding>, 'required', false>;
   'GET /seller/dashboard': Endpoint<None, None, None, Ok<SellerDashboard>, 'required', false>;
   'GET /seller/orders': Endpoint<None, { status?: string }, None, Ok<SellerOrderSummary[]>, 'required', false>;
   'POST /seller/orders/{id}/advance': Endpoint<{ id: Id }, None, None, Ok<SellerOrderSummary>, 'required', false>;
@@ -135,7 +141,12 @@ export interface CustomerEndpoints {
   'GET /seller/products': Endpoint<None, { q?: string; filter?: SellerProductFilter; cursor?: string }, None, Page<SellerListingItem>, 'required', false>;
   'POST /seller/products': Endpoint<None, None, CreateSellerProductRequest, Ok<SellerListingItem>, 'required', false>;
   'GET /seller/products/barcode/{code}': Endpoint<{ code: string }, None, None, Ok<SellerBarcodeLookupResponse>, 'required', false>;
+  'POST /seller/listings': Endpoint<None, None, AddSellerListingRequest, Ok<SellerListingItem>, 'required', false>;
   'PATCH /seller/listings/{id}': Endpoint<{ id: Id }, None, UpdateSellerListingRequest, Ok<SellerListingItem>, 'required', false>;
+  'GET /seller/riders': Endpoint<None, None, None, Ok<SellerRider[]>, 'required', false>;
+  'POST /seller/riders': Endpoint<None, None, AddSellerRiderRequest, Ok<SellerRider>, 'required', false>;
+  'DELETE /seller/riders/{riderId}': Endpoint<{ riderId: Id }, None, None, None, 'required', false>;
+  'GET /seller/payouts': Endpoint<None, None, None, Ok<SellerPayouts>, 'required', false>;
 
   // Rider (only accessible when user.isRider === true)
   'GET /rider/profile': Endpoint<None, None, None, Ok<RiderProfile>, 'required', false>;

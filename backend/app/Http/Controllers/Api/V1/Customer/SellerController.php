@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Customer;
 
 use App\Catalog\Services\SellerCatalogService;
+use App\Http\Requests\Api\V1\SellerAddListingRequest;
 use App\Http\Requests\Api\V1\SellerCreateProductRequest;
 use App\Http\Requests\Api\V1\SellerUpdateListingRequest;
 use App\Http\Resources\Api\V1\SellerListingResource;
@@ -61,6 +62,14 @@ class SellerController
     public function productTypes(): JsonResponse
     {
         return response()->json(['data' => $this->catalog->productTypes()]);
+    }
+
+    public function addListing(SellerAddListingRequest $request): JsonResponse
+    {
+        /** @var array{variantId: string, mrp: int, price: int, stock: int, maxPerOrder?: int} $data */
+        $data = $request->validated();
+
+        return (new SellerListingResource($this->catalog->addListing($this->seller($request), $data)))->response()->setStatusCode(201);
     }
 
     public function createProduct(SellerCreateProductRequest $request): JsonResponse

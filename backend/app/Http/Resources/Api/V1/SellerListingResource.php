@@ -40,6 +40,8 @@ class SellerListingResource extends JsonResource
                 : $this->status->value,
             // On sale only once both the product and this variant pass QC
             'qcStatus' => $product->qc_status === ProductQcStatus::Approved ? $variant->qc_status->value : $product->qc_status->value,
+            // While declarations are enforced, the merchant declares origin and licences (on the web) before it sells
+            'needsDeclaration' => ! $this->resource->meetsDeclarationRule(),
         ];
     }
 }

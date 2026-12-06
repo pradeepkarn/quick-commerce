@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\V1\Customer\AuthController;
 use App\Http\Controllers\Api\V1\Customer\SellerController;
+use App\Http\Controllers\Api\V1\Seller\OnboardingController;
+use App\Http\Controllers\Api\V1\Seller\PayoutController;
 use App\Http\Controllers\Api\V1\Seller\RiderController;
 use App\Http\Controllers\Api\V1\Seller\StoreController;
 use App\Http\Controllers\Api\V1\Seller\StoreStaffController;
@@ -18,6 +20,8 @@ Route::middleware(['customer.api.token:seller,required', ResolveMerchantContext:
     Route::get('me', [AuthController::class, 'me'])->name('me.show');
     Route::patch('me', [AuthController::class, 'updateMe'])->name('me.update');
     Route::get('stores', StoreController::class)->name('stores.index');
+    Route::get('onboarding', OnboardingController::class)->name('onboarding');
+    Route::get('payouts', PayoutController::class)->middleware('seller.can:manage_finance')->name('payouts');
     Route::get('dashboard', [SellerController::class, 'dashboard'])->middleware('seller.can:view_reports')->name('dashboard');
     Route::get('orders', [SellerController::class, 'orders'])->middleware('seller.can:view_orders')->name('orders.index');
     Route::post('orders/{id}/advance', [SellerController::class, 'advanceOrder'])->middleware('seller.can:fulfil_orders')->name('orders.advance');
@@ -27,6 +31,7 @@ Route::middleware(['customer.api.token:seller,required', ResolveMerchantContext:
         Route::get('products', [SellerController::class, 'products'])->name('products.index');
         Route::post('products', [SellerController::class, 'createProduct'])->name('products.store');
         Route::get('products/barcode/{code}', [SellerController::class, 'barcode'])->name('products.barcode');
+        Route::post('listings', [SellerController::class, 'addListing'])->name('listings.store');
         Route::patch('listings/{id}', [SellerController::class, 'updateListing'])->name('listings.update');
     });
 

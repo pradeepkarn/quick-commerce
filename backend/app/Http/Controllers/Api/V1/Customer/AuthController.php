@@ -125,8 +125,8 @@ class AuthController extends Controller
             return $this->error(403, 'forbidden', 'This account needs an additional verification step that is not available in the app yet.');
         }
 
-        if ($app === CustomerApiToken::APP_SELLER && (! $user || ! app(SellerAccessResolver::class)->admissible($user))) {
-            return $this->error(403, 'forbidden', 'Seller access is only available for approved sellers and their store staff.');
+        if ($app === CustomerApiToken::APP_SELLER && (! $user || ! app(SellerAccessResolver::class)->canSignIn($user))) {
+            return $this->error(403, 'forbidden', 'Seller access is for sellers and their store staff. Apply to sell on the website first.');
         }
 
         if ($app === CustomerApiToken::APP_RIDER && (! $user || ! $user->isRider())) {

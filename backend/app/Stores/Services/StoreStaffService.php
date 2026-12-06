@@ -19,16 +19,16 @@ class StoreStaffService
         return $store->staff()->with('user')->orderBy('role')->orderBy('id')->get();
     }
 
-    /** Add someone by the mobile number of their verified account, or change their role. */
+    /** Add someone by mobile number (a new number gets an account; they verify it at first sign-in), or change their role. */
     public function grant(Store $store, string $phone, StoreStaffRole $role): StoreStaff
     {
         if ($role === StoreStaffRole::Owner) {
             throw ValidationException::withMessages(['role' => 'Choose manager or picker.']);
         }
 
-        $user = User::query()->where('phone', $phone)->where('is_active', true)->whereNotNull('phone_verified_at')->first();
-        if ($user === null || $user->isAnonymized()) {
-            throw ValidationException::withMessages(['phone' => 'No verified account uses this number. Ask them to sign in to the app once first.']);
+        $user = User::findOrInviteByPhone($phone);
+        if ($user === null) {
+            throw ValidationException::withMessages(['phone' => 'This number can’t be added. Ask them to contact support.']);
         }
         if ($user->id === $store->merchant()->withoutGlobalScopes()->value('user_id')) {
             throw ValidationException::withMessages(['phone' => 'This is the owner, who already has every store.']);

@@ -218,7 +218,7 @@ class Listing extends Model
      * Upsert helper: if an archived listing with this store and variant exists,
      * restore it with updated values.
      *
-     * @param  array{seller_profile_id: int, store_id?: string, product_variant_id: int, sku: string, mrp: int, selling_price: int, stock: int, status?: ListingStatus, paused_at?: CarbonInterface|null}  $attributes
+     * @param  array{seller_profile_id: int, store_id?: string, product_variant_id: int, sku: string, mrp: int, selling_price: int, stock: int, max_per_order?: int, status?: ListingStatus, paused_at?: CarbonInterface|null}  $attributes
      */
     public static function createOrRestore(array $attributes): self
     {

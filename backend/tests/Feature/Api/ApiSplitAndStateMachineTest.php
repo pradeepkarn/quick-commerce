@@ -136,10 +136,15 @@ test('otp verify issues app-scoped tokens and refuses non-sellers and inactive r
     verifyAppOtp($this, '/api/v1/rider', '9876501003', 'rider')->assertForbidden();
     expect(User::query()->where('phone', '9876501003')->exists())->toBeFalse();
 
-    // Pending seller cannot get seller token; approved seller can
+    // A pending applicant signs in only to see their onboarding status: no seller work, no store actions
     $pendingSeller = SellerProfile::factory()->create(['status' => SellerStatus::Pending]);
     $pendingSeller->user->update(['phone' => '9876501004']);
-    verifyAppOtp($this, '/api/v1/seller', '9876501004', 'seller')->assertForbidden();
+    $pendingRes = verifyAppOtp($this, '/api/v1/seller', '9876501004', 'seller')->assertOk();
+    expect($pendingRes->json('data.user.isSeller'))->toBeFalse();
+    $this->withToken($pendingRes->json('data.token'))->getJson('/api/v1/seller/dashboard')->assertForbidden();
+    $this->withToken($pendingRes->json('data.token'))->getJson('/api/v1/seller/onboarding')->assertOk()
+        ->assertJsonPath('data.status', 'pending')->assertJsonPath('data.canWork', false);
+    $this->withoutToken();
 
     $approvedSeller = SellerProfile::factory()->create(['status' => SellerStatus::Approved]);
     $approvedSeller->user->update(['phone' => '9876501005']);

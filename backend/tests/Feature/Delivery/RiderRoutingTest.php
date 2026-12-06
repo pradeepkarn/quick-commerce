@@ -49,7 +49,8 @@ test('each rider queue holds only the jobs its mode allows, with pickup and no c
     $this->withToken($this->platformToken)->getJson('/api/v1/rider/orders/available')->assertOk()
         ->assertJsonCount(1, 'data')->assertJsonPath('data.0.orderNumber', 'SP-POOL')
         ->assertJsonPath('data.0.customerPhone', '')->assertJsonPath('data.0.addressLine', 'Sector 21, Noida')
-        ->assertJsonPath('data.0.pickup.name', 'Pool Mart');
+        ->assertJsonPath('data.0.pickup.name', 'Pool Mart')
+        ->assertJsonPath('data.0.pickup.addressLine', fn (string $line) => str_contains($line, (string) $this->poolStore->address_line1) && str_contains($line, (string) $this->poolStore->city));
     $this->withToken($this->m1Token)->getJson('/api/v1/rider/orders/available')->assertOk()
         ->assertJsonCount(1, 'data')->assertJsonPath('data.0.orderNumber', 'SP-OWN');
     $this->withToken($this->m2Token)->getJson('/api/v1/rider/orders/available')->assertOk()->assertJsonCount(0, 'data');
@@ -111,6 +112,12 @@ test('the owner adds and stops their own riders; staff and other merchants canno
     $riderId = $this->postJson('/api/v1/seller/riders', ['phone' => '9877700001'])->assertCreated()
         ->assertJsonPath('data.name', 'Vikram')->assertJsonPath('data.isActive', true)->json('data.id');
     $this->getJson('/api/v1/seller/riders')->assertOk()->assertJsonCount(2, 'data');
+
+    // A new number gets an account and a rider profile, so they can sign in to the rider app with the OTP
+    $this->postJson('/api/v1/seller/riders', ['phone' => '9877700009', 'vehicleType' => 'scooter'])->assertCreated()
+        ->assertJsonPath('data.name', 'Rider 0009')->assertJsonPath('data.vehicleType', 'scooter');
+    expect(User::query()->where('phone', '9877700009')->first()?->isRider())->toBeTrue();
+    $this->getJson('/api/v1/seller/riders')->assertOk()->assertJsonCount(3, 'data');
 
     $riderToken = app(CustomerApiTokenService::class)->issue($person, 'Rider phone', CustomerApiToken::APP_RIDER)['plain'];
     $this->withToken($riderToken)->getJson('/api/v1/rider/orders/available')->assertOk()->assertJsonPath('data.0.orderNumber', 'SP-OWN');

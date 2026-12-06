@@ -156,7 +156,10 @@ export default function Dashboard() {
                   <Badge label={o.status} tone="primary" />
                 </View>
                 <Text variant="caption" tone="muted">
-                  {o.customerName} · {o.addressLine}
+                  Pick up: {o.pickup.name || 'Store'}
+                </Text>
+                <Text variant="caption" tone="muted">
+                  Drop: {o.customerName} · {o.addressLine}
                 </Text>
                 <Text variant="label" tone="primary">
                   Open Delivery →
@@ -184,7 +187,11 @@ export default function Dashboard() {
                   <Badge label={o.paymentMethod === 'cod' ? `COD ${formatPaise(o.grandTotal)}` : 'PREPAID'} tone="warning" />
                 </View>
                 <Text variant="caption" tone="muted">
-                  {o.itemCount} items · {o.addressLine}
+                  Pick up: {o.pickup.name || 'Store'}
+                  {o.pickup.addressLine ? ` · ${o.pickup.addressLine}` : ''}
+                </Text>
+                <Text variant="caption" tone="muted">
+                  Drop: {o.itemCount} items · {o.addressLine}
                 </Text>
                 <Button
                   title={accept.isPending && accept.variables === o.id ? 'Accepting...' : 'Accept Delivery'}

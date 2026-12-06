@@ -473,6 +473,9 @@ export const handlers: MockHandlers = {
   'GET /seller/stores/{storeId}/staff': () => ({ data: [] }),
   'POST /seller/stores/{storeId}/staff': () => fail('validation_failed', 'Mock only'),
   'DELETE /seller/stores/{storeId}/staff/{userId}': () => fail('not_found', 'Staff member not found.'),
+  'GET /seller/onboarding': () => ({
+    data: { status: 'approved', businessName: 'Origin Items', rejectionReason: null, storeCount: 1, canWork: true, webUrl: 'http://localhost:8000/seller' },
+  }),
   'GET /seller/dashboard': () => ({
     data: { storeName: 'Sprynt Demo Store', activeListings: 0, pausedListings: 0, lowStockCount: 0, outOfStockCount: 0, appOrdersCount: 0 },
   }),
@@ -482,7 +485,14 @@ export const handlers: MockHandlers = {
   'GET /seller/products': () => ({ data: [], nextCursor: null }),
   'POST /seller/products': () => fail('validation_failed', 'Mock only'),
   'GET /seller/products/barcode/{code}': ({ params }) => ({ data: { barcode: params.code, listing: null, catalogProduct: null } }),
+  'POST /seller/listings': () => fail('validation_failed', 'Mock only'),
   'PATCH /seller/listings/{id}': () => fail('not_found', 'Listing not found.'),
+  'GET /seller/riders': () => ({ data: [] }),
+  'POST /seller/riders': () => fail('validation_failed', 'Mock only'),
+  'DELETE /seller/riders/{riderId}': () => fail('not_found', 'Rider not found.'),
+  'GET /seller/payouts': () => ({
+    data: { balance: { onHold: 0, eligible: 0, inPayout: 0, lifetimePaid: 0, carriedNegative: 0 }, settlements: [], payouts: [], webUrl: 'http://localhost:8000/seller/payments' },
+  }),
 
   // ---------- rider ----------
   'GET /rider/profile': () => ({

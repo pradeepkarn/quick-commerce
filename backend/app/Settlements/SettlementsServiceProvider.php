@@ -7,9 +7,11 @@ use App\Settlements\Commands\IssueFeeInvoicesCommand;
 use App\Settlements\Commands\ReleaseEligibleSettlementsCommand;
 use App\Settlements\Contracts\PayoutServiceInterface;
 use App\Settlements\Contracts\SellerLedgerServiceInterface;
+use App\Settlements\Contracts\SellerMoneyOverviewInterface;
 use App\Settlements\Contracts\SettlementServiceInterface;
 use App\Settlements\Services\PayoutService;
 use App\Settlements\Services\SellerLedgerService;
+use App\Settlements\Services\SellerMoneyOverviewService;
 use App\Settlements\Services\SettlementService;
 use Illuminate\Support\ServiceProvider;
 
@@ -25,6 +27,7 @@ class SettlementsServiceProvider extends ServiceProvider
         SettlementServiceInterface::class => SettlementService::class,
         SellerLedgerServiceInterface::class => SellerLedgerService::class,
         PayoutServiceInterface::class => PayoutService::class,
+        SellerMoneyOverviewInterface::class => SellerMoneyOverviewService::class,
     ];
 
     public function register(): void

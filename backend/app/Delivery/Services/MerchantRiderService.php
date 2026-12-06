@@ -10,7 +10,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * A merchant's own riders, shared across its stores, deliver that merchant's own-rider orders. The owner adds them by
- * the mobile number of a verified account and can stop them; riders are deactivated, not deleted, to keep history.
+ * mobile number and can stop them; riders are deactivated, not deleted, to keep history.
  */
 class MerchantRiderService
 {
@@ -22,9 +22,10 @@ class MerchantRiderService
 
     public function add(SellerProfile $merchant, string $phone, string $vehicleType = 'bike'): Rider
     {
-        $user = User::query()->where('phone', $phone)->where('is_active', true)->whereNotNull('phone_verified_at')->first();
-        if ($user === null || $user->isAnonymized()) {
-            throw ValidationException::withMessages(['phone' => 'No verified account uses this number. Ask them to sign in to the rider app once first.']);
+        // A new number gets an account; the rider verifies it with the OTP at first sign-in to the rider app
+        $user = User::findOrInviteByPhone($phone);
+        if ($user === null) {
+            throw ValidationException::withMessages(['phone' => 'This number can’t be added. Ask them to contact support.']);
         }
 
         $existing = Rider::query()->where('user_id', $user->id)->first();

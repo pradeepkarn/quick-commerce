@@ -268,7 +268,7 @@ function testStore(int $merchantId): Store
 
 function testStoreSnapshot(Store $store): array
 {
-    return ['name' => $store->name, 'location' => ['lat' => (float) $store->lat, 'lng' => (float) $store->lng], 'address' => []];
+    return ['name' => $store->name, 'location' => ['lat' => (float) $store->lat, 'lng' => (float) $store->lng], 'address' => $store->only(['address_line1', 'address_line2', 'city', 'state', 'postal_code'])];
 }
 
 function testListing(array $fields): Listing

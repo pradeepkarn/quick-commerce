@@ -58,6 +58,15 @@ final class SellerAccessResolver
     }
 
     /**
+     * May sign in to the seller app: everyone admissible, plus merchant owners still applying (draft, pending or
+     * rejected), who only see their onboarding status. Store actions still need admissible access and a permission.
+     */
+    public function canSignIn(User $user): bool
+    {
+        return $user->sellerProfile !== null || $this->admissible($user);
+    }
+
+    /**
      * The access for this request. With a store selected, it must be one of the account's stores; without one, an
      * owner works for their own merchant (and its only store, if there is just one) and staff for their only store.
      * A selection that is not one of the account's gives no merchant, store or role, so every store action is refused.

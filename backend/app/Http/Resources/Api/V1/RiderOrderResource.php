@@ -39,6 +39,12 @@ class RiderOrderResource extends JsonResource
             ]))),
             'pickup' => [
                 'name' => (string) ($store['name'] ?? ''),
+                'addressLine' => implode(', ', array_values(array_filter([
+                    $store['address']['address_line1'] ?? null,
+                    $store['address']['address_line2'] ?? null,
+                    $store['address']['city'] ?? null,
+                    $store['address']['postal_code'] ?? null,
+                ], fn ($v) => is_string($v) && trim($v) !== ''))),
                 'location' => isset($store['location']['lat'], $store['location']['lng'])
                     ? ['lat' => (float) $store['location']['lat'], 'lng' => (float) $store['location']['lng']]
                     : null,

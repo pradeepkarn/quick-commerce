@@ -176,6 +176,7 @@ export default function Products() {
                   {item.qcStatus !== 'approved' ? (
                     <Badge label={item.qcStatus === 'rejected' ? 'QC rejected' : 'Waiting for QC'} tone={item.qcStatus === 'rejected' ? 'danger' : 'warning'} />
                   ) : null}
+                  {item.needsDeclaration ? <Badge label="Needs declaration" tone="warning" /> : null}
                 </View>
               </View>
               <Ionicons name="create-outline" size={20} color={colors.ink.muted} />

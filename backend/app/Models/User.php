@@ -138,6 +138,20 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * The account for a mobile number an owner adds as staff or rider. A number new to us gets an account at once;
+     * the person proves the number with the OTP when they first sign in. Null for a closed or anonymized account.
+     */
+    public static function findOrInviteByPhone(string $phone): ?self
+    {
+        $user = self::query()->where('phone', $phone)->first();
+        if ($user !== null) {
+            return $user->is_active && ! $user->isAnonymized() ? $user : null;
+        }
+
+        return self::query()->create(['name' => null, 'email' => null, 'phone' => $phone, 'password' => Str::random(64)]);
+    }
+
+    /**
      * Check if user has active/open orders preventing account deletion.
      */
     public function hasOpenOrders(): bool

@@ -196,6 +196,59 @@ class SellerCatalogService
             ->all());
     }
 
+    /**
+     * Lists an approved catalogue variant (found by barcode) in the selected store at the merchant's price and stock.
+     * The shared product details stay as the catalogue has them.
+     *
+     * @param  array{variantId: string, mrp: int, price: int, stock: int, maxPerOrder?: int}  $data
+     */
+    public function addListing(SellerProfile $seller, array $data): Listing
+    {
+        $mrp = (int) $data['mrp'];
+        $price = (int) $data['price'];
+        if ($price > $mrp) {
+            $this->invalid('price', 'Selling price cannot exceed MRP.');
+        }
+
+        $store = $this->stores->require($seller->id);
+        $variant = ProductVariant::query()->with('product')->find((int) $data['variantId']);
+        if (! $variant || $variant->qc_status !== VariantQcStatus::Approved || $variant->product->qc_status !== ProductQcStatus::Approved) {
+            $this->invalid('variantId', 'This product is not available to list yet.');
+        }
+
+        $alreadyListed = Listing::query()->where('store_id', $store->id)->where('product_variant_id', $variant->id)->exists();
+        if ($alreadyListed) {
+            $this->invalid('variantId', 'This product is already in your store. Scan it to change price or stock.');
+        }
+
+        $listing = Listing::createOrRestore([
+            'seller_profile_id' => $seller->id,
+            'store_id' => $store->id,
+            'product_variant_id' => $variant->id,
+            'sku' => 'SPRYNT-'.$variant->upid.'-'.strtoupper(Str::random(4)),
+            'mrp' => $mrp,
+            'selling_price' => $price,
+            'stock' => (int) $data['stock'],
+            'max_per_order' => (int) ($data['maxPerOrder'] ?? 8),
+            'status' => ListingStatus::Active,
+            'paused_at' => null,
+        ]);
+
+        $listing->load([
+            'variant.product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
+        ]);
+        $this->buyBox->refresh($listing->variant->product);
+
+        return $listing;
+    }
+
+    private function invalid(string $field, string $message): never
+    {
+        throw new HttpResponseException(response()->json([
+            'error' => ['code' => 'validation_failed', 'message' => $message, 'fields' => [$field => [$message]]],
+        ], 422));
+    }
+
     /** @param array<string, mixed> $data */
     public function createProduct(SellerProfile $seller, array $data): Listing
     {

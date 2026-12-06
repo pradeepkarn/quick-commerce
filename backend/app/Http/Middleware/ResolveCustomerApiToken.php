@@ -34,7 +34,7 @@ class ResolveCustomerApiToken
                 return $this->forbidden("This token is for the {$token->app} app and cannot access {$app} endpoints.");
             }
 
-            if ($app === CustomerApiToken::APP_SELLER && ! app(SellerAccessResolver::class)->admissible($token->user)) {
+            if ($app === CustomerApiToken::APP_SELLER && ! app(SellerAccessResolver::class)->canSignIn($token->user)) {
                 return $this->forbidden('Seller access is only available for approved sellers and their store staff.');
             }
 
