@@ -179,7 +179,7 @@ new #[Layout('layouts.admin')] #[Title('Marketplace Branding Settings')] class e
                            id="marketplace_name"
                            wire:model="marketplace_name"
                            class="mt-1.5 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
-                           placeholder="e.g. Khilauna"
+                           placeholder="e.g. WaahShop"
                            required />
                     <p class="mt-1 text-xs text-zinc-500">The primary brand name displayed across storefronts, emails, and footers.</p>
                     @error('marketplace_name') <span class="text-xs text-red-600">{{ $message }}</span> @enderror
@@ -193,7 +193,7 @@ new #[Layout('layouts.admin')] #[Title('Marketplace Branding Settings')] class e
                            id="short_name"
                            wire:model="short_name"
                            class="mt-1.5 block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 focus:border-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
-                           placeholder="e.g. Khilauna" />
+                           placeholder="e.g. WaahShop" />
                     <p class="mt-1 text-xs text-zinc-500">Shortened label used in compact mobile bars and icons.</p>
                     @error('short_name') <span class="text-xs text-red-600">{{ $message }}</span> @enderror
                 </div>
@@ -311,7 +311,7 @@ new #[Layout('layouts.admin')] #[Title('Marketplace Branding Settings')] class e
                                 if (! $hasExisting) {
                                     $chainUrl = $slotKey === 'favicon' ? null : $branding->logoUrl($sectionKey, dark: str_ends_with($slotKey, '_dark'));
                                     $fallbackUrl = $chainUrl ?: \App\Branding\BuiltInBrand::forSlot($slotKey);
-                                    $fallbackLabel = $chainUrl ? 'Uses another upload' : 'Built-in Khilauna logo';
+                                    $fallbackLabel = $chainUrl ? 'Uses another upload' : 'Built-in logo';
                                 }
                                 $previewUrl = $pendingUpload && $pendingUpload->isPreviewable() ? $pendingUpload->temporaryUrl() : ($hasExisting ? Storage::disk('public')->url($existingPath) : $fallbackUrl);
                             @endphp

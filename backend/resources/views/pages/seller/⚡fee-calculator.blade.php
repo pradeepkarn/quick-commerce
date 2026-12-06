@@ -94,7 +94,7 @@ new #[Layout('layouts.seller')] #[Title('Fee Calculator')] class extends Compone
         <section class="space-y-3" data-test="seller-settlement-calculator">
             <div>
                 <h2 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Price from what you want to get</h2>
-                <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Type what you want in your bank and the box you pack. We add Khilauna's fees and the shipping, and the customer gets free delivery.</p>
+                <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Type what you want in your bank and the box you pack. We add {{ brand_name() }}'s fees and the shipping, and the customer gets free delivery.</p>
             </div>
             <livewire:settlement-calculator mode="seller" />
         </section>

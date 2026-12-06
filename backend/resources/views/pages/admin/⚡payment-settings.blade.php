@@ -292,7 +292,7 @@ new #[Layout('layouts.admin')] #[Title('Payment Settings')] class extends Compon
             <h2 class="text-sm font-bold text-zinc-900 dark:text-white">Cancellation fee</h2>
             <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                 When a customer cancels an order they paid online after the free window, the payment gateway's charge on it is kept
-                and the rest refunded. Never for cash on delivery, or when the seller or Khilauna cancels (they always get everything back).
+                and the rest refunded. Never for cash on delivery, or when the seller or {{ brand_name() }} cancels (they always get everything back).
                 Update the Cancellation &amp; Refund policy page before switching this on.
             </p>
         </div>

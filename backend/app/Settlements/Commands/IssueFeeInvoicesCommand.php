@@ -14,7 +14,7 @@ class IssueFeeInvoicesCommand extends Command
 {
     protected $signature = 'settlements:fee-invoices {--month= : YYYY-MM (default: last month)} {--apply : Issue the invoices; without it only reports}';
 
-    protected $description = 'Issue Khilauna\'s monthly fee invoices to sellers';
+    protected $description = 'Issue the platform\'s monthly fee invoices to sellers';
 
     public function handle(FeeInvoiceService $service): int
     {

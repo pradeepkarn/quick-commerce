@@ -1,13 +1,13 @@
 {
   "id": "/",
-  "name": "Khilauna",
-  "short_name": "Khilauna",
-  "description": "Toys, gifts and handmade crafts from sellers and makers across India.",
+  "name": "WaahShop",
+  "short_name": "WaahShop",
+  "description": "Your local shops, delivered in minutes.",
   "start_url": "/?source=app",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "theme_color": "#014531",
+  "theme_color": "#6C2BD9",
   "background_color": "#FFFFFF",
   "icons": [
     {

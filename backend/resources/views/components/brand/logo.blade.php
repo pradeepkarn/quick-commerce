@@ -35,9 +35,9 @@
         <img src="{{ $lightUrl }}" alt="{{ $name }}" class="{{ $heightClass }} w-auto object-contain {{ $class }}" />
     @endif
 @else
-    {{-- Nothing uploaded: the built-in Khilauna logo (white version in dark mode). See App\Branding\BuiltInBrand. --}}
+    {{-- Nothing uploaded: the built-in WaahShop logo (white version in dark mode). See App\Branding\BuiltInBrand. --}}
     @if ($isEmail)
-        <img src="{{ url(BuiltInBrand::LOGO_EMAIL) }}" alt="{{ brand_name() }}" width="130" height="60" style="height: 60px; width: auto; display: block;" />
+        <img src="{{ url(BuiltInBrand::LOGO_EMAIL) }}" alt="{{ brand_name() }}" width="170" height="40" style="height: 40px; width: auto; display: block;" />
     @else
         <img src="{{ BuiltInBrand::LOGO }}" alt="{{ $name }}" width="{{ BuiltInBrand::LOGO_WIDTH }}" height="{{ BuiltInBrand::LOGO_HEIGHT }}" class="{{ $heightClass }} w-auto object-contain dark:hidden {{ $class }}" />
         <img src="{{ BuiltInBrand::LOGO_DARK }}" alt="{{ $name }}" width="{{ BuiltInBrand::LOGO_WIDTH }}" height="{{ BuiltInBrand::LOGO_HEIGHT }}" class="{{ $heightClass }} w-auto object-contain hidden dark:block {{ $class }}" loading="lazy" />

@@ -177,8 +177,8 @@ new class extends Component {
                 <table class="w-full text-sm">
                     <tbody class="text-zinc-700 dark:text-zinc-300">
                         <tr><td class="py-1">You get in your bank</td><td class="py-1 text-right font-bold text-emerald-700 dark:text-emerald-400" data-test="calc-settlement">{{ $money($price->settlementPaise) }}</td></tr>
-                        <tr><td class="py-1">+ Khilauna fees (commission, closing, payment)</td><td class="py-1 text-right">{{ $money($price->feesPaise) }}</td></tr>
-                        <tr><td class="py-1">+ Shipping fee (Khilauna's flat rate)</td><td class="py-1 text-right" data-test="calc-shipping">{{ $money($price->shippingPaise) }}</td></tr>
+                        <tr><td class="py-1">+ {{ brand_name() }} fees (commission, closing, payment)</td><td class="py-1 text-right">{{ $money($price->feesPaise) }}</td></tr>
+                        <tr><td class="py-1">+ Shipping fee ({{ brand_name() }}'s flat rate)</td><td class="py-1 text-right" data-test="calc-shipping">{{ $money($price->shippingPaise) }}</td></tr>
                         <tr><td class="py-1">+ Taxes (GST on fees, TCS, TDS)</td><td class="py-1 text-right">{{ $money($price->taxesPaise) }}</td></tr>
                         <tr class="border-t-2 border-zinc-200 dark:border-zinc-700"><td class="py-2 font-bold text-zinc-900 dark:text-white">= Price the customer sees, free delivery</td><td class="py-2 text-right text-lg font-bold text-zinc-900 dark:text-white" data-test="calc-customer-price">{{ $money($price->customerPricePaise) }}</td></tr>
                     </tbody>
@@ -186,7 +186,7 @@ new class extends Component {
                 @if ($price->gstCreditPaise + $price->tdsCreditPaise > 0)
                     <p class="mt-2 text-xs text-zinc-500">You can claim back {{ $money($price->gstCreditPaise) }} GST/TCS and {{ $money($price->tdsCreditPaise) }} TDS in your tax returns.</p>
                 @endif
-                <p class="mt-1 text-xs text-zinc-500">You invoice the customer for the whole price on one invoice. Khilauna charges you its flat shipping fee for your box, the same anywhere in India, and you can claim its GST back.</p>
+                <p class="mt-1 text-xs text-zinc-500">You invoice the customer for the whole price on one invoice. {{ brand_name() }} charges you its flat shipping fee for your box, the same anywhere in India, and you can claim its GST back.</p>
                 @unless (config('pricing.live'))
                     <p class="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:bg-sky-500/10 dark:text-sky-200" data-test="calc-preview-note">Preview: this way of pricing starts soon. Until then, orders and payouts follow today's Fee Schedule.</p>
                 @endunless

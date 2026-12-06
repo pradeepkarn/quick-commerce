@@ -1,13 +1,13 @@
 {
   "id": "/seller",
-  "name": "Khilauna Seller",
-  "short_name": "Khilauna Seller",
-  "description": "For sellers on Khilauna: orders, products and payments.",
+  "name": "WaahShop Seller",
+  "short_name": "WaahShop Seller",
+  "description": "For sellers on WaahShop: orders, products and payments.",
   "start_url": "/seller",
   "scope": "/seller",
   "display": "standalone",
   "orientation": "portrait",
-  "theme_color": "#014531",
+  "theme_color": "#6C2BD9",
   "background_color": "#FFFFFF",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },

@@ -323,7 +323,7 @@ test('rendered emails use an absolute http(s) logo src', function () {
     }
 });
 
-test('with nothing uploaded, every area shows the built-in Khilauna logo', function () {
+test('with nothing uploaded, every area shows the built-in logo', function () {
     Storage::fake('public');
 
     $storefront = Blade::render('<x-brand.logo area="storefront" />');
@@ -366,7 +366,7 @@ test('admin branding page shows what each slot uses when nothing is uploaded', f
     Livewire::actingAs($admin, 'admin')
         ->test('pages::admin.settings.branding')
         ->set('activeTab', 'logos')
-        ->assertSee('Built-in Khilauna logo')
+        ->assertSee('Built-in logo')
         ->assertSee(BuiltInBrand::LOGO)
         ->assertSee(BuiltInBrand::FAVICON_PREVIEW)
         ->assertDontSee('No logo');

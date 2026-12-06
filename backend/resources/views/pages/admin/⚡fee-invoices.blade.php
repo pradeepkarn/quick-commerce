@@ -41,7 +41,7 @@ new #[Layout('layouts.admin')] #[Title('Fee Invoices')] class extends Component 
 <div class="space-y-4">
     <div>
         <h1 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Fee Invoices</h1>
-        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Khilauna's GST tax invoices to sellers for each month's fees (commission, closing, payment collection and shipping), issued on the 1st for the month before. Sellers see theirs under Payments.</p>
+        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ brand_name() }}'s GST tax invoices to sellers for each month's fees (commission, closing, payment collection and shipping), issued on the 1st for the month before. Sellers see theirs under Payments.</p>
     </div>
     <div class="flex items-center gap-2">
         <label for="period" class="text-xs font-semibold text-zinc-600 dark:text-zinc-300">Month</label>

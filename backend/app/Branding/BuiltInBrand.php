@@ -3,24 +3,24 @@
 namespace App\Branding;
 
 /**
- * The Khilauna logo files that ship with the code (public/brand, public/favicon*), made from the
- * branding pack in branding/. They are used in every area (storefront, customer, seller, admin, emails)
+ * The WaahShop logo files that ship with the code (public/brand, public/favicon*), drawn in the
+ * brand colours from packages/brand/brand.json. They are used in every area (storefront, customer, seller, admin, emails)
  * wherever Admin → Branding has no upload.
  */
 final class BuiltInBrand
 {
-    /** Full logo (wordmark, petals, smile and tagline) for light backgrounds. 600 × 278. */
-    public const LOGO = '/brand/khilauna-full.webp';
+    /** Full logo (W icon and wordmark) for light backgrounds. 680 × 160. */
+    public const LOGO = '/brand/waahshop-logo.webp';
 
     /** White full logo for dark backgrounds. */
-    public const LOGO_DARK = '/brand/khilauna-full-white.webp';
+    public const LOGO_DARK = '/brand/waahshop-logo-white.webp';
 
     /** PNG copy (300 px wide) for emails, which may not show WebP. */
-    public const LOGO_EMAIL = '/brand/khilauna-full.png';
+    public const LOGO_EMAIL = '/brand/waahshop-logo.png';
 
-    public const LOGO_WIDTH = 600;
+    public const LOGO_WIDTH = 680;
 
-    public const LOGO_HEIGHT = 278;
+    public const LOGO_HEIGHT = 160;
 
     /** App icon used as a preview of the built-in favicon (the real favicon is /favicon.ico). */
     public const FAVICON_PREVIEW = '/icon-192.png';

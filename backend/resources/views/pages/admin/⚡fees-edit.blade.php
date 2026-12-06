@@ -588,7 +588,7 @@ new #[Layout('layouts.admin')] #[Title('Edit Draft Fee Schedule')] class extends
     <div class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 space-y-4">
         <div class="border-b border-zinc-100 pb-3 dark:border-zinc-800">
             <h3 class="text-sm font-bold text-zinc-900 dark:text-white">4. Payment Collection Fees</h3>
-            <p class="text-xs text-zinc-500">Deducted from the seller's payout by how the customer paid. Set online payment to the gateway's charge (e.g. 2%) to pass it on, or 0 for Khilauna to absorb it.</p>
+            <p class="text-xs text-zinc-500">Deducted from the seller's payout by how the customer paid. Set online payment to the gateway's charge (e.g. 2%) to pass it on, or 0 for {{ brand_name() }} to absorb it.</p>
         </div>
 
         <div class="space-y-3">

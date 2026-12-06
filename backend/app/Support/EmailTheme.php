@@ -8,8 +8,8 @@ namespace App\Support;
  */
 final class EmailTheme
 {
-    /** Forest green: headings, buttons, links */
-    public const GREEN = '#014531';
+    /** Brand purple: headings, buttons, links (name kept for existing callers) */
+    public const GREEN = '#6C2BD9';
 
     /** Sunshine yellow: highlights */
     public const YELLOW = '#FEBA04';
