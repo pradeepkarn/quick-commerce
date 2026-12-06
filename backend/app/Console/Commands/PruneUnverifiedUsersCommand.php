@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Removes customer accounts nobody ever used: never verified (by email or mobile), no orders, no seller profile, and
- * older than a week. Sign-up bots leave exactly these behind. Runs daily (routes/console.php).
+ * Removes customer accounts nobody ever used: never verified (by email or mobile), no orders, no seller profile, not
+ * added as store staff or a rider, and older than a week. Sign-up bots leave exactly these behind. Runs daily (routes/console.php).
  */
 class PruneUnverifiedUsersCommand extends Command
 {
@@ -29,7 +29,10 @@ class PruneUnverifiedUsersCommand extends Command
             ->where('created_at', '<', now()->subDays($days))
             // Hidden (test or archived) orders count too: those accounts are kept
             ->whereDoesntHave('orders')
-            ->whereDoesntHave('sellerProfile');
+            ->whereDoesntHave('sellerProfile')
+            // Staff and riders an owner added by mobile number wait here until their first sign-in
+            ->whereDoesntHave('riderProfile')
+            ->whereNotExists(fn ($staff) => $staff->selectRaw('1')->from('store_staff')->whereColumn('store_staff.user_id', 'users.id'));
 
         $users = $query->get(['id', 'name', 'email', 'created_at']);
 

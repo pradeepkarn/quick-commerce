@@ -1,6 +1,9 @@
 <?php
 
+use App\Models\Rider;
+use App\Models\SellerProfile;
 use App\Models\User;
+use App\Stores\Enums\StoreStaffRole;
 use App\Support\SignupGuard;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\RateLimiter;
@@ -95,13 +98,20 @@ test('never-used, never-verified accounts older than a week are removed daily; r
     $verified = User::factory()->create(['created_at' => now()->subDays(30)]);
     $phoneUser = User::factory()->unverified()->create(['created_at' => now()->subDays(30), 'phone' => '9876543210', 'phone_verified_at' => now()->subDays(30)]);
 
+    // Added by an owner as a rider or picker, not signed in yet: kept
+    $invitedRider = User::factory()->unverified()->create(['created_at' => now()->subDays(30), 'phone' => '9876543299']);
+    Rider::create(['user_id' => $invitedRider->id, 'name' => 'Rider 3299', 'phone' => '9876543299', 'is_active' => true]);
+    $invitedPicker = User::factory()->unverified()->create(['created_at' => now()->subDays(30), 'phone' => '9876543298']);
+    testStore(SellerProfile::factory()->approved()->create()->id)->staff()->create(['user_id' => $invitedPicker->id, 'role' => StoreStaffRole::Picker]);
+
     $this->artisan('users:prune-unverified', ['--dry-run' => true])->expectsOutputToContain('1 account(s) would be removed')->assertSuccessful();
-    expect(User::count())->toBe(4);
 
     $this->artisan('users:prune-unverified')->expectsOutputToContain('Removed 1')->assertSuccessful();
 
     expect(User::find($spam->id))->toBeNull()
         ->and(User::find($recent->id))->not->toBeNull()
         ->and(User::find($verified->id))->not->toBeNull()
-        ->and(User::find($phoneUser->id))->not->toBeNull();
+        ->and(User::find($phoneUser->id))->not->toBeNull()
+        ->and(User::find($invitedRider->id))->not->toBeNull()
+        ->and(User::find($invitedPicker->id))->not->toBeNull();
 });
