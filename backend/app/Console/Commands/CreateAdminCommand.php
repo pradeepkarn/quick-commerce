@@ -21,7 +21,7 @@ class CreateAdminCommand extends Command
      *
      * @var string
      */
-    protected $description = 'Create a new admin user';
+    protected $description = 'Create a Super Admin (other staff are invited from Admin → Staff with their own roles)';
 
     /**
      * Execute the console command.
@@ -58,7 +58,12 @@ class CreateAdminCommand extends Command
         ]);
         $admin->save();
 
-        $this->info("Admin [{$admin->email}] created successfully.");
+        // Make sure the Super Admin role exists with every permission, then give it to the new admin:
+        // without a role the account could sign in but open nothing (every admin page checks a permission)
+        $this->callSilently('permissions:sync');
+        $admin->assignRole('Super Admin');
+
+        $this->info("Admin [{$admin->email}] created as Super Admin.");
 
         return self::SUCCESS;
     }

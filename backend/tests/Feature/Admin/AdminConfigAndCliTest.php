@@ -36,7 +36,7 @@ test('no admin view or component contains a hardcoded /admin URL', function () {
     }
 });
 
-test('admin:create artisan command creates an admin', function () {
+test('admin:create artisan command creates a Super Admin', function () {
     $this->artisan('admin:create')
         ->expectsQuestion('Name', 'CLI Admin')
         ->expectsQuestion('Email', 'cli@example.com')
@@ -47,7 +47,9 @@ test('admin:create artisan command creates an admin', function () {
     expect($admin)->not->toBeNull()
         ->and($admin->name)->toBe('CLI Admin')
         ->and($admin->is_active)->toBeTrue()
-        ->and(Hash::check('cli-secret-pass', $admin->password))->toBeTrue();
+        ->and(Hash::check('cli-secret-pass', $admin->password))->toBeTrue()
+        ->and($admin->hasRole('Super Admin'))->toBeTrue()
+        ->and($admin->can('sellers.view'))->toBeTrue();
 });
 
 test('AdminSeeder runs only in local environment', function () {
