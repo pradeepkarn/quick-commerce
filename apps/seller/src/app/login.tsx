@@ -10,6 +10,13 @@ import { Button, Text } from '@sprynt/ui';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
+/** The server's own reason: a field's message (e.g. "Wrong email or password.") beats the general one. */
+function reason(e: unknown, fallback: string): string {
+  if (!isApiError(e)) return fallback;
+  const firstField = Object.values(e.fields ?? {})[0]?.[0];
+  return firstField ?? e.message;
+}
+
 export default function Login() {
   const insets = useSafeAreaInsets();
   const signIn = useSession((s) => s.signIn);
@@ -41,7 +48,7 @@ export default function Login() {
       signIn(res.data.token, res.data.user);
       router.replace('/');
     } catch (e) {
-      setError(isApiError(e) ? e.message : 'Could not sign in.');
+      setError(reason(e, 'Could not sign in. Check your internet and try again.'));
     } finally {
       setBusy(false);
     }
@@ -65,7 +72,7 @@ export default function Login() {
       const res = await api.request('POST /auth/otp/send', { body: { phone: phone.trim() } });
       setRequestId(res.data.requestId);
     } catch (e) {
-      setError(isApiError(e) ? e.message : 'Could not send OTP.');
+      setError(reason(e, 'Could not send OTP.'));
     } finally {
       setBusy(false);
     }
@@ -82,7 +89,7 @@ export default function Login() {
       signIn(res.data.token, res.data.user);
       router.replace('/');
     } catch (e) {
-      setError(isApiError(e) ? e.message : 'Invalid OTP.');
+      setError(reason(e, 'Invalid OTP.'));
     } finally {
       setBusy(false);
     }
