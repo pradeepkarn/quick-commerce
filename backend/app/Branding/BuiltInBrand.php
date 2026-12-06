@@ -9,7 +9,7 @@ namespace App\Branding;
  */
 final class BuiltInBrand
 {
-    /** Full logo (W icon and wordmark) for light backgrounds. 680 × 160. */
+    /** Full logo (W icon and wordmark) for light backgrounds, the icon standing in for the W. 568 × 160. */
     public const LOGO = '/brand/waahshop-logo.webp';
 
     /** White full logo for dark backgrounds. */
@@ -18,7 +18,7 @@ final class BuiltInBrand
     /** PNG copy (300 px wide) for emails, which may not show WebP. */
     public const LOGO_EMAIL = '/brand/waahshop-logo.png';
 
-    public const LOGO_WIDTH = 680;
+    public const LOGO_WIDTH = 568;
 
     public const LOGO_HEIGHT = 160;
 
