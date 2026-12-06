@@ -35,6 +35,14 @@ export interface VerifyOtpResponse {
   isNewUser: boolean;
 }
 
+// POST /auth/login (seller app only): the email and password from the seller website
+export interface PasswordLoginRequest {
+  email: string;
+  password: string;
+  /** Shown in "signed in devices" later, e.g. "Pixel 8". */
+  deviceName: string;
+}
+
 export interface User {
   id: Id;
   phone: Phone;

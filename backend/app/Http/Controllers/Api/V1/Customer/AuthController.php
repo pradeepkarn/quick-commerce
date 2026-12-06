@@ -16,6 +16,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -155,6 +157,69 @@ class AuthController extends Controller
                 'token' => $token['plain'],
                 'user' => $this->userPayload($user),
                 'isNewUser' => $isNewUser,
+            ],
+        ]);
+    }
+
+    /**
+     * Seller app only (POST /api/v1/seller/auth/login): sign in with the email and password used on the seller
+     * website, so sellers need no SMS. Same rules as the OTP sign-in: active account, no website two-factor,
+     * and an owner, applicant or store staff member.
+     */
+    public function passwordLogin(Request $request, CustomerApiTokenService $tokens): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'email' => ['required', 'string', 'email', 'max:254'],
+            'password' => ['required', 'string', 'max:200'],
+            'deviceName' => ['required', 'string', 'min:1', 'max:100'],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->validationError($validator->errors()->toArray());
+        }
+
+        $email = Str::lower(trim($request->string('email')->toString()));
+        $limiterKey = 'seller-app-login:'.$email.'|'.$request->ip();
+        if (RateLimiter::tooManyAttempts($limiterKey, 5)) {
+            $seconds = RateLimiter::availableIn($limiterKey);
+
+            return response()->json([
+                'error' => [
+                    'code' => 'rate_limited',
+                    'message' => "Too many attempts. Try again in {$seconds} seconds.",
+                    'retryAfterSec' => $seconds,
+                ],
+            ], 429);
+        }
+
+        $user = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+        if (! $user || ! Hash::check($request->string('password')->toString(), (string) $user->password)) {
+            RateLimiter::hit($limiterKey, 60);
+
+            return $this->validationError(['email' => ['Wrong email or password.']]);
+        }
+
+        RateLimiter::clear($limiterKey);
+
+        if (! $user->is_active) {
+            return $this->error(403, 'forbidden', 'This account is not available. Contact support for help.');
+        }
+
+        if ($user->two_factor_confirmed_at) {
+            return $this->error(403, 'forbidden', 'This account uses two-factor sign-in on the website. Sign in with your mobile number instead.');
+        }
+
+        if (! app(SellerAccessResolver::class)->canSignIn($user)) {
+            return $this->error(403, 'forbidden', 'Seller access is for sellers and their store staff. Apply to sell on the website first.');
+        }
+
+        $token = $tokens->issue($user, $request->string('deviceName')->toString(), CustomerApiToken::APP_SELLER);
+
+        return response()->json([
+            'data' => [
+                'token' => $token['plain'],
+                'user' => $this->userPayload($user),
+                'isNewUser' => false,
             ],
         ]);
     }

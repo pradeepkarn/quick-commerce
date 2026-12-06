@@ -7,7 +7,7 @@
  * `store`: true = needs the `X-Store-Id` header.
  */
 import type { Id, Ok, Page, Ulid } from './common';
-import type { DeleteAccountResponse, SendOtpRequest, SendOtpResponse, UpdateMeRequest, User, VerifyOtpRequest, VerifyOtpResponse } from './auth';
+import type { DeleteAccountResponse, PasswordLoginRequest, SendOtpRequest, SendOtpResponse, UpdateMeRequest, User, VerifyOtpRequest, VerifyOtpResponse } from './auth';
 import type { NearbyStore, PlaceDetail, PlaceSuggestion, ReverseGeocodeResponse, ServiceabilityResponse } from './location';
 import type { Category, ProductCard, ProductDetail, ProductListQuery, SearchSuggestResponse, TrendingSearchesResponse } from './catalog';
 import type { CollectionHeader, HomeResponse } from './home';
@@ -68,6 +68,7 @@ export interface CustomerEndpoints {
   // Sign-in and profile
   'POST /auth/otp/send': Endpoint<None, None, SendOtpRequest, Ok<SendOtpResponse>, 'none', false>;
   'POST /auth/otp/verify': Endpoint<None, None, VerifyOtpRequest, Ok<VerifyOtpResponse>, 'none', false>;
+  'POST /auth/login': Endpoint<None, None, PasswordLoginRequest, Ok<VerifyOtpResponse>, 'none', false>; // seller API only; 422 wrong email/password, 429 rate_limited
   'POST /auth/logout': Endpoint<None, None, None, None, 'required', false>;
   'GET /me': Endpoint<None, None, None, Ok<User>, 'required', false>;
   'PATCH /me': Endpoint<None, None, UpdateMeRequest, Ok<User>, 'required', false>;

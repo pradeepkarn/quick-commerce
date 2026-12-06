@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('customer.api.token:seller,optional')->group(function () {
     Route::post('auth/otp/send', [AuthController::class, 'sendOtp'])->middleware('throttle:30,1')->name('auth.otp.send');
     Route::post('auth/otp/verify', [AuthController::class, 'verifyOtp'])->middleware('throttle:30,1')->name('auth.otp.verify');
+    // Email and password from the seller website (seller app only; customers and riders use OTP)
+    Route::post('auth/login', [AuthController::class, 'passwordLogin'])->middleware('throttle:30,1')->name('auth.login');
 });
 
 Route::middleware(['customer.api.token:seller,required', ResolveMerchantContext::class])->group(function () {

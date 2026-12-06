@@ -25,6 +25,7 @@ The real API client and the mock layer (step 4) both follow these types, so `USE
 | App | `GET /app/config` | – | – | Brand name, support numbers, min app version, feature switches (COD, tips, coupons) |
 | Sign-in | `POST /auth/otp/send` | – | – | Sends the OTP; returns resend/expiry timers |
 | | `POST /auth/otp/verify` | – | – | Returns token + user; `isNewUser` asks for a name next |
+| | `POST /auth/login` | – | – | Seller app only: email + password from the seller website; same token + user as OTP |
 | | `POST /auth/logout` | ✔ | – | Ends this token |
 | Profile | `GET /me`, `PATCH /me` | ✔ | – | Name and optional email |
 | | `DELETE /me` | ✔ | – | Account deletion (Play/App Store rule) |

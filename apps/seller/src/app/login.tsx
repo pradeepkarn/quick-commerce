@@ -13,11 +13,46 @@ import { useSession } from '@/lib/session';
 export default function Login() {
   const insets = useSafeAreaInsets();
   const signIn = useSession((s) => s.signIn);
+  // Email + password (same as the seller website) by default; phone OTP as the other way in
+  const [mode, setMode] = useState<'email' | 'phone'>('email');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [requestId, setRequestId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const passwordLogin = async () => {
+    setError(null);
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      setError('Enter the email you use on the seller website.');
+      return;
+    }
+    if (!password) {
+      setError('Enter your password.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await api.request('POST /auth/login', {
+        body: { email: email.trim(), password, deviceName: `${brand.apps.seller.displayName} App` },
+      });
+      signIn(res.data.token, res.data.user);
+      router.replace('/');
+    } catch (e) {
+      setError(isApiError(e) ? e.message : 'Could not sign in.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const switchMode = (next: 'email' | 'phone') => {
+    setMode(next);
+    setRequestId(null);
+    setOtp('');
+    setError(null);
+  };
 
   const sendOtp = async () => {
     setError(null);
@@ -65,7 +100,38 @@ export default function Login() {
       </View>
 
       <View className="flex-1 gap-4 p-5">
-        {!requestId ? (
+        {mode === 'email' ? (
+          <>
+            <Text variant="heading">Sign in</Text>
+            <Text variant="caption" tone="muted">
+              Use the email and password from the seller website.
+            </Text>
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              placeholder="Email"
+              placeholderTextColor={colors.ink.faint}
+              className="h-12 rounded-lg border border-surface-line bg-surface-sunken px-3 text-base text-ink"
+            />
+            <TextInput
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoCapitalize="none"
+              autoComplete="password"
+              placeholder="Password"
+              placeholderTextColor={colors.ink.faint}
+              onSubmitEditing={passwordLogin}
+              className="h-12 rounded-lg border border-surface-line bg-surface-sunken px-3 text-base text-ink"
+            />
+            <Button title={busy ? 'Signing in...' : 'Sign In'} size="lg" disabled={busy} onPress={passwordLogin} />
+            <Button title="Use mobile OTP instead" look="ghost" onPress={() => switchMode('phone')} />
+          </>
+        ) : !requestId ? (
           <>
             <Text variant="heading">Sign in with mobile</Text>
             <View className="flex-row items-center rounded-lg border border-surface-line bg-surface-sunken px-3">
@@ -83,6 +149,7 @@ export default function Login() {
               />
             </View>
             <Button title={busy ? 'Sending...' : 'Send OTP'} size="lg" disabled={busy} onPress={sendOtp} />
+            <Button title="Use email and password instead" look="ghost" onPress={() => switchMode('email')} />
           </>
         ) : (
           <>

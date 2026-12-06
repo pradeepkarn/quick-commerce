@@ -10,6 +10,7 @@ export const endpointMeta: Meta = {
   'GET /app/config': { auth: 'none', store: false },
   'POST /auth/otp/send': { auth: 'none', store: false },
   'POST /auth/otp/verify': { auth: 'none', store: false },
+  'POST /auth/login': { auth: 'none', store: false },
   'POST /auth/logout': { auth: 'required', store: false },
   'GET /me': { auth: 'required', store: false },
   'PATCH /me': { auth: 'required', store: false },

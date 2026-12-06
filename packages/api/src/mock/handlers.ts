@@ -129,6 +129,17 @@ export const handlers: MockHandlers = {
     db.mergeGuestCart(ctx.deviceId, user.id);
     return { data: { token, user, isNewUser } };
   },
+  'POST /auth/login': ({ body, ctx }) => {
+    // Mock rule: any mock user with that email, password "password"
+    const email = body.email.trim().toLowerCase();
+    const user = [...ctx.db.users.values()].find((u) => u.email?.toLowerCase() === email);
+    if (!user || body.password !== 'password') {
+      fail('validation_failed', 'Wrong email or password.', { fields: { email: ['Wrong email or password.'] } });
+    }
+    const token = randomToken();
+    ctx.db.tokens.set(token, user.id);
+    return { data: { token, user, isNewUser: false } };
+  },
   'POST /auth/logout': ({ ctx }) => {
     if (ctx.token) ctx.db.tokens.delete(ctx.token);
     return undefined;
