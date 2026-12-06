@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Billing\Enums\PlanLimit;
+use App\Billing\Services\PlanLimits;
 use App\Enums\SellerStatus;
 use App\Stores\Enums\DeliveryMode;
 use App\Stores\Services\OpeningHours;
@@ -43,6 +45,16 @@ class Store extends Model
         'lat', 'lng', 'delivery_radius_m', 'opening_hours', 'is_open', 'min_order_paise',
         'avg_prep_minutes', 'delivery_mode',
     ];
+
+    protected static function booted(): void
+    {
+        // Plan limit: a new store, or one brought back from the archive, needs room in the merchant's plan
+        static::saving(function (Store $store): void {
+            if ($store->archived_at === null && (! $store->exists || $store->isDirty('archived_at'))) {
+                app(PlanLimits::class)->assertCanAdd((int) $store->merchant_id, PlanLimit::Stores);
+            }
+        });
+    }
 
     protected function casts(): array
     {

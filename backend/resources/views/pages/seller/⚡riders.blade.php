@@ -53,6 +53,7 @@ new #[Layout('layouts.seller')] #[Title('Riders')] class extends Component {
 }; ?>
 
 <div class="max-w-3xl space-y-6">
+    @include('partials.seller-plan-limit')
     <div>
         <h1 class="text-2xl font-bold">Your riders</h1>
         <p class="mt-1 text-sm text-zinc-500">They deliver orders from your stores set to "Own riders", across all your stores. Ask them to sign in to the rider app once with their mobile number first.</p>

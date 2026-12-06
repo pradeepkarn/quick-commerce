@@ -5,7 +5,7 @@ import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '@sprynt/brand';
-import { Button, Text } from '@sprynt/ui';
+import { Badge, Button, Text } from '@sprynt/ui';
 
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -25,6 +25,13 @@ export default function Dashboard() {
     queryKey: ['seller-dashboard', storeId],
     queryFn: async () => (await api.request('GET /seller/dashboard')).data,
     enabled: !!token && !!user?.isSeller && !!storeId && role !== 'picker',
+  });
+
+  // Owner: the plan and trial (managed on the website)
+  const billing = useQuery({
+    queryKey: ['seller-billing', storeId],
+    queryFn: async () => (await api.request('GET /seller/billing')).data,
+    enabled: !!token && !!user?.isSeller && !!storeId && role === 'owner',
   });
 
   if (!token || !user) return <Redirect href="/login" />;
@@ -81,6 +88,29 @@ export default function Dashboard() {
         contentContainerStyle={{ padding: 16, gap: 14 }}
         refreshControl={<RefreshControl refreshing={dash.isRefetching} onRefresh={() => void dash.refetch()} tintColor={colors.primary.DEFAULT} />}
       >
+        {billing.data?.plan ? (
+          <View className="gap-1 rounded-xl border border-surface-line bg-surface p-4">
+            <View className="flex-row items-center justify-between">
+              <Text variant="label">{billing.data.plan.name} plan</Text>
+              <Badge label={billing.data.plan.statusLabel} tone={['lapsed', 'cancelled', 'past_due'].includes(billing.data.plan.status) ? 'danger' : 'success'} />
+            </View>
+            {billing.data.plan.trialEndsAt ? (
+              <Text variant="caption" tone="muted">
+                Free trial: {Math.max(0, Math.ceil((new Date(billing.data.plan.trialEndsAt).getTime() - Date.now()) / 86_400_000))} days left
+              </Text>
+            ) : null}
+            <Text variant="caption" tone="muted">
+              {billing.data.usage
+                .filter((u) => u.allowed !== null)
+                .map((u) => `${u.label}: ${u.used}/${u.allowed}`)
+                .join(' · ')}
+            </Text>
+            <Text variant="caption" tone="muted">
+              Manage your plan in the Sprynt store panel on the website.
+            </Text>
+          </View>
+        ) : null}
+
         <View className="flex-row gap-3">
           {kpi('Active Listings', dash.data?.activeListings ?? '—', () => router.push({ pathname: '/products', params: { filter: 'active' } }), 'primary')}
           {kpi('Low Stock (≤5)', dash.data?.lowStockCount ?? '—', () => router.push({ pathname: '/products', params: { filter: 'low_stock' } }), 'warning')}

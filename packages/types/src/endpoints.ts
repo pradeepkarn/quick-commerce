@@ -33,6 +33,7 @@ import type {
   CreateSellerProductRequest,
   GrantSellerStaffRequest,
   SellerBarcodeLookupResponse,
+  SellerBilling,
   SellerDashboard,
   SellerListingItem,
   SellerOnboarding,
@@ -147,6 +148,7 @@ export interface CustomerEndpoints {
   'POST /seller/riders': Endpoint<None, None, AddSellerRiderRequest, Ok<SellerRider>, 'required', false>;
   'DELETE /seller/riders/{riderId}': Endpoint<{ riderId: Id }, None, None, None, 'required', false>;
   'GET /seller/payouts': Endpoint<None, None, None, Ok<SellerPayouts>, 'required', false>;
+  'GET /seller/billing': Endpoint<None, None, None, Ok<SellerBilling>, 'required', false>;
 
   // Rider (only accessible when user.isRider === true)
   'GET /rider/profile': Endpoint<None, None, None, Ok<RiderProfile>, 'required', false>;

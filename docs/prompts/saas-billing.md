@@ -1,7 +1,8 @@
 # Chunk 6 — Plans and subscription billing
 
-Status — **draft for owner approval.** Branch `saas/6-billing`, based on `saas/5-merchants-stores`. No code until the
-owner approves this plan and answers the decisions in section 12. Each phase in section 11 is approved separately.
+Status — **approved 2026-12-06 with the defaults in section 12**, and one addition from the owner: everything is
+managed from the admin panel (plans, prices, limits, trial plan and length, grace days, each merchant's plan). Branch
+`saas/6-billing`, based on `saas/5-merchants-stores`. Each phase in section 11 is approved separately.
 
 Written 2026-12-06 against `c43e003`.
 
@@ -40,13 +41,20 @@ All money is integer paise. Prices on plans are **before GST** (decision D5).
 | name, description | shown to merchants |
 | monthly_price_paise | before GST; 0 allowed (free plan) |
 | commission_bps | nullable. Null = use the platform fee schedule. Set = replaces the slab commission rate for this merchant's orders (section 6). |
-| trial_days | 0 = no trial |
 | max_stores, max_listings_per_store, max_staff, max_riders | nullable = unlimited |
 | is_public | listed on the merchant billing page; private plans are assigned by admins (pilots, deals) |
 | is_active | inactive plans can't be chosen; current subscribers keep them |
 | sort_order | |
 | razorpay_plan_id_test, razorpay_plan_id_live | created on save; Razorpay plans can't change price, so a price change creates a new Razorpay plan (section 5.4) |
 | timestamps | |
+
+### `billing_settings` (single row, Admin -> Plans & Billing -> Settings)
+| Column | Notes |
+| --- | --- |
+| auto_trial | start the free trial when a merchant's KYC is approved |
+| trial_plan_id | whose limits apply during the trial |
+| trial_days | length of the free trial |
+| grace_days | full access after a failed payment or the trial's end, before selling pauses |
 
 ### `merchant_subscriptions`
 One current row per merchant (unique partial index on merchant where `ended_at` is null), older rows kept as history.
@@ -96,7 +104,8 @@ Append-only log for support and audits: webhook event id, type, old and new stat
                     └─ merchant cancels ─▶ active until period end ─▶ cancelled (same effect as lapsed)
 ```
 
-- **trialing**: full access for `trial_days` from KYC approval (decision D3). No card or UPI needed to start.
+- **trialing**: full access for the trial length set in admin, from KYC approval (decision D3). No card or UPI needed
+  to start.
 - **active**: Razorpay charged the current month, or a manual payment was recorded.
 - **past_due**: a charge failed or the trial ended without a mandate. **Full access continues** during the grace days
   (decision D4, default 7), with a red banner in the panel and the seller app, and emails.
@@ -182,16 +191,20 @@ first; billing second.
 
 ## 8. Plan limits
 
-Enforced in services with one `PlanLimits::assertCanAdd(merchant, limit)` call that throws a domain exception. The API
+Enforced with one `PlanLimits::assertCanAdd(merchant, limit)` call, run from the model events of Store, Listing,
+StoreStaff and Rider so every path (panel, app, import, admin) is covered. It throws `PlanLimitReached`, a validation
+error on `plan`. The API
 answers 422 with a new error code **`plan_limit`** and a message like "Your Starter plan allows 1 store. Upgrade to add
 more." Web forms show the same message on the field.
 
 | Limit | Counted as | Checked in |
 | --- | --- | --- |
-| Stores | unarchived stores of the merchant | `StoreProvisioning` (create) and un-archiving |
-| Listings per store | active listings in that store | `SellerCatalogService::createProduct`, `addListing`, reactivating a paused listing, CSV import |
-| Staff | distinct managers and pickers across the merchant's stores (owner not counted) | `StoreStaffService::grant` |
-| Riders | active merchant riders | `MerchantRiderService::add` |
+| Stores | unarchived stores of the merchant | a new store, or one brought back from the archive |
+| Listings per store | active listings in that store | a listing created active, reactivated, or restored |
+| Staff | distinct managers and pickers across the merchant's stores (owner not counted) | a new store staff membership |
+| Riders | active merchant riders | a merchant rider created or reactivated |
+
+A merchant with no subscription has no limits (only possible when the admin turns automatic trials off).
 
 Over a limit after a downgrade: existing items stay and keep working; only adding is blocked. Admins can raise limits per
 merchant only by assigning a private plan (no one-off overrides in v1).
@@ -239,7 +252,7 @@ reactivated, invoice for each charge. Push and SMS later.
 
 | Phase | Deliverable | Acceptance |
 | --- | --- | --- |
-| 1. Plans, limits and trials | Tables, seeded plans, admin Plans screen, admin assign (manual/complimentary), automatic trial on KYC approval, `PlanLimits` in all four services, Billing page (read-only: plan, usage), seller app plan display | Limits tests, trial created on approval, existing demo merchants get the plan from decision D8 |
+| 1. Plans, limits and trials | Tables, seeded plans, admin Plans, Settings and Merchants screens (assign complimentary / paid manually / trial, extend trial, history), automatic trial on KYC approval, `billing:start-trials` for existing merchants, plan limits checked whenever a store, active listing, staff member or own rider is added, Billing page on the website (plan, usage), seller app plan card | Limits tests, trial created on approval, existing demo merchants get the trial (decision D8) |
 | 2. Razorpay Subscriptions and invoices | Razorpay plan sync, subscribe/change/cancel from the Billing page, webhooks + reconcile, GST invoices and emails, admin subscription screens and actions | Webhook and invoice tests; a test-mode subscription charged from the Razorpay dashboard ("Charge this now") end to end |
 | 3. Grace, lapse and commission | `billing:sweep`, past_due/lapsed transitions, store hiding, read-only access, banners and emails; plan commission in `FeeCalculator` | Lapse tests, money fixtures, seeded app flow: lapse hides the store, paying brings it back |
 

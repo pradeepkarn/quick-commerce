@@ -1,5 +1,6 @@
 <?php
 
+use App\Billing\Exceptions\PlanLimitReached;
 use App\Http\Middleware\AddRobotsHeader;
 use App\Http\Middleware\AuthenticateAdminSession;
 use App\Http\Middleware\CheckSupportSession;
@@ -90,4 +91,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+        // Over the merchant's plan: the apps show the message and offer an upgrade (web forms get a field error)
+        $exceptions->render(fn (PlanLimitReached $e, Request $request) => $request->is('api/*')
+            ? response()->json(['error' => ['code' => 'plan_limit', 'message' => $e->message()]], 422)
+            : null);
     })->create();

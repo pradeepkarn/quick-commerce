@@ -74,6 +74,7 @@ export const endpointMeta: Meta = {
   'POST /seller/riders': { auth: 'required', store: false },
   'DELETE /seller/riders/{riderId}': { auth: 'required', store: false },
   'GET /seller/payouts': { auth: 'required', store: false },
+  'GET /seller/billing': { auth: 'required', store: false },
   'GET /rider/profile': { auth: 'required', store: false },
   'POST /rider/online': { auth: 'required', store: false },
   'POST /rider/location': { auth: 'required', store: false },

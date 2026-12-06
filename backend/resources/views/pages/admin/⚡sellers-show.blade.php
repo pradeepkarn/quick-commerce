@@ -259,6 +259,8 @@ new #[Layout('layouts.admin')] #[Title('Review Merchant Application')] class ext
         $admin = Auth::guard('admin')->user();
 
         $this->sellerProfile->approve($admin);
+        // Starts the free trial when switched on in Admin -> Plans & Billing -> Settings
+        app(\App\Billing\Services\BillingService::class)->onApproved($this->sellerProfile, $admin);
 
         Mail::to($this->sellerProfile->user->email)->queue(
             new SellerApplicationApproved($this->sellerProfile)

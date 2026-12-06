@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Billing\Enums\PlanLimit;
+use App\Billing\Services\PlanLimits;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -16,6 +18,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Rider extends Model
 {
     protected $guarded = [];
+
+    protected static function booted(): void
+    {
+        // Plan limit: a merchant's own rider who starts (or starts again) taking jobs
+        static::saving(function (Rider $rider): void {
+            if ($rider->merchant_id !== null && $rider->is_active && (! $rider->exists || $rider->isDirty(['is_active', 'merchant_id']))) {
+                app(PlanLimits::class)->assertCanAdd((int) $rider->merchant_id, PlanLimit::Riders);
+            }
+        });
+    }
 
     protected function casts(): array
     {

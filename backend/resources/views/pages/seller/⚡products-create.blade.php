@@ -1257,6 +1257,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
 
 {{-- kh-busy-buttons: every button shows a spinner while its action runs (resources/css/app.css) --}}
 <div x-data="barcodeScanner((code) => $wire.lookupBarcode(code))" class="space-y-6 kh-busy-buttons">
+    @include('partials.seller-plan-limit')
     <!-- Header -->
     <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>

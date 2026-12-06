@@ -68,6 +68,7 @@ new #[Layout('layouts.seller')] #[Title('Store staff')] class extends Component 
 }; ?>
 
 <div class="max-w-3xl space-y-6">
+    @include('partials.seller-plan-limit')
     <div>
         <h1 class="text-2xl font-bold">Staff &middot; {{ $this->store()->name }}</h1>
         <p class="mt-1 text-sm text-zinc-500">Managers run products, stock and orders. Pickers see the order queue and pick and pack. Ask them to sign in to the app once with their mobile number first.</p>

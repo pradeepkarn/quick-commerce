@@ -51,7 +51,7 @@ beforeEach(() => {
 
 describe('mock API', () => {
   it('covers every endpoint in the contract', () => {
-    expect(Object.keys(endpointMeta)).toHaveLength(74);
+    expect(Object.keys(endpointMeta)).toHaveLength(75);
   });
 
   it('finds a store, then browses home, categories, search and a product', async () => {

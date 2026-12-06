@@ -1,5 +1,6 @@
 <?php
 
+use App\Billing\BillingServiceProvider;
 use App\Branding\BrandingServiceProvider;
 use App\Catalog\CatalogServiceProvider;
 use App\Content\ContentServiceProvider;
@@ -36,4 +37,5 @@ return [
     HelpdeskServiceProvider::class,
     ExportsServiceProvider::class,
     GeoServiceProvider::class,
+    BillingServiceProvider::class,
 ];

@@ -65,6 +65,21 @@ export interface AddSellerRiderRequest {
   vehicleType?: 'bike' | 'scooter' | 'cycle' | 'ev';
 }
 
+// GET /seller/billing   (owner only, read-only; plans are managed on the website)
+export interface SellerBilling {
+  plan: {
+    name: string;
+    status: 'trialing' | 'active' | 'past_due' | 'lapsed' | 'cancelled' | 'complimentary';
+    statusLabel: string;
+    /** Before GST. */
+    monthlyPrice: Paise;
+    trialEndsAt: string | null;
+    paidUntil: string | null;
+  } | null;
+  /** Each plan limit with what is used; allowed null = unlimited. */
+  usage: { key: string; label: string; used: number; allowed: number | null }[];
+}
+
 // GET /seller/payouts   (owner only, read-only)
 export interface SellerPayouts {
   balance: { onHold: Paise; eligible: Paise; inPayout: Paise; lifetimePaid: Paise; carriedNegative: Paise };

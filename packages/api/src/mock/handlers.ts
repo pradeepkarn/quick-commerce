@@ -490,6 +490,17 @@ export const handlers: MockHandlers = {
   'GET /seller/riders': () => ({ data: [] }),
   'POST /seller/riders': () => fail('validation_failed', 'Mock only'),
   'DELETE /seller/riders/{riderId}': () => fail('not_found', 'Rider not found.'),
+  'GET /seller/billing': () => ({
+    data: {
+      plan: { name: 'Starter', status: 'trialing', statusLabel: 'Free trial', monthlyPrice: 49900, trialEndsAt: new Date(Date.now() + 20 * 86_400_000).toISOString(), paidUntil: null },
+      usage: [
+        { key: 'max_stores', label: 'Stores', used: 1, allowed: 1 },
+        { key: 'max_listings_per_store', label: 'Products per store', used: 32, allowed: 300 },
+        { key: 'max_staff', label: 'Staff', used: 0, allowed: 2 },
+        { key: 'max_riders', label: 'Riders', used: 0, allowed: 2 },
+      ],
+    },
+  }),
   'GET /seller/payouts': () => ({
     data: { balance: { onHold: 0, eligible: 0, inPayout: 0, lifetimePaid: 0, carriedNegative: 0 }, settlements: [], payouts: [], webUrl: 'http://localhost:8000/seller/payments' },
   }),

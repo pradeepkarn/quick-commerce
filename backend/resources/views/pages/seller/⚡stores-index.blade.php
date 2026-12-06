@@ -24,6 +24,7 @@ new #[Layout('layouts.seller')] #[Title('Stores')] class extends Component {
 }; ?>
 
 <div class="max-w-4xl space-y-6">
+    @include('partials.seller-plan-limit')
     <div class="flex items-center justify-between gap-4">
         <h1 class="text-2xl font-bold">Stores</h1>
         <div class="flex gap-2">

@@ -72,6 +72,7 @@ new #[Layout('layouts.seller')] #[Title('Store Settings')] class extends Compone
 }; ?>
 
 <div class="max-w-3xl space-y-6">
+    @include('partials.seller-plan-limit')
     <div class="flex items-center justify-between gap-4">
         <h1 class="text-2xl font-bold">{{ $storeId ? 'Edit store' : 'Add store' }}</h1>
         <flux:button :href="route('seller.stores.index')" wire:navigate>All stores</flux:button>

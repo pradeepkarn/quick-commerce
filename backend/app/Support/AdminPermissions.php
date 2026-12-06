@@ -52,6 +52,12 @@ class AdminPermissions
 
     public const FEES_MANAGE = 'fees.manage';
 
+    public const BILLING_PLANS_MANAGE = 'billing.plans.manage';
+
+    public const BILLING_SUBSCRIPTIONS_VIEW = 'billing.subscriptions.view';
+
+    public const BILLING_SUBSCRIPTIONS_MANAGE = 'billing.subscriptions.manage';
+
     public const PAYMENTS_VIEW = 'payments.view';
 
     public const PAYMENTS_MANAGE = 'payments.manage';
@@ -216,6 +222,21 @@ class AdminPermissions
                 self::FEES_MANAGE => [
                     'label' => 'Manage Fee Schedules',
                     'description' => 'Create draft schedules, edit slabs, clone, and activate fee schedules.',
+                ],
+            ],
+
+            'Plans & Billing' => [
+                self::BILLING_PLANS_MANAGE => [
+                    'label' => 'Manage Plans & Billing Settings',
+                    'description' => 'Create and edit merchant plans (price, limits, commission) and set the free trial and grace period.',
+                ],
+                self::BILLING_SUBSCRIPTIONS_VIEW => [
+                    'label' => 'View Merchant Subscriptions',
+                    'description' => 'See each merchant\'s plan, trial, usage against limits and billing history.',
+                ],
+                self::BILLING_SUBSCRIPTIONS_MANAGE => [
+                    'label' => 'Manage Merchant Subscriptions',
+                    'description' => 'Put a merchant on a plan (complimentary, paid manually or trial) and extend trials.',
                 ],
             ],
 

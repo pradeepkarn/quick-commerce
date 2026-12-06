@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Billing\Enums\PlanLimit;
+use App\Billing\Services\PlanLimits;
 use App\Catalog\Services\DeclarationService;
 use App\Enums\ListingStatus;
 use App\Enums\SellerStatus;
@@ -81,6 +83,12 @@ class Listing extends Model
     {
         static::creating(function (Listing $listing): void {
             $listing->store_id ??= app(SellerStoreSelection::class)->require($listing->seller_profile_id)->id;
+        });
+        // Plan limit: a listing that starts selling (new, reactivated or restored) needs room in the store's plan
+        static::saving(function (Listing $listing): void {
+            if ($listing->status === ListingStatus::Active && (! $listing->exists || $listing->isDirty('status') || $listing->isDirty('deleted_at'))) {
+                app(PlanLimits::class)->assertCanAdd((int) $listing->seller_profile_id, PlanLimit::ListingsPerStore, $listing->store_id);
+            }
         });
         // A pause date only belongs to a paused offer
         static::saving(function (Listing $listing) {

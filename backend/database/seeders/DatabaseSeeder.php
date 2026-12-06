@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Billing\Services\BillingService;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -16,6 +17,8 @@ class DatabaseSeeder extends Seeder
     {
         // Sprynt's starter product types and their form fields: needed on every install, safe to run again
         $this->call(StarterProductTypesSeeder::class);
+        // Merchant plans and billing settings (edited in admin afterwards)
+        $this->call(PlanSeeder::class);
 
         if (app()->isLocal()) {
             $this->call([
@@ -30,6 +33,8 @@ class DatabaseSeeder extends Seeder
                 // Phone logins for the customer, seller and rider apps (backend/README.md)
                 AppTestAccountsSeeder::class,
             ]);
+            // The demo merchants start on the free trial, like a newly approved merchant
+            app(BillingService::class)->startMissingTrials();
         }
     }
 }

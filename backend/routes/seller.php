@@ -19,6 +19,8 @@ Route::middleware(['auth', 'verified', ResolveMerchantContext::class])->group(fu
     // Orders & Payments: accessible to approved sellers AND suspended sellers (to fulfill orders and view payouts)
     Route::middleware(['ensure.seller.orders'])->prefix('seller')->name('seller.')->group(function () {
         Route::livewire('payments', 'pages::seller.payments-index')->name('payments.index');
+        // The owner's plan and usage (docs/prompts/saas-billing.md); open to suspended merchants too
+        Route::livewire('billing', 'pages::seller.billing')->name('billing');
         Route::livewire('payments/statement', 'pages::seller.payments-statement')->name('payments.statement');
         Route::get('payments/fee-invoices/{invoice}', [FeeInvoiceController::class, 'seller'])->name('fee-invoices.show');
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Seller;
 
+use App\Billing\Exceptions\PlanLimitReached;
 use App\Delivery\Services\MerchantRiderService;
 use App\Http\Requests\Api\V1\SellerAddRiderRequest;
 use App\Models\Rider;
@@ -25,6 +26,8 @@ class RiderController
     {
         try {
             $rider = $this->riders->add($this->merchant($request), (string) $request->validated('phone'), (string) ($request->validated('vehicleType') ?? 'bike'));
+        } catch (PlanLimitReached $e) {
+            throw $e; // answered as plan_limit (bootstrap/app.php)
         } catch (ValidationException $e) {
             return response()->json(['error' => ['code' => 'validation_failed', 'message' => 'Please check the highlighted fields.', 'fields' => $e->errors()]], 422);
         }

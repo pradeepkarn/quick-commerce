@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Billing\Models\MerchantSubscription;
 use App\Enums\SellerStatus;
 use App\Exceptions\InvalidSellerStatusTransitionException;
 use App\Sellers\Models\SellerProfileChange;
@@ -331,6 +332,16 @@ class SellerProfile extends Model
         foreach ($this->documents as $document) {
             $document->delete();
         }
+    }
+
+    /**
+     * Plans over time; the current one has no ended_at (App\Billing).
+     *
+     * @return HasMany<MerchantSubscription, $this>
+     */
+    public function subscriptions(): HasMany
+    {
+        return $this->hasMany(MerchantSubscription::class, 'merchant_id');
     }
 
     /**

@@ -64,6 +64,12 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     Route::livewire('fees/{feeSchedule}', 'pages::admin.fees-show')->name('fees.show')->middleware('can:fees.view');
     Route::livewire('fees/{feeSchedule}/edit', 'pages::admin.fees-edit')->name('fees.edit')->middleware('can:fees.manage');
 
+    // Plans & Billing (docs/prompts/saas-billing.md)
+    Route::livewire('billing/plans', 'pages::admin.billing.plans')->name('billing.plans')->can(AdminPermissions::BILLING_PLANS_MANAGE);
+    Route::livewire('billing/settings', 'pages::admin.billing.settings')->name('billing.settings')->can(AdminPermissions::BILLING_PLANS_MANAGE);
+    Route::livewire('billing/subscriptions', 'pages::admin.billing.subscriptions')->name('billing.subscriptions')->can(AdminPermissions::BILLING_SUBSCRIPTIONS_VIEW);
+    Route::livewire('billing/subscriptions/{sellerProfile}', 'pages::admin.billing.subscription-show')->name('billing.subscriptions.show')->can(AdminPermissions::BILLING_SUBSCRIPTIONS_VIEW);
+
     // Payments
     Route::livewire('payments/settings', 'pages::admin.payment-settings')->name('payments.settings')->middleware('can:payments.manage');
 
