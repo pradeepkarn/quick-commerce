@@ -150,7 +150,7 @@ export const handlers: MockHandlers = {
     const id = me(ctx);
     ctx.db.users.delete(id);
     for (const [t, uid] of ctx.db.tokens) if (uid === id) ctx.db.tokens.delete(t);
-    return undefined;
+    return { data: { status: 'deleted' as const, message: 'Your account has been deleted.' } };
   },
 
   // ---------- location ----------

@@ -49,6 +49,13 @@ export interface User {
 }
 
 // PATCH /me
+/** DELETE /me: `deleted` signs the app out; `requested` means support will delete it (self-deletion off). */
+export interface DeleteAccountResponse {
+  status: 'deleted' | 'requested';
+  /** Short text to show the person. */
+  message: string;
+}
+
 export interface UpdateMeRequest {
   name?: string;
   email?: string | null;

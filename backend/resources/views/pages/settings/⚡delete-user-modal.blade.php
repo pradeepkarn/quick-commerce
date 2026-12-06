@@ -1,5 +1,7 @@
 <?php
 
+use App\Accounts\Exceptions\AccountDeletionBlocked;
+use App\Accounts\Services\AccountDeletionService;
 use App\Concerns\PasswordValidationRules;
 use App\Livewire\Actions\Logout;
 use Illuminate\Support\Facades\Auth;
@@ -25,32 +27,20 @@ new class extends Component {
         /** @var \App\Models\User $user */
         $user = Auth::user();
 
-        if ($user->hasOpenOrders() || ($user->sellerProfile && $user->sellerProfile->hasOpenOrders())) {
-            $this->addError('password', 'Cannot delete your account while you have active or undelivered orders (as customer or seller).');
+        $deletion = app(AccountDeletionService::class);
+        $reason = $deletion->blocker($user);
+        if ($reason !== null) {
+            $this->addError('password', $reason);
 
             return;
         }
 
-        // Refunds in progress need the account (to pay the customer back)
-        $refundPending = \App\Models\CustomerOrderTransaction::query()
-            ->where('type', 'refund')
-            ->where('status', 'pending')
-            ->whereHas('order', fn ($q) => $q->where('user_id', $user->id))
-            ->exists();
-        if ($refundPending) {
-            $this->addError('password', 'You can delete your account once any refund owed to you has been paid. We are working on it now.');
-
-            return;
-        }
+        // Sign out first: logging out a deleted user would save it again (remember token)
+        $logout();
 
         try {
-            if ($user->hasAnyOrders()) {
-                $user->anonymize();
-                $logout();
-            } else {
-                tap($user, $logout(...))->delete();
-            }
-        } catch (\DomainException $e) {
+            $deletion->delete($user);
+        } catch (AccountDeletionBlocked $e) {
             $this->addError('password', $e->getMessage());
 
             return;

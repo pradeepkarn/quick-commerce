@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1\Customer;
 
+use App\Accounts\Exceptions\AccountDeletionBlocked;
+use App\Accounts\Services\AccountDeletionService;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerApiToken;
 use App\Models\User;
@@ -195,6 +197,32 @@ class AuthController extends Controller
         $user->fill($data)->save();
 
         return response()->json(['data' => $this->userPayload($user->refresh())]);
+    }
+
+    /**
+     * Deletes the account (or, while self-deletion is off, asks support to). Signs out on deletion.
+     */
+    public function destroyMe(Request $request, AccountDeletionService $deletion): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        try {
+            if (! $deletion->selfDeleteEnabled()) {
+                $ticketNumber = $deletion->request($user);
+
+                return response()->json(['data' => [
+                    'status' => 'requested',
+                    'message' => 'We have your request ('.$ticketNumber.'). Our team will delete your account and let you know.',
+                ]], 202);
+            }
+
+            $deletion->delete($user);
+        } catch (AccountDeletionBlocked $e) {
+            return $this->error(409, 'account_delete_blocked', $e->getMessage());
+        }
+
+        return response()->json(['data' => ['status' => 'deleted', 'message' => 'Your account has been deleted.']]);
     }
 
     /** @param array<string, array<int, string>> $fields */

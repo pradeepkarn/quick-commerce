@@ -61,6 +61,7 @@ export type ErrorCode =
   | 'coupon_invalid'
   | 'payment_failed'
   | 'order_not_cancellable'
+  | 'account_delete_blocked' // 409: open orders or a refund still owed, see `message`
   | 'app_update_required' // 426: app version below `minVersion`
   | 'rate_limited' // 429
   | 'server_error'; // 500

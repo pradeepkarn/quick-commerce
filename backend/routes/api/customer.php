@@ -32,6 +32,7 @@ Route::middleware('customer.api.token:customer,required')->group(function () {
     Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
     Route::get('me', [AuthController::class, 'me'])->name('me.show');
     Route::patch('me', [AuthController::class, 'updateMe'])->name('me.update');
+    Route::delete('me', [AuthController::class, 'destroyMe'])->middleware('throttle:5,1')->name('me.destroy');
     Route::get('coupons', [CartController::class, 'coupons'])->name('coupons.index');
     Route::post('cart/coupon', [CartController::class, 'applyCoupon'])->name('cart.coupon.apply');
     Route::delete('cart/coupon', [CartController::class, 'removeCoupon'])->name('cart.coupon.remove');

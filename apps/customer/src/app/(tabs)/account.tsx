@@ -4,11 +4,17 @@ import { type Href, router } from 'expo-router';
 import { Alert, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { isApiError } from '@sprynt/api';
 import { brand, colors } from '@sprynt/brand';
 import { Text } from '@sprynt/ui';
 
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
+
+function notify(title: string, message: string) {
+  if (Platform.OS === 'web') globalThis.alert?.(`${title}\n\n${message}`);
+  else Alert.alert(title, message);
+}
 
 function confirm(title: string, message: string, ok: string, onOk: () => void) {
   if (Platform.OS === 'web') {
@@ -33,10 +39,19 @@ export default function Account() {
     });
 
   const deleteAccount = () =>
-    confirm('Delete your account?', 'Your profile, addresses and order history will be removed. This can’t be undone.', 'Delete', async () => {
-      await api.request('DELETE /me').catch(() => undefined);
-      useSession.getState().signOut();
-      qc.clear();
+    confirm('Delete your account?', 'Your profile, addresses and personal details will be removed. This can’t be undone.', 'Delete', async () => {
+      try {
+        const res = await api.request('DELETE /me');
+        if (res.data.status === 'requested') {
+          notify('Request received', res.data.message);
+          return;
+        }
+        notify('Account deleted', res.data.message);
+        useSession.getState().signOut();
+        qc.clear();
+      } catch (e) {
+        notify('Can’t delete yet', isApiError(e) ? e.message : 'Something went wrong. Please try again.');
+      }
     });
 
   const row = (icon: keyof typeof Ionicons.glyphMap, label: string, onPress: () => void, detail?: string | null) => (
