@@ -477,7 +477,7 @@ export const handlers: MockHandlers = {
     data: { status: 'approved', businessName: 'Origin Items', rejectionReason: null, storeCount: 1, canWork: true, webUrl: 'http://localhost:8000/seller' },
   }),
   'GET /seller/dashboard': () => ({
-    data: { storeName: 'Sprynt Demo Store', activeListings: 0, pausedListings: 0, lowStockCount: 0, outOfStockCount: 0, appOrdersCount: 0 },
+    data: { storeName: 'WaahShop Demo Store', activeListings: 0, pausedListings: 0, lowStockCount: 0, outOfStockCount: 0, appOrdersCount: 0 },
   }),
   'GET /seller/orders': () => ({ data: [] }),
   'POST /seller/orders/{id}/advance': () => fail('not_found', 'Order not found.'),

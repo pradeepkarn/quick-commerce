@@ -8,7 +8,7 @@ $brand = is_array($brand) ? $brand : [];
 
 return [
     'brand' => [
-        'name' => $brand['name'] ?? env('APP_NAME', 'Sprynt'),
+        'name' => $brand['name'] ?? env('APP_NAME', 'WaahShop'),
         'tagline' => $brand['tagline'] ?? 'At your door in minutes',
         'support_phone' => env('CUSTOMER_SUPPORT_PHONE', ''),
         'support_email' => env('CUSTOMER_SUPPORT_EMAIL', env('MAIL_FROM_ADDRESS', '')),

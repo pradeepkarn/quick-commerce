@@ -6,7 +6,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, TextInput, View } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@sprynt/api';
-import { colors } from '@sprynt/brand';
+import { brand, colors } from '@sprynt/brand';
 import type { AddSellerRiderRequest, SellerRider } from '@sprynt/types';
 import { Badge, Button, cn, Text } from '@sprynt/ui';
 
@@ -73,7 +73,7 @@ export default function Riders() {
           <Text variant="heading">Your Riders</Text>
         </Pressable>
         <Text variant="caption" tone="muted">
-          Your riders deliver orders from stores set to "Own riders". They sign in to the Sprynt Rider app with this mobile number.
+          Your riders deliver orders from stores set to "Own riders". They sign in to the {brand.apps.rider.displayName} app with this mobile number.
         </Text>
       </View>
 

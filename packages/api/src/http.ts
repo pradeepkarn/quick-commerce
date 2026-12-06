@@ -1,3 +1,4 @@
+import { brand } from '@sprynt/brand';
 import type { ApiError as ApiErrorBody, AppName } from '@sprynt/types';
 
 import type { RawRequest, Transport } from './client';
@@ -36,7 +37,7 @@ export function httpTransport({ baseUrl, app = 'customer', timeoutMs = 15000 }: 
       try {
         res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal });
       } catch {
-        throw new ApiError(0, { code: 'server_error', message: "Can't reach Sprynt. Check your internet and try again." });
+        throw new ApiError(0, { code: 'server_error', message: `Can't reach ${brand.name}. Check your internet and try again.` });
       } finally {
         clearTimeout(timer);
       }

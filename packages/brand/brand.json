@@ -1,14 +1,14 @@
 {
   "$comment": "THE one brand file. Change the name, tagline or colours here and every app follows. appIds are final: never change them after the first store upload.",
-  "name": "Sprynt",
-  "tagline": "At your door in minutes",
-  "scheme": "sprynt",
+  "name": "WaahShop",
+  "tagline": "Your local shops, delivered in minutes",
+  "scheme": "waahshop",
   "company": "OriginItems",
   "apps": {
-    "customer": { "displayName": "Sprynt", "appId": "com.originitems.quick", "slug": "sprynt-customer" },
-    "rider": { "displayName": "Sprynt Rider", "appId": "com.originitems.quick.rider", "slug": "sprynt-rider" },
-    "store": { "displayName": "Sprynt Store", "appId": "com.originitems.quick.store", "slug": "sprynt-store" },
-    "seller": { "displayName": "Sprynt Seller", "appId": "com.originitems.quick.seller", "slug": "sprynt-seller" }
+    "customer": { "displayName": "WaahShop", "appId": "com.originitems.quick", "slug": "waahshop-customer" },
+    "rider": { "displayName": "WaahShop Rider", "appId": "com.originitems.quick.rider", "slug": "waahshop-rider" },
+    "store": { "displayName": "WaahShop Store", "appId": "com.originitems.quick.store", "slug": "waahshop-store" },
+    "seller": { "displayName": "WaahShop Seller", "appId": "com.originitems.quick.seller", "slug": "waahshop-seller" }
   },
   "colors": {
     "primary": {

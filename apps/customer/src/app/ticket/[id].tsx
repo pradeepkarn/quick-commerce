@@ -6,7 +6,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@sprynt/api';
-import { colors } from '@sprynt/brand';
+import { brand, colors } from '@sprynt/brand';
 import { cn, Text } from '@sprynt/ui';
 
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -56,7 +56,7 @@ export default function TicketScreen() {
                   {m.body}
                 </Text>
                 <Text variant="tiny" tone={mine ? 'accent' : 'muted'}>
-                  {mine ? 'You' : 'Sprynt support'} · {shortDateTime(m.at)}
+                  {mine ? 'You' : `${brand.name} support`} · {shortDateTime(m.at)}
                 </Text>
               </View>
             );

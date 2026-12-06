@@ -4,7 +4,7 @@ import { Redirect, router } from 'expo-router';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '@sprynt/brand';
+import { brand, colors } from '@sprynt/brand';
 import { Badge, Button, Text } from '@sprynt/ui';
 
 import { api } from '@/lib/api';
@@ -116,7 +116,7 @@ export default function Dashboard() {
                 .join(' · ')}
             </Text>
             <Text variant="caption" tone="muted">
-              Manage your plan in the Sprynt store panel on the website.
+              Manage your plan in the {brand.name} store panel on the website.
             </Text>
           </View>
         ) : null}

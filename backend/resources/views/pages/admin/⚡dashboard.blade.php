@@ -63,7 +63,7 @@ new #[Layout('layouts.admin')] #[Title('Admin Dashboard')] class extends Compone
 <div class="space-y-6">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-            <h2 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Sprynt Quick-Commerce Dashboard</h2>
+            <h2 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">{{ brand_name() }} Quick-Commerce Dashboard</h2>
             <p class="text-sm text-zinc-500 dark:text-zinc-400">Live overview of 10-minute app orders, customers, and catalogue.</p>
         </div>
         <a href="{{ route('admin.orders.index') }}" wire:navigate class="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500">

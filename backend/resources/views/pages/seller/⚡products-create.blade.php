@@ -309,7 +309,7 @@ new #[Layout('layouts.seller')] #[Title('Add Product')] class extends Component 
         $packLabel = NetQuantityUnit::format($qty, $unit) ?? ($qty.' '.$unit->value);
 
         $product = DB::transaction(function () use ($seller, $vertical, $unit, $qty, $packLabel, $pricePaise, $mrpPaise, $validated): Product {
-            $brandName = trim((string) ($validated['qc_brand'] ?? '')) ?: ($seller->store_name ?: 'Sprynt Fresh');
+            $brandName = trim((string) ($validated['qc_brand'] ?? '')) ?: ($seller->store_name ?: brand_name().' Fresh');
             $brand = Brand::firstOrCreate(
                 ['slug' => Str::slug($brandName)],
                 ['name' => $brandName, 'status' => BrandStatus::Approved]

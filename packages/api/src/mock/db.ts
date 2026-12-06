@@ -295,7 +295,7 @@ export class MockDb {
       images: [productImage(seed)],
       variants: seed.variants.map((_, i) => this.variant(seed, i, storeId)),
       details,
-      description: `${seed.name}${seed.brand ? ` by ${seed.brand}` : ''}. Sample product for the Sprynt mock catalogue.`,
+      description: `${seed.name}${seed.brand ? ` by ${seed.brand}` : ''}. Sample product for the demo catalogue.`,
       isVeg: seed.isVeg,
       seller: { id: `seller-${storeId}`, name: storeById(storeId)?.sellerName ?? 'OriginItems' },
       categoryId: parent?.id ?? seed.sub,

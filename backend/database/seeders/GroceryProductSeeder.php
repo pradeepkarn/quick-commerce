@@ -49,7 +49,7 @@ class GroceryProductSeeder extends Seeder
         $genericBrand = Brand::firstOrCreate(
             ['slug' => 'sprynt-fresh'],
             [
-                'name' => 'Sprynt Fresh',
+                'name' => 'WaahShop Fresh',
                 'status' => BrandStatus::Approved,
             ]
         );
@@ -103,11 +103,11 @@ class GroceryProductSeeder extends Seeder
                 ],
                 [
                     'country_of_origin' => 'India',
-                    'manufacturer_name' => $item['brand'] ?: 'Sprynt Fresh Farms',
+                    'manufacturer_name' => $item['brand'] ?: 'WaahShop Fresh Farms',
                     'manufacturer_address' => 'Plot 42, MIDC Industrial Area, Andheri East, Mumbai 400093',
-                    'packer_name' => 'Sprynt Fresh Packing Unit',
+                    'packer_name' => 'WaahShop Fresh Packing Unit',
                     'packer_address' => 'Plot 42, MIDC Industrial Area, Andheri East, Mumbai 400093',
-                    'consumer_care' => 'support@sprynt.in | +91 9876543210',
+                    'consumer_care' => 'support@waahshop.com | +91 9876543210',
                     'fssai_licence' => $vertical->requires_fssai ? '11524001000123' : null,
                     'declared_at' => now(),
                 ]
@@ -501,7 +501,7 @@ class GroceryProductSeeder extends Seeder
                 imagefilledrectangle($im, 0, 0, 599, 599, $bgCol);
                 imagefilledellipse($im, 300, 260, 240, 240, $ringCol);
                 imagestring($im, 5, (int) (300 - strlen($label) * 4.5), 252, $label, $fgCol);
-                $brand = 'Sprynt Fresh';
+                $brand = 'WaahShop Fresh';
                 imagestring($im, 4, (int) (300 - strlen($brand) * 4), 410, $brand, $fgCol);
                 ob_start();
                 imagepng($im);

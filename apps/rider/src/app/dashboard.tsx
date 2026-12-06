@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { Pressable, RefreshControl, ScrollView, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '@sprynt/brand';
+import { brand, colors } from '@sprynt/brand';
 import { Badge, Button, formatPaise, Text } from '@sprynt/ui';
 
 import { api } from '@/lib/api';
@@ -93,7 +93,7 @@ export default function Dashboard() {
         <View className="flex-row items-center justify-between">
           <View>
             <Text variant="title" tone="inverse">
-              {profile.data?.name ?? 'Sprynt Rider'}
+              {profile.data?.name ?? brand.apps.rider.displayName}
             </Text>
             <Text variant="caption" tone="inverse" className="opacity-80">
               {profile.data?.payType === 'salary' ? 'Salary Rider' : 'Commission Rider'} · +91 {user.phone}

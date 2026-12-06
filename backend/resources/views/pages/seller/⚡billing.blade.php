@@ -135,7 +135,7 @@ new #[Layout('layouts.seller')] #[Title('Plan & Billing')] class extends Compone
 <div class="max-w-4xl space-y-6">
     <div>
         <h2 class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">Plan & Billing</h2>
-        <p class="text-sm text-zinc-500 dark:text-zinc-400">Your Sprynt plan and what it includes. Prices are per month, plus 18% GST.</p>
+        <p class="text-sm text-zinc-500 dark:text-zinc-400">Your {{ brand_name() }} plan and what it includes. Prices are per month, plus 18% GST.</p>
     </div>
 
     @if (session('billing_notice'))

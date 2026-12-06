@@ -282,7 +282,7 @@ class SellerCatalogService
         $packLabel = NetQuantityUnit::shopperLabel($qty, $unit) ?? ($qty.' '.$unit->value);
 
         $listing = DB::transaction(function () use ($data, $seller, $vertical, $unit, $qty, $packLabel, $mrp, $price, $barcode): Listing {
-            $brandName = trim((string) ($data['brandName'] ?? '')) ?: ($seller->store_name ?: 'Sprynt Fresh');
+            $brandName = trim((string) ($data['brandName'] ?? '')) ?: ($seller->store_name ?: brand_name().' Fresh');
             // A new brand waits for admin review like any other brand request
             $brand = Brand::query()->firstOrCreate(
                 ['slug' => Str::slug($brandName)],

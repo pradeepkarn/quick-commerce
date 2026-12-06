@@ -23,7 +23,7 @@ export const usePendingPay = create<PendingPay>(() => ({ details: null, resolve:
  * Real: Razorpay Checkout (react-native-razorpay), which needs a development build: added with the EAS builds (step 8).
  */
 export function startPayment(details: RazorpayDetails): Promise<PaymentResult> {
-  if (!USE_MOCK) return Promise.reject(new Error('Online payment needs the Sprynt app build (Razorpay SDK). Use cash on delivery for now.'));
+  if (!USE_MOCK) return Promise.reject(new Error('Online payment needs the full app build (Razorpay SDK). Use cash on delivery for now.'));
   return new Promise((resolve) => {
     usePendingPay.setState({ details, resolve });
     router.push('/pay');

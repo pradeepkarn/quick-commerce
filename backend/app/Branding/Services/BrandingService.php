@@ -87,7 +87,7 @@ class BrandingService implements BrandingLookupInterface
 
         $fallbackName = config('app.name');
         if (blank($fallbackName) || $fallbackName === 'Laravel') {
-            $fallbackName = 'Sprynt';
+            $fallbackName = 'WaahShop';
         }
 
         if (! $setting) {
@@ -171,7 +171,7 @@ class BrandingService implements BrandingLookupInterface
     public function updateGeneralSettings(array $data): BrandingSetting
     {
         $setting = BrandingSetting::firstOrCreate([], [
-            'marketplace_name' => config('app.name', 'Sprynt'),
+            'marketplace_name' => config('app.name', 'WaahShop'),
         ]);
 
         $setting->update(array_filter([
@@ -218,7 +218,7 @@ class BrandingService implements BrandingLookupInterface
         $this->validateUploadedFile($slot, $file);
 
         $setting = BrandingSetting::firstOrCreate([], [
-            'marketplace_name' => config('app.name', 'Sprynt'),
+            'marketplace_name' => config('app.name', 'WaahShop'),
         ]);
 
         $oldPath = $setting->{$slot};

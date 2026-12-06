@@ -42,7 +42,7 @@ export default function Login() {
     setBusy(true);
     try {
       const res = await api.request('POST /auth/otp/verify', {
-        body: { phone: phone.trim(), requestId, otp: otp.trim(), deviceName: 'Sprynt Seller App', app: 'seller' },
+        body: { phone: phone.trim(), requestId, otp: otp.trim(), deviceName: `${brand.apps.seller.displayName} App`, app: 'seller' },
       });
       signIn(res.data.token, res.data.user);
       router.replace('/');
