@@ -4,6 +4,8 @@ use App\Billing\Enums\SubscriptionStatus;
 use App\Billing\Models\MerchantSubscription;
 use App\Billing\Models\Plan;
 use App\Billing\Models\SubscriptionEvent;
+use App\Billing\Models\SubscriptionInvoice;
+use App\Billing\Services\SubscriptionPaymentService;
 use App\Billing\Services\BillingService;
 use App\Billing\Services\PlanLimits;
 use App\Models\Admin;
@@ -29,6 +31,8 @@ new #[Layout('layouts.admin')] #[Title('Merchant Plan')] class extends Component
     public string $assignMonths = '1';
 
     public string $assignNote = '';
+
+    public string $assignReference = '';
 
     public string $extendDays = '7';
 
@@ -80,15 +84,16 @@ new #[Layout('layouts.admin')] #[Title('Merchant Plan')] class extends Component
             'assignAs' => ['required', Rule::in(['complimentary', 'active', 'trialing'])],
             'assignMonths' => ['required_if:assignAs,active', 'integer', 'min:1', 'max:36'],
             'assignNote' => ['required', 'string', 'min:3', 'max:500'],
+            'assignReference' => ['nullable', 'string', 'max:100'],
         ], ['assignNote.required' => 'Add a short reason (kept in the history).']);
 
         $plan = Plan::query()->findOrFail((int) $this->assignPlanId);
-        $subscription = $billing->assign($this->merchant, $plan, SubscriptionStatus::from($this->assignAs), $admin, $this->assignNote, (int) $this->assignMonths);
+        $subscription = $billing->assign($this->merchant, $plan, SubscriptionStatus::from($this->assignAs), $admin, $this->assignNote, (int) $this->assignMonths, trim($this->assignReference) ?: null);
         AdminActivityLogger::log('billing.plan.assigned', $this->merchant, [
             'plan' => $plan->code, 'as' => $this->assignAs, 'months' => $this->assignAs === 'active' ? (int) $this->assignMonths : null, 'note' => $this->assignNote,
         ]);
 
-        $this->reset(['assignPlanId', 'assignNote']);
+        $this->reset(['assignPlanId', 'assignNote', 'assignReference']);
         $this->assignAs = 'complimentary';
         $this->assignMonths = '1';
         unset($this->current, $this->usage, $this->events);
@@ -117,6 +122,28 @@ new #[Layout('layouts.admin')] #[Title('Merchant Plan')] class extends Component
         session()->flash('subscription_status', "Trial extended by {$this->extendDays} days.");
     }
 
+    /** @return \Illuminate\Database\Eloquent\Collection<int, SubscriptionInvoice> */
+    #[Computed]
+    public function invoices(): \Illuminate\Database\Eloquent\Collection
+    {
+        return SubscriptionInvoice::query()->where('merchant_id', $this->merchantId)->latest('issued_at')->limit(24)->get();
+    }
+
+    public function cancelRazorpay(SubscriptionPaymentService $payments, bool $atPeriodEnd = true): void
+    {
+        $admin = $this->admin();
+        try {
+            $payments->cancel($this->merchant, $atPeriodEnd, $admin, $atPeriodEnd ? 'Cancelled by admin at period end' : 'Cancelled by admin now');
+        } catch (\DomainException|\RuntimeException $e) {
+            session()->flash('subscription_error', $e->getMessage());
+
+            return;
+        }
+        AdminActivityLogger::log('billing.subscription.cancelled', $this->merchant, ['at_period_end' => $atPeriodEnd]);
+        unset($this->current, $this->events);
+        session()->flash('subscription_status', $atPeriodEnd ? 'The subscription stops at the end of the paid month.' : 'The subscription is cancelled.');
+    }
+
     private function admin(): Admin
     {
         $admin = auth('admin')->user();
@@ -139,6 +166,10 @@ new #[Layout('layouts.admin')] #[Title('Merchant Plan')] class extends Component
         <p role="status" class="rounded-lg bg-green-50 px-4 py-2 text-sm text-green-800 dark:bg-green-950/40 dark:text-green-200">{{ session('subscription_status') }}</p>
     @endif
 
+    @if (session('subscription_error'))
+        <p role="alert" class="rounded-lg bg-red-50 px-4 py-2 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200">{{ session('subscription_error') }}</p>
+    @endif
+
     <section class="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
         @if ($sub = $this->current)
             <div class="flex flex-wrap items-start justify-between gap-3">
@@ -149,6 +180,19 @@ new #[Layout('layouts.admin')] #[Title('Merchant Plan')] class extends Component
                 </div>
                 <span class="rounded px-2 py-1 text-sm {{ $sub->status->isServing() ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">{{ $sub->status->label() }}</span>
             </div>
+            @if ($sub->razorpay_subscription_id)
+                <p class="mt-2 text-xs text-zinc-500">Razorpay {{ $sub->razorpay_mode }}: <span class="font-mono">{{ $sub->razorpay_subscription_id }}</span>{{ $sub->cancel_at_period_end ? ' · stops at the end of the paid month' : '' }}{{ $sub->grace_ends_at ? ' · grace until '.$sub->grace_ends_at->timezone('Asia/Kolkata')->format('j M Y') : '' }}</p>
+                @can(App\Support\AdminPermissions::BILLING_SUBSCRIPTIONS_MANAGE)
+                    @if ($sub->status !== App\Billing\Enums\SubscriptionStatus::Cancelled)
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            @unless ($sub->cancel_at_period_end)
+                                <flux:button size="sm" wire:click="cancelRazorpay(true)" wire:confirm="Stop charging at the end of the paid month?">Cancel at period end</flux:button>
+                            @endunless
+                            <flux:button size="sm" variant="danger" wire:click="cancelRazorpay(false)" wire:confirm="Cancel the Razorpay subscription now? Selling pauses when billing Phase 3 is on.">Cancel now</flux:button>
+                        </div>
+                    @endif
+                @endcan
+            @endif
             <p class="mt-3 text-sm">
                 @if ($sub->trial_ends_at) Trial ends {{ $sub->trial_ends_at->timezone('Asia/Kolkata')->format('j M Y') }}.
                 @elseif ($sub->current_period_end) Paid until {{ $sub->current_period_end->timezone('Asia/Kolkata')->format('j M Y') }}.
@@ -189,6 +233,8 @@ new #[Layout('layouts.admin')] #[Title('Merchant Plan')] class extends Component
                             <input type="number" min="1" max="36" wire:model="assignMonths" class="h-9 w-20 rounded-lg border border-zinc-300 px-2 dark:border-zinc-600 dark:bg-zinc-900" aria-label="Months"> months
                         </div>
                         @error('assignMonths') <p class="ml-6 text-xs text-red-600">{{ $message }}</p> @enderror
+                        <input type="text" wire:model="assignReference" placeholder="Payment reference, e.g. UTR" class="ml-6 h-9 w-64 rounded-lg border border-zinc-300 px-2 dark:border-zinc-600 dark:bg-zinc-900" aria-label="Payment reference">
+                        <p class="ml-6 text-xs text-zinc-500">A GST invoice is issued for the months paid.</p>
                     @endif
                     <label class="flex items-center gap-2"><input type="radio" wire:model.live="assignAs" value="trialing"> Free trial of this plan</label>
                 </div>
@@ -210,6 +256,20 @@ new #[Layout('layouts.admin')] #[Title('Merchant Plan')] class extends Component
             </form>
         </div>
     @endcan
+
+    <section class="space-y-2">
+        <h2 class="font-semibold">Invoices</h2>
+        <ul class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 text-sm dark:divide-zinc-700 dark:border-zinc-700">
+            @forelse ($this->invoices as $invoice)
+                <li class="flex flex-wrap justify-between gap-2 px-4 py-3">
+                    <a href="{{ route('admin.billing.invoices.show', $invoice->id) }}" target="_blank" class="font-mono underline">{{ $invoice->number }}</a>
+                    <span>₹{{ number_format($invoice->total_paise / 100, 2) }} · {{ $invoice->issued_at->timezone('Asia/Kolkata')->format('j M Y') }} · {{ $invoice->razorpay_payment_id ? 'Razorpay' : 'Manual' }}</span>
+                </li>
+            @empty
+                <li class="px-4 py-3 text-zinc-500">No invoices yet.</li>
+            @endforelse
+        </ul>
+    </section>
 
     <section class="space-y-2">
         <h2 class="font-semibold">History</h2>

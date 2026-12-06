@@ -4,6 +4,7 @@ use App\Exports\Http\Controllers\ExportDownloadController;
 use App\Http\Controllers\FeeInvoiceController;
 use App\Http\Controllers\SellerDocumentController;
 use App\Http\Controllers\SellerStoreSelectController;
+use App\Http\Controllers\SubscriptionInvoiceController;
 use App\Http\Middleware\ResolveMerchantContext;
 use Illuminate\Support\Facades\Route;
 
@@ -21,6 +22,7 @@ Route::middleware(['auth', 'verified', ResolveMerchantContext::class])->group(fu
         Route::livewire('payments', 'pages::seller.payments-index')->name('payments.index');
         // The owner's plan and usage (docs/prompts/saas-billing.md); open to suspended merchants too
         Route::livewire('billing', 'pages::seller.billing')->name('billing');
+        Route::get('billing/invoices/{invoice}', [SubscriptionInvoiceController::class, 'seller'])->name('billing.invoices.show');
         Route::livewire('payments/statement', 'pages::seller.payments-statement')->name('payments.statement');
         Route::get('payments/fee-invoices/{invoice}', [FeeInvoiceController::class, 'seller'])->name('fee-invoices.show');
 

@@ -29,6 +29,9 @@ use Illuminate\Support\Carbon;
  */
 class Plan extends Model
 {
+    /** @var array<string, mixed> */
+    protected $attributes = ['is_public' => true, 'is_active' => true, 'sort_order' => 0];
+
     /** @var list<string> */
     protected $fillable = [
         'code', 'name', 'description', 'monthly_price_paise', 'commission_bps',
@@ -50,6 +53,23 @@ class Plan extends Model
             'is_active' => 'boolean',
             'sort_order' => 'integer',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Razorpay plans can't change price: a new price gets new Razorpay plans the next time someone subscribes
+        static::updating(function (Plan $plan): void {
+            if ($plan->isDirty(['monthly_price_paise', 'name'])) {
+                $plan->razorpay_plan_id_test = null;
+                $plan->razorpay_plan_id_live = null;
+            }
+        });
+    }
+
+    /** The monthly charge including GST, as Razorpay collects it. */
+    public function grossMonthlyPaise(): int
+    {
+        return $this->monthly_price_paise + (int) round($this->monthly_price_paise * (float) config('billing.gst_rate', 18) / 100, 0, PHP_ROUND_HALF_UP);
     }
 
     public function limit(PlanLimit $limit): ?int

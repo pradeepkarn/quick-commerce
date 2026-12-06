@@ -3,6 +3,7 @@
 namespace App\Payments\Services;
 
 use App\Payments\Contracts\OnlinePaymentGatewayInterface;
+use App\Payments\Contracts\SubscriptionWebhookHandlerInterface;
 use App\Payments\Models\PaymentWebhook;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -51,6 +52,8 @@ class PaymentWebhookService
 
         try {
             $handled = match (true) {
+                str_starts_with($event->type, 'subscription.') => ! app()->bound(SubscriptionWebhookHandlerInterface::class)
+                    || app(SubscriptionWebhookHandlerInterface::class)->handleSubscriptionEvent($event->type, $event->payload),
                 $event->refund !== null => $this->payments->applyGatewayRefund($gatewayCode, $event->refund),
                 $event->payment !== null => $this->payments->applyGatewayPayment($gatewayCode, $event->payment),
                 default => true,
@@ -62,7 +65,7 @@ class PaymentWebhookService
             return 500;
         }
 
-        $webhook->update(['processed_at' => now(), 'error' => $handled ? null : 'No app order for this payment']);
+        $webhook->update(['processed_at' => now(), 'error' => $handled ? null : (str_starts_with($event->type, 'subscription.') ? 'No merchant subscription for this event' : 'No app order for this payment')]);
 
         return 200;
     }

@@ -144,9 +144,13 @@ module hands `subscription.*` events to Billing through a contract (keeps the mo
 check). A nightly reconcile fetches every non-final Razorpay subscription and fixes any missed webhook.
 
 ### 5.4 Changing plans and prices
+- **Built (Phase 2)**: any plan change is a new Razorpay subscription whose first charge is at the end of the trial or
+  of the month already paid; once the merchant approves the mandate, the new plan's limits apply at once and the old
+  subscription is cancelled at its cycle end (at once if it was unpaid). No proration (decision D6). Razorpay's own
+  "update subscription" is not used, since UPI AutoPay mandates can't always be changed.
 - **Upgrade**: new limits apply at once; the new price applies from the next charge (no mid-month proration in v1,
   decision D6).
-- **Downgrade**: from the next period. If the merchant is over a new limit (say 3 stores on a 1-store plan), nothing is
+- **Downgrade**: limits apply when the new mandate is approved; the lower price from the next period. If the merchant is over a new limit (say 3 stores on a 1-store plan), nothing is
   deleted or hidden; they just can't add more until they are under it (section 8).
 - **Plan price change by admin**: creates a new Razorpay plan. Current subscribers keep their price until an admin moves
   them (with notice), new subscribers get the new price.

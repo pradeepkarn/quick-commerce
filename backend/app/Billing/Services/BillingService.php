@@ -19,6 +19,8 @@ use InvalidArgumentException;
  */
 class BillingService
 {
+    public function __construct(private readonly SubscriptionInvoiceService $invoices) {}
+
     public function current(int $merchantId): ?MerchantSubscription
     {
         return MerchantSubscription::query()->where('merchant_id', $merchantId)->whereNull('ended_at')->latest()->first();
@@ -69,13 +71,13 @@ class BillingService
      * An admin puts the merchant on a plan without Razorpay: complimentary (free, never lapses), paid manually for a
      * number of months, or a trial of that plan. The current subscription ends and history is kept.
      */
-    public function assign(SellerProfile $merchant, Plan $plan, SubscriptionStatus $status, Admin $admin, ?string $note = null, int $months = 1): MerchantSubscription
+    public function assign(SellerProfile $merchant, Plan $plan, SubscriptionStatus $status, Admin $admin, ?string $note = null, int $months = 1, ?string $paymentReference = null): MerchantSubscription
     {
         if (! in_array($status, [SubscriptionStatus::Complimentary, SubscriptionStatus::Active, SubscriptionStatus::Trialing], true)) {
             throw new InvalidArgumentException('Assign a plan as complimentary, paid (active) or trial.');
         }
 
-        return DB::transaction(function () use ($merchant, $plan, $status, $admin, $note, $months) {
+        $subscription = DB::transaction(function () use ($merchant, $plan, $status, $admin, $note, $months) {
             $previous = $this->current($merchant->id);
             $previous?->update(['ended_at' => now()]);
 
@@ -99,6 +101,14 @@ class BillingService
 
             return $subscription;
         });
+
+        // Paid outside Razorpay: the GST invoice for the months paid
+        if ($status === SubscriptionStatus::Active && $plan->monthly_price_paise > 0) {
+            $this->invoices->issue($subscription, $plan->grossMonthlyPaise() * max(1, $months), null, $paymentReference ?: $note,
+                $subscription->current_period_start, $subscription->current_period_end);
+        }
+
+        return $subscription;
     }
 
     public function extendTrial(MerchantSubscription $subscription, int $days, Admin $admin, ?string $note = null): MerchantSubscription

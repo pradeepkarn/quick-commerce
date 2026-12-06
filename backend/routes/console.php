@@ -35,6 +35,12 @@ Schedule::command('payments:reconcile')
     ->dailyAt('06:30')
     ->timezone((string) config('app.display_timezone', 'Asia/Kolkata'));
 
+// Merchant subscriptions: fix anything a missed Razorpay webhook left behind (docs/prompts/saas-billing.md)
+Schedule::command('billing:reconcile')
+    ->dailyAt('06:45')
+    ->timezone((string) config('app.display_timezone', 'Asia/Kolkata'))
+    ->withoutOverlapping();
+
 // Khilauna's GST tax invoices to sellers for last month's fees (docs/prompts/fee-invoices.md)
 Schedule::command('settlements:fee-invoices --apply')
     ->monthlyOn(1, '03:15')

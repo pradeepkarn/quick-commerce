@@ -8,6 +8,7 @@ use App\Helpdesk\Http\Controllers\TicketAttachmentController;
 use App\Http\Controllers\Admin\AdminSellerDocumentController;
 use App\Http\Controllers\Admin\SupportSessionController;
 use App\Http\Controllers\FeeInvoiceController;
+use App\Http\Controllers\SubscriptionInvoiceController;
 use App\Http\Middleware\AuthenticateAdminSession;
 use App\Http\Middleware\EnsureAdminIsActive;
 use App\Http\Middleware\EnsureAdminPasswordChanged;
@@ -69,6 +70,8 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     Route::livewire('billing/settings', 'pages::admin.billing.settings')->name('billing.settings')->can(AdminPermissions::BILLING_PLANS_MANAGE);
     Route::livewire('billing/subscriptions', 'pages::admin.billing.subscriptions')->name('billing.subscriptions')->can(AdminPermissions::BILLING_SUBSCRIPTIONS_VIEW);
     Route::livewire('billing/subscriptions/{sellerProfile}', 'pages::admin.billing.subscription-show')->name('billing.subscriptions.show')->can(AdminPermissions::BILLING_SUBSCRIPTIONS_VIEW);
+    Route::livewire('billing/invoices', 'pages::admin.billing.invoices')->name('billing.invoices')->can(AdminPermissions::BILLING_SUBSCRIPTIONS_VIEW);
+    Route::get('billing/invoices/{invoice}', [SubscriptionInvoiceController::class, 'admin'])->name('billing.invoices.show')->can(AdminPermissions::BILLING_SUBSCRIPTIONS_VIEW);
 
     // Payments
     Route::livewire('payments/settings', 'pages::admin.payment-settings')->name('payments.settings')->middleware('can:payments.manage');

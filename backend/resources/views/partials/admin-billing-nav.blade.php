@@ -1,6 +1,7 @@
 {{-- Tabs shared by the Plans & Billing pages --}}
 @php($tabs = array_filter([
     ['route' => 'admin.billing.subscriptions', 'label' => 'Merchants', 'can' => App\Support\AdminPermissions::BILLING_SUBSCRIPTIONS_VIEW],
+    ['route' => 'admin.billing.invoices', 'label' => 'Invoices', 'can' => App\Support\AdminPermissions::BILLING_SUBSCRIPTIONS_VIEW],
     ['route' => 'admin.billing.plans', 'label' => 'Plans', 'can' => App\Support\AdminPermissions::BILLING_PLANS_MANAGE],
     ['route' => 'admin.billing.settings', 'label' => 'Settings', 'can' => App\Support\AdminPermissions::BILLING_PLANS_MANAGE],
 ], fn ($t) => auth('admin')->user()?->can($t['can'])))
