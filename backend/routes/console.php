@@ -35,6 +35,9 @@ Schedule::command('payments:reconcile')
     ->dailyAt('06:30')
     ->timezone((string) config('app.display_timezone', 'Asia/Kolkata'));
 
+// Merchant subscriptions: trials and unpaid months end, grace periods run out, reminders go out
+Schedule::command('billing:sweep')->hourly()->withoutOverlapping();
+
 // Merchant subscriptions: fix anything a missed Razorpay webhook left behind (docs/prompts/saas-billing.md)
 Schedule::command('billing:reconcile')
     ->dailyAt('06:45')

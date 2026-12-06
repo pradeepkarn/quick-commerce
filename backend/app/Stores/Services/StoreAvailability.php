@@ -2,6 +2,7 @@
 
 namespace App\Stores\Services;
 
+use App\Billing\Services\BillingAccess;
 use App\Enums\SellerStatus;
 use App\Models\Store;
 use App\Stores\Tenancy\MerchantScope;
@@ -16,7 +17,8 @@ final class StoreAvailability
     private function publicStores(): Builder
     {
         return Store::withoutGlobalScope(MerchantScope::class)->whereNull('archived_at')
-            ->whereHas('merchant', fn ($merchant) => $merchant->where('status', SellerStatus::Approved))->with('merchant');
+            // Approved merchants whose plan is paid (or in trial or grace): a lapsed plan takes the stores off the app
+            ->whereHas('merchant', fn ($merchant) => BillingAccess::onlyServing($merchant->where('status', SellerStatus::Approved)))->with('merchant');
     }
 
     public function selected(Request $request): Store

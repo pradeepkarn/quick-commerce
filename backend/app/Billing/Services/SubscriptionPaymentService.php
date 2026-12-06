@@ -155,7 +155,7 @@ class SubscriptionPaymentService implements SubscriptionWebhookHandlerInterface
         // The old monthly charge stops at the end of what is already paid (the new one starts from there); an unpaid one
         // stops at once, since the new mandate pays from today
         if ($toCancel !== null) {
-            $this->cancelAtRazorpay($toCancel, $toCancel->status !== SubscriptionStatus::PastDue, 'plan.changed');
+            $this->cancelAtRazorpay($toCancel, in_array($toCancel->status, [SubscriptionStatus::Active, SubscriptionStatus::Trialing], true), 'plan.changed');
         }
 
         return $subscription;

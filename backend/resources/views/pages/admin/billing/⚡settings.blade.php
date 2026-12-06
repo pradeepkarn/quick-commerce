@@ -101,7 +101,7 @@ new #[Layout('layouts.admin')] #[Title('Billing Settings')] class extends Compon
                 @error('trial_days') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
             </div>
             <div>
-                <flux:input wire:model="grace_days" label="Grace period (days)" type="number" min="0" max="60" description="Full access after a failed payment or the trial's end, before selling pauses (billing Phase 3)." />
+                <flux:input wire:model="grace_days" label="Grace period (days)" type="number" min="0" max="60" description="Full access after a failed payment or the trial's end, before selling pauses." />
                 @error('grace_days') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
             </div>
         </div>

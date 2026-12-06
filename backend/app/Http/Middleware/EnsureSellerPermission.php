@@ -31,7 +31,11 @@ class EnsureSellerPermission
         }
 
         if (! $access->can(StorePermission::from($permission))) {
-            return response()->json(['error' => ['code' => 'forbidden', 'message' => 'Your role in this store does not allow this.']], 403);
+            $message = $access->role->can(StorePermission::from($permission)) && ! $access->isServing()
+                ? 'Selling is paused because the plan is unpaid. The owner can pay on the website to switch it back on.'
+                : 'Your role in this store does not allow this.';
+
+            return response()->json(['error' => ['code' => 'forbidden', 'message' => $message]], 403);
         }
 
         return $next($request);

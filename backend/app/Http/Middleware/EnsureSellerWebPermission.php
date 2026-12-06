@@ -41,6 +41,11 @@ class EnsureSellerWebPermission
             if ($access->merchant?->status !== SellerStatus::Approved) {
                 return redirect()->route($access->isOwner() ? 'seller.apply' : 'seller.orders.index');
             }
+            // Plan lapsed: the owner goes to pay, staff to the orders they may still finish
+            if (! $access->isServing()) {
+                return redirect()->route($access->isOwner() ? 'seller.billing' : 'seller.orders.index')
+                    ->with('billing_notice', 'Selling is paused because the plan is unpaid.');
+            }
             abort(403, 'Your role in this store does not allow this.');
         }
 

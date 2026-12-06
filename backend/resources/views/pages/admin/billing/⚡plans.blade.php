@@ -182,7 +182,7 @@ new #[Layout('layouts.admin')] #[Title('Plans')] class extends Component {
                     <flux:input wire:model="form.description" label="Short description" placeholder="One shop getting started." />
                 </div>
                 <flux:input wire:model="form.price_rupees" label="Monthly price (₹, before GST)" type="number" step="0.01" min="0" />
-                <flux:input wire:model="form.commission_percent" label="Commission % (optional)" type="number" step="0.01" min="0" description="Blank: the fee schedule's commission. Applied from billing Phase 3." />
+                <flux:input wire:model="form.commission_percent" label="Commission % (optional)" type="number" step="0.01" min="0" description="Blank: the fee schedule's commission. Set: replaces it for orders placed while on this plan." />
                 <flux:input wire:model="form.max_stores" label="Stores" type="number" min="0" placeholder="Unlimited" />
                 <flux:input wire:model="form.max_listings_per_store" label="Products per store" type="number" min="0" placeholder="Unlimited" />
                 <flux:input wire:model="form.max_staff" label="Staff (managers and pickers)" type="number" min="0" placeholder="Unlimited" />

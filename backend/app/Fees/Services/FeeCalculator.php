@@ -2,6 +2,7 @@
 
 namespace App\Fees\Services;
 
+use App\Fees\Contracts\CommissionRateOverrideInterface;
 use App\Fees\Contracts\FeeCalculatorInterface;
 use App\Fees\Contracts\FeeScheduleServiceInterface;
 use App\Fees\DTOs\FeeBreakdownDto;
@@ -74,6 +75,7 @@ class FeeCalculator implements FeeCalculatorInterface
             shippingFeePaise: $shippingFeePaise,
             paymentMethod: $input->paymentMethod,
             sellerHasPan: $input->sellerHasPan,
+            commissionBpsOverride: $this->commissionOverride($input),
         );
     }
 
@@ -108,6 +110,7 @@ class FeeCalculator implements FeeCalculatorInterface
             shippingFeePaise: 0,
             paymentMethod: $input->paymentMethod,
             sellerHasPan: $input->sellerHasPan,
+            commissionBpsOverride: $this->commissionOverride($input),
         );
     }
 
@@ -125,13 +128,14 @@ class FeeCalculator implements FeeCalculatorInterface
         int $shippingFeePaise,
         string $paymentMethod,
         bool $sellerHasPan,
+        ?int $commissionBpsOverride = null,
     ): FeeBreakdownDto {
         // Taxable value (GST-exclusive): lineTotal / (1 + (gstRate / 100))
         $gstDivisor = 1.0 + ($productGstRate / 100.0);
         $taxableValuePaise = (int) round($lineTotalPaise / $gstDivisor, 0, PHP_ROUND_HALF_UP);
 
         // Commission (on line total)
-        $commissionRateBps = $this->resolveCommissionRateBps($schedule, $verticalId, $sellingPricePaise);
+        $commissionRateBps = $commissionBpsOverride ?? $this->resolveCommissionRateBps($schedule, $verticalId, $sellingPricePaise);
         $commissionPaise = (int) round(($lineTotalPaise * $commissionRateBps) / 10000.0, 0, PHP_ROUND_HALF_UP);
 
         // Closing fee (per unit)
@@ -184,6 +188,16 @@ class FeeCalculator implements FeeCalculatorInterface
             tcsRate: $schedule->tcs_rate,
             tdsRate: $tdsRate,
         );
+    }
+
+    /** The merchant's plan rate, when a plan sets one (Billing binds the contract). */
+    private function commissionOverride(FeeQuoteInput $input): ?int
+    {
+        if ($input->merchantId === null || ! app()->bound(CommissionRateOverrideInterface::class)) {
+            return null;
+        }
+
+        return app(CommissionRateOverrideInterface::class)->commissionBpsFor($input->merchantId, $input->effectiveDate ?? now());
     }
 
     private function resolveCommissionRateBps(FeeSchedule $schedule, ?int $verticalId, int $pricePaise): int

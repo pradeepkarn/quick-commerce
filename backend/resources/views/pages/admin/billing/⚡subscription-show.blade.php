@@ -188,7 +188,7 @@ new #[Layout('layouts.admin')] #[Title('Merchant Plan')] class extends Component
                             @unless ($sub->cancel_at_period_end)
                                 <flux:button size="sm" wire:click="cancelRazorpay(true)" wire:confirm="Stop charging at the end of the paid month?">Cancel at period end</flux:button>
                             @endunless
-                            <flux:button size="sm" variant="danger" wire:click="cancelRazorpay(false)" wire:confirm="Cancel the Razorpay subscription now? Selling pauses when billing Phase 3 is on.">Cancel now</flux:button>
+                            <flux:button size="sm" variant="danger" wire:click="cancelRazorpay(false)" wire:confirm="Cancel the Razorpay subscription now? Their stores are hidden from customers at once.">Cancel now</flux:button>
                         </div>
                     @endif
                 @endcan

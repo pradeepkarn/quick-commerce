@@ -94,6 +94,16 @@ export default function Dashboard() {
               <Text variant="label">{billing.data.plan.name} plan</Text>
               <Badge label={billing.data.plan.statusLabel} tone={['lapsed', 'cancelled', 'past_due'].includes(billing.data.plan.status) ? 'danger' : 'success'} />
             </View>
+            {billing.data.plan.sellingPaused ? (
+              <Text variant="caption" tone="danger">
+                Selling is paused: your stores are hidden from customers until the plan is paid on the website. Orders already placed can still be packed.
+              </Text>
+            ) : null}
+            {billing.data.plan.graceEndsAt ? (
+              <Text variant="caption" tone="warning">
+                Payment due. Your stores keep selling until {new Date(billing.data.plan.graceEndsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}.
+              </Text>
+            ) : null}
             {billing.data.plan.trialEndsAt ? (
               <Text variant="caption" tone="muted">
                 Free trial: {Math.max(0, Math.ceil((new Date(billing.data.plan.trialEndsAt).getTime() - Date.now()) / 86_400_000))} days left

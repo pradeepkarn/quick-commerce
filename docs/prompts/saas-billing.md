@@ -263,6 +263,13 @@ reactivated, invoice for each charge. Push and SMS later.
 Every phase ends with the Chunk 5 checks: full test suite green, no new PHPStan errors, Pint clean, `npm run
 typecheck`, `npm test -w @sprynt/api`, `route:list`, and `migrate:fresh --seed` on a disposable database.
 
+## 11a. Status
+
+All three phases are built on `saas/6-billing` (2026-12-06): `432aee3` plans, trials and limits; `269e9db` Razorpay
+Subscriptions and GST invoices; phase 3 grace, lapse, reminders and plan commission. Open: the CA's confirmation of the
+SAC (config/billing.php), Razorpay test and live keys, the Razorpay webhook with the subscription events, and a real
+test-mode subscription run end to end.
+
 ## 12. Decisions for the owner
 
 Defaults are what this plan assumes. Change any of them before Phase 1.

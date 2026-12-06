@@ -19,5 +19,7 @@ final readonly class FeeQuoteInput
         public bool $sellerHasPan = true,
         public ?DateTimeInterface $effectiveDate = null,
         public int $qty = 1,
+        // The merchant, so their plan's commission rate can apply (CommissionRateOverrideInterface)
+        public ?int $merchantId = null,
     ) {}
 }

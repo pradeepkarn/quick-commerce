@@ -80,6 +80,7 @@ class AppOrderSettlementService
                     sellerHasPan: $hasPan,
                     effectiveDate: $order->created_at,
                     qty: (int) $item->qty,
+                    merchantId: (int) $sellerId,
                 )), (int) $item->id);
             }
 

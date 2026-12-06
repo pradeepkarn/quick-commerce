@@ -27,6 +27,8 @@ class BillingController
                 'monthlyPrice' => (int) ($sub->plan_snapshot['monthly_price_paise'] ?? 0),
                 'trialEndsAt' => $sub->status === SubscriptionStatus::Trialing ? $sub->trial_ends_at?->toIso8601String() : null,
                 'paidUntil' => $sub->status === SubscriptionStatus::Active ? $sub->current_period_end?->toIso8601String() : null,
+                'graceEndsAt' => $sub->status === SubscriptionStatus::PastDue ? $sub->grace_ends_at?->toIso8601String() : null,
+                'sellingPaused' => ! $sub->status->isServing(),
             ],
             'usage' => array_map(fn (array $row) => [
                 'key' => $row['limit']->value,

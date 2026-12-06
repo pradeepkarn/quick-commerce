@@ -454,6 +454,7 @@
 
             <!-- Main Body -->
             <main class="flex-1 p-4 md:p-8 max-w-7xl w-full mx-auto {{ $sellerTabs ? 'max-md:pb-[calc(5rem+env(safe-area-inset-bottom))]' : '' }}">
+                @include('partials.seller-billing-banner')
                 {{ $slot }}
             </main>
         </div>

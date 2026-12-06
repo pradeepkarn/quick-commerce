@@ -138,6 +138,16 @@ new #[Layout('layouts.seller')] #[Title('Plan & Billing')] class extends Compone
         <p class="text-sm text-zinc-500 dark:text-zinc-400">Your Sprynt plan and what it includes. Prices are per month, plus 18% GST.</p>
     </div>
 
+    @if (session('billing_notice'))
+        <p role="alert" class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{{ session('billing_notice') }}</p>
+    @endif
+    @if ($sub = $this->current)
+        @if (in_array($sub->status, [SubscriptionStatus::Lapsed, SubscriptionStatus::Cancelled], true))
+            <p role="alert" class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200">
+                Selling is paused: your stores are hidden from customers. Choose a plan below to switch selling back on at once. Orders already placed can still be packed and delivered, and your payouts continue.
+            </p>
+        @endif
+    @endif
     @if ($message)
         <p role="status" class="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800 dark:bg-green-950/40 dark:text-green-200">{{ $message }}</p>
     @endif
@@ -204,7 +214,7 @@ new #[Layout('layouts.seller')] #[Title('Plan & Billing')] class extends Compone
                             <li>{{ $plan->limit($limit) === null ? 'Unlimited '.strtolower($limit->label()) : $limit->describe((int) $plan->limit($limit)) }}</li>
                         @endforeach
                     </ul>
-                    @php($paidHere = $isCurrent && $this->current?->billing === App\Billing\Enums\BillingMethod::Razorpay && ! $this->current->cancel_at_period_end && $this->current->status !== SubscriptionStatus::PastDue)
+                    @php($paidHere = $isCurrent && $this->current?->billing === App\Billing\Enums\BillingMethod::Razorpay && ! $this->current->cancel_at_period_end && in_array($this->current->status, [SubscriptionStatus::Active, SubscriptionStatus::Trialing], true))
                     @if ($this->canPayOnline && $plan->monthly_price_paise > 0 && ! $paidHere)
                         <button type="button" wire:click="choose({{ $plan->id }})" wire:loading.attr="disabled"
                                 class="mt-auto rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-60">

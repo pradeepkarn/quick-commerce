@@ -75,6 +75,10 @@ export interface SellerBilling {
     monthlyPrice: Paise;
     trialEndsAt: string | null;
     paidUntil: string | null;
+    /** Payment due: selling continues until then. */
+    graceEndsAt: string | null;
+    /** Unpaid after the grace days (or cancelled): stores hidden from customers, only open orders can be finished. */
+    sellingPaused: boolean;
   } | null;
   /** Each plan limit with what is used; allowed null = unlimited. */
   usage: { key: string; label: string; used: number; allowed: number | null }[];
