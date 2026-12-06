@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
 
+import { isApiError } from '@sprynt/api';
 import type { LatLng } from '@sprynt/types';
 
 import { api, USE_MOCK } from './api';
@@ -49,25 +50,39 @@ export async function currentPosition(): Promise<LatLng> {
   return { lat: pos.coords.latitude, lng: pos.coords.longitude };
 }
 
-/** Area, city, state and PIN code for a point. */
+/** The phone's own address lookup (native apps only). */
+async function placeOnDevice(p: LatLng): Promise<PlaceText | null> {
+  if (Platform.OS === 'web') return null;
+  try {
+    const [a] = await Location.reverseGeocodeAsync({ latitude: p.lat, longitude: p.lng });
+    if (!a) return null;
+    return {
+      title: a.district ?? a.street ?? a.name ?? a.subregion ?? 'Your location',
+      city: a.city ?? a.subregion ?? '',
+      state: a.region ?? '',
+      postalCode: a.postalCode ?? '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Area, city, state and PIN code for a point. Falls back to the phone's geocoder when the maps service is down. */
 export async function placeAt(p: LatLng): Promise<PlaceText> {
   if (useDeviceGeocoder) {
-    try {
-      const [a] = await Location.reverseGeocodeAsync({ latitude: p.lat, longitude: p.lng });
-      if (a) {
-        return {
-          title: a.district ?? a.street ?? a.name ?? a.subregion ?? 'Your location',
-          city: a.city ?? a.subregion ?? '',
-          state: a.region ?? '',
-          postalCode: a.postalCode ?? '',
-        };
-      }
-    } catch {
-      // Fall through to the API
-    }
+    const found = await placeOnDevice(p);
+    if (found) return found;
   }
-  const g = (await api.request('GET /geo/reverse', { query: p })).data;
-  return { title: g.title, city: g.city, state: g.state, postalCode: g.postalCode };
+  try {
+    const g = (await api.request('GET /geo/reverse', { query: p })).data;
+    return { title: g.title, city: g.city, state: g.state, postalCode: g.postalCode };
+  } catch (e) {
+    if (isApiError(e) && (e.code === 'maps_unavailable' || e.code === 'not_found')) {
+      const found = await placeOnDevice(p);
+      if (found) return found;
+    }
+    throw e;
+  }
 }
 
 export interface FoundPlace extends PlaceText {

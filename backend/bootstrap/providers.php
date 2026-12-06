@@ -6,6 +6,7 @@ use App\Content\ContentServiceProvider;
 use App\Coupons\CouponsServiceProvider;
 use App\Exports\ExportsServiceProvider;
 use App\Fees\FeesServiceProvider;
+use App\Geo\GeoServiceProvider;
 use App\Helpdesk\HelpdeskServiceProvider;
 use App\Orders\OrdersServiceProvider;
 use App\Payments\PaymentsServiceProvider;
@@ -34,4 +35,5 @@ return [
     SearchServiceProvider::class,
     HelpdeskServiceProvider::class,
     ExportsServiceProvider::class,
+    GeoServiceProvider::class,
 ];

@@ -44,6 +44,11 @@ platform pool; set a store to "Own riders" in its settings to send its new order
 Shadowfax stores hand packed orders to Shadowfax when `SHADOWFAX_ENABLED=true` (`SHADOWFAX_MODE=simulate` makes a
 local tracking ID; live dispatch waits for a real adapter). Their jobs never appear in a rider queue.
 
+Maps: address from the pin and address search use Ola Maps. Set `OLA_MAPS_API_KEY` (key from
+https://maps.olakrutrim.com; first 100K calls a month per API are free). Answers are cached to save paid calls. Without
+a key the `/geo` endpoints answer 503 `maps_unavailable`: the customer app then uses the phone's geocoder or, in catalogue
+preview, the demo places. `MAPS_DRIVER` picks the provider (only `ola` today; add a class in `app/Geo/Providers`).
+
 ## Checks
 
 ```bash

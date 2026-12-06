@@ -61,6 +61,7 @@ export type ErrorCode =
   | 'coupon_invalid'
   | 'payment_failed'
   | 'order_not_cancellable'
+  | 'maps_unavailable' // 503: address lookups are down or not set up; let the customer type the address
   | 'account_delete_blocked' // 409: open orders or a refund still owed, see `message`
   | 'app_update_required' // 426: app version below `minVersion`
   | 'rate_limited' // 429

@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\Customer\AppConfigController;
 use App\Http\Controllers\Api\V1\Customer\AuthController;
 use App\Http\Controllers\Api\V1\Customer\CartController;
 use App\Http\Controllers\Api\V1\Customer\CatalogController;
+use App\Http\Controllers\Api\V1\Customer\GeoController;
 use App\Http\Controllers\Api\V1\Customer\OrderController;
 use App\Http\Controllers\Api\V1\Customer\ServiceabilityController;
 use Illuminate\Support\Facades\Route;
@@ -13,6 +14,11 @@ Route::middleware('customer.api.token:customer,optional')->group(function () {
     Route::get('serviceability', ServiceabilityController::class)->name('serviceability');
     Route::get('stores/nearby', [ServiceabilityController::class, 'nearby'])->name('stores.nearby');
     Route::get('app/config', AppConfigController::class)->name('app.config');
+    Route::middleware('throttle:60,1')->group(function () {
+        Route::get('geo/reverse', [GeoController::class, 'reverse'])->name('geo.reverse');
+        Route::get('geo/autocomplete', [GeoController::class, 'autocomplete'])->name('geo.autocomplete');
+        Route::get('geo/place/{placeId}', [GeoController::class, 'place'])->where('placeId', '[A-Za-z0-9_:\-.]{1,200}')->name('geo.place');
+    });
     Route::get('categories', [CatalogController::class, 'categories'])->name('categories.index');
     Route::get('categories/{id}/products', [CatalogController::class, 'categoryProducts'])->name('categories.products');
     Route::get('products/{id}', [CatalogController::class, 'product'])->name('products.show');
