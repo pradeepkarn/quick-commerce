@@ -23,6 +23,11 @@ class SellerCreateProductRequest extends ApiFormRequest
             'description' => ['nullable', 'string', 'max:1000'],
             // Snap to add: the read whose photos become this product's photos
             'photoReadId' => ['nullable', 'string', 'regex:/^[0-9]+$/D'],
+            'keepReadPhotoIndexes' => ['sometimes', 'array', 'max:5'],
+            'keepReadPhotoIndexes.*' => ['integer', 'min:0', 'max:10'],
+            'images' => ['sometimes', 'array', 'max:5'],
+            'images.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'primaryIndex' => ['sometimes', 'integer', 'min:0', 'max:4'],
         ];
     }
 }

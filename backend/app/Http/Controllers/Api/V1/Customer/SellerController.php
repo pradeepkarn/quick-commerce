@@ -91,7 +91,9 @@ class SellerController
 
     public function createProduct(SellerCreateProductRequest $request): JsonResponse
     {
-        $listing = $this->catalog->createProduct($this->seller($request), $request->validated());
+        /** @var list<UploadedFile> $files */
+        $files = array_values(array_filter((array) $request->file('images'), fn ($f) => $f instanceof UploadedFile));
+        $listing = $this->catalog->createProduct($this->seller($request), $request->validated(), $files);
 
         return (new SellerListingResource($listing))->response()->setStatusCode(201);
     }

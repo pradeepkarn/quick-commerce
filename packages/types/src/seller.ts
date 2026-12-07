@@ -66,6 +66,7 @@ export interface UpdateSellerProductRequest {
   netQuantityUnit?: CreateSellerProductRequest['netQuantityUnit'];
   description?: string;
   removeImageIds?: Id[];
+  primaryImageId?: Id;
   photoReadId?: Id;
   resubmit?: boolean;
 }
@@ -270,6 +271,8 @@ export interface CreateSellerProductRequest {
   description?: string;
   /** Snap to add: the read whose photos become this product's photos */
   photoReadId?: Id;
+  keepReadPhotoIndexes?: number[];
+  primaryIndex?: number;
 }
 
 /** Snap to add (T6): is AI pack reading on, and how many reads this seller has left today. */

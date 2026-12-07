@@ -17,8 +17,9 @@ class SellerUpdateProductRequest extends ApiFormRequest
             'description' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'removeImageIds' => ['sometimes', 'array'],
             'removeImageIds.*' => ['integer'],
-            'newImages' => ['sometimes', 'array', 'max:6'],
+            'newImages' => ['sometimes', 'array', 'max:5'],
             'newImages.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'primaryImageId' => ['sometimes', 'nullable', 'integer'],
             'photoReadId' => ['sometimes', 'nullable', 'string', 'regex:/^[0-9]+$/D'],
             'resubmit' => ['sometimes', 'boolean'],
         ];

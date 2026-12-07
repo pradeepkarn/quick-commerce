@@ -1,5 +1,6 @@
 <?php
 
+use App\Catalog\Models\PackRead;
 use App\Enums\BrandStatus;
 use App\Enums\FoodMark;
 use App\Enums\ListingStatus;
@@ -223,4 +224,81 @@ test('seller products list includes canEdit and missingDetails for creator only'
         ->assertOk()
         ->assertJsonPath('data.0.canEdit', false)
         ->assertJsonPath('data.0.missingDetails', []);
+});
+
+test('createProduct accepts up to 5 images, filters kept Snap to add photos, and sets primaryIndex', function () {
+    Storage::disk('public')->put('pack-reads/1.jpg', 'img1');
+    Storage::disk('public')->put('pack-reads/2.jpg', 'img2');
+    $read = PackRead::query()->create([
+        'seller_profile_id' => $this->sellerA->id,
+        'user_id' => $this->sellerA->user_id,
+        'source' => PackRead::SOURCE_SELLER_APP,
+        'provider' => 'gemini',
+        'model' => 'gemini-3.8-flash',
+        'photo_paths' => ['pack-reads/1.jpg', 'pack-reads/2.jpg'],
+        'status' => 'read',
+        'fields' => [],
+    ]);
+
+    $res = $this->withToken($this->tokenA)
+        ->post('/api/v1/seller/products', [
+            'verticalId' => (string) $this->vertical->id,
+            'title' => 'Clean Front Biscuits',
+            'netQuantity' => 150,
+            'netQuantityUnit' => 'g',
+            'mrp' => 3000,
+            'price' => 2800,
+            'stock' => 12,
+            'photoReadId' => (string) $read->id,
+            'keepReadPhotoIndexes' => ['1'],
+            'primaryIndex' => '2',
+            'images' => [
+                UploadedFile::fake()->image('front1.jpg', 500, 500),
+                UploadedFile::fake()->image('front2.jpg', 500, 500),
+            ],
+        ], ['Accept' => 'application/json'])
+        ->assertCreated();
+
+    $product = Product::query()->with('images')->findOrFail((int) $res->json('data.productId'));
+    $images = $product->images->sortBy('sort_order')->values();
+
+    expect($read->fresh()->product_id)->toBe($product->id)
+        ->and($images)->toHaveCount(3)
+        ->and($images[0]->is_primary)->toBeFalse()
+        ->and($images[1]->is_primary)->toBeFalse()
+        ->and($images[2]->is_primary)->toBeTrue();
+});
+
+test('createProduct enforces maximum 5 uploaded images and updateProduct can change primaryImageId', function () {
+    $tooMany = array_map(fn ($i) => UploadedFile::fake()->image("p{$i}.jpg", 300, 300), range(1, 6));
+    $this->withToken($this->tokenA)
+        ->post('/api/v1/seller/products', [
+            'verticalId' => (string) $this->vertical->id,
+            'title' => 'Too Many Photos',
+            'netQuantity' => 100,
+            'netQuantityUnit' => 'g',
+            'mrp' => 2000,
+            'price' => 1800,
+            'stock' => 5,
+            'images' => $tooMany,
+        ], ['Accept' => 'application/json'])
+        ->assertStatus(422);
+
+    $product = makeEditableProduct($this, $this->sellerA, ProductQcStatus::QcPending);
+    $second = ProductImage::query()->create([
+        'product_id' => $product->id,
+        'path' => 'products/second.jpg',
+        'sort_order' => 2,
+        'is_primary' => false,
+        'status' => ProductImageStatus::Live,
+    ]);
+
+    $this->withToken($this->tokenA)
+        ->patchJson("/api/v1/seller/products/{$product->id}", [
+            'primaryImageId' => (string) $second->id,
+        ])
+        ->assertOk();
+
+    expect($second->fresh()->is_primary)->toBeTrue()
+        ->and($product->images()->where('is_primary', true)->count())->toBe(1);
 });

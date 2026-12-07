@@ -444,8 +444,11 @@ class SellerCatalogService
         ], 422));
     }
 
-    /** @param array<string, mixed> $data */
-    public function createProduct(SellerProfile $seller, array $data): Listing
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<UploadedFile>  $images
+     */
+    public function createProduct(SellerProfile $seller, array $data, array $images = []): Listing
     {
         $mrp = (int) $data['mrp'];
         $price = (int) $data['price'];
@@ -498,7 +501,7 @@ class SellerCatalogService
         $qty = (float) $data['netQuantity'];
         $packLabel = NetQuantityUnit::shopperLabel($qty, $unit) ?? ($qty.' '.$unit->value);
 
-        $listing = DB::transaction(function () use ($data, $seller, $vertical, $genericName, $unit, $qty, $packLabel, $mrp, $price, $barcode, $photoRead): Listing {
+        $listing = DB::transaction(function () use ($data, $seller, $vertical, $genericName, $unit, $qty, $packLabel, $mrp, $price, $barcode, $photoRead, $images): Listing {
             // Release the barcode from any previously rejected variant so the DB unique index allows a fresh submission.
             if ($barcode !== null) {
                 ProductVariant::query()
@@ -543,9 +546,37 @@ class SellerCatalogService
                 'qc_status' => ProductQcStatus::QcPending,
             ]);
 
+            $attachedCount = 0;
             if ($photoRead !== null) {
-                // Snap to add: the seller's own pack photos become the product's photos
-                app(PackReadService::class)->attach($photoRead, $product);
+                $onlyIndexes = array_key_exists('keepReadPhotoIndexes', $data)
+                    ? array_values(array_map('intval', (array) $data['keepReadPhotoIndexes']))
+                    : null;
+                $attachedCount = app(PackReadService::class)->attach($photoRead, $product, ProductImageStatus::Live, $onlyIndexes);
+            }
+
+            foreach (array_slice($images, 0, max(0, 5 - $attachedCount)) as $file) {
+                $path = $file->store('product-images', 'public');
+                if ($path === false) {
+                    continue;
+                }
+                $attachedCount++;
+                ProductImage::query()->create([
+                    'product_id' => $product->id,
+                    'sort_order' => $attachedCount,
+                    'path' => $path,
+                    'is_primary' => false,
+                    'status' => ProductImageStatus::Live,
+                ]);
+            }
+
+            if ($attachedCount > 0) {
+                $createdImages = $product->images()->orderBy('sort_order')->orderBy('id')->get();
+                $primaryIdx = min(max(0, (int) ($data['primaryIndex'] ?? 0)), $createdImages->count() - 1);
+                $primary = $createdImages->values()->get($primaryIdx);
+                if ($primary !== null) {
+                    ProductImage::query()->where('product_id', $product->id)->whereKeyNot($primary->id)->update(['is_primary' => false]);
+                    ProductImage::query()->whereKey($primary->id)->update(['is_primary' => true]);
+                }
             } else {
                 ProductImage::query()->create([
                     'product_id' => $product->id,
@@ -679,6 +710,16 @@ class SellerCatalogService
                     $product,
                     $isApproved ? ProductImageStatus::PendingAdd : ProductImageStatus::Live,
                 );
+            }
+
+            if (! $isApproved && ! empty($data['primaryImageId'])) {
+                $primaryImage = $product->images()
+                    ->where('status', ProductImageStatus::Live)
+                    ->find((int) $data['primaryImageId']);
+                if ($primaryImage !== null) {
+                    ProductImage::query()->where('product_id', $product->id)->whereKeyNot($primaryImage->id)->update(['is_primary' => false]);
+                    ProductImage::query()->whereKey($primaryImage->id)->update(['is_primary' => true]);
+                }
             }
 
             $fields = [];

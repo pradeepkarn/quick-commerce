@@ -1,8 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { File } from 'expo-file-system';
+import { Image } from 'expo-image';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@sprynt/api';
@@ -65,6 +69,17 @@ const MARKS: { key: Mark; label: string }[] = [
   { key: null, label: 'Not Food' },
 ];
 
+async function shrinkPhoto(asset: ImagePicker.ImagePickerAsset): Promise<string> {
+  const long = Math.max(asset.width, asset.height);
+  const ctx = ImageManipulator.manipulate(asset.uri);
+  if (long > 1600) {
+    ctx.resize(asset.width >= asset.height ? { width: 1600 } : { height: 1600 });
+  }
+  const image = await ctx.renderAsync();
+  const saved = await image.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
+  return saved.uri;
+}
+
 export default function CreateProduct() {
   const insets = useSafeAreaInsets();
   const keypad = useKeyboardLift<ScrollViewRef>();
@@ -90,6 +105,9 @@ export default function CreateProduct() {
   // Snap to add: the read whose photos become the product's photos, and which fields it filled
   const [read, setRead] = useState<SellerPackRead | null>(null);
   const [fromPhoto, setFromPhoto] = useState<Partial<Record<PhotoField, FromPhoto>>>({});
+  const [keptReadPhotos, setKeptReadPhotos] = useState<{ index: number; url: string }[]>([]);
+  const [newPhotos, setNewPhotos] = useState<string[]>([]);
+  const [primaryPos, setPrimaryPos] = useState(0);
   const [barcodeMatch, setBarcodeMatch] = useState<SellerBarcodeLookupResponse | null>(null);
 
   const checkBarcode = async (code: string) => {
@@ -164,9 +182,36 @@ export default function CreateProduct() {
 
     setFromPhoto(marks);
     setRead(r);
+    setKeptReadPhotos(r.photos.map((url, index) => ({ index, url })).slice(0, Math.max(0, 5 - newPhotos.length)));
+    setPrimaryPos(0);
     setError(null);
     if (!initialBarcode && f.barcode.value) {
       void checkBarcode(f.barcode.value);
+    }
+  };
+
+  const pickProductPhoto = async (from: 'camera' | 'gallery') => {
+    setError(null);
+    const room = 5 - (keptReadPhotos.length + newPhotos.length);
+    if (room < 1) return;
+    try {
+      if (from === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          setError('Allow camera access to take a photo.');
+          return;
+        }
+      }
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1 };
+      const res =
+        from === 'camera'
+          ? await ImagePicker.launchCameraAsync(opts)
+          : await ImagePicker.launchImageLibraryAsync({ ...opts, allowsMultipleSelection: true, selectionLimit: room });
+      if (res.canceled) return;
+      const uris = await Promise.all(res.assets.slice(0, room).map(shrinkPhoto));
+      setNewPhotos((prev) => [...prev, ...uris].slice(0, Math.max(0, 5 - keptReadPhotos.length)));
+    } catch {
+      setError('Could not add that photo.');
     }
   };
 
@@ -182,7 +227,7 @@ export default function CreateProduct() {
   }, [types.data, typeSearch]);
 
   const create = useMutation({
-    mutationFn: async (body: CreateSellerProductRequest) => (await api.request('POST /seller/products', { body })).data,
+    mutationFn: async (body: CreateSellerProductRequest | FormData) => (await api.request('POST /seller/products', { body })).data,
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['seller-products'] });
       void qc.invalidateQueries({ queryKey: ['seller-dashboard'] });
@@ -207,7 +252,7 @@ export default function CreateProduct() {
     setStep(2);
   };
 
-  const publish = () => {
+  const publish = async () => {
     if (!selectedType) return;
     setError(null);
     const q = Number.parseFloat(netQuantity);
@@ -229,6 +274,44 @@ export default function CreateProduct() {
     }
     if (!Number.isFinite(st) || st < 0) {
       setError('Enter a valid stock quantity.');
+      return;
+    }
+
+    const totalPhotos = keptReadPhotos.length + newPhotos.length;
+    const clampedPrimary = totalPhotos > 0 ? Math.min(primaryPos, totalPhotos - 1) : 0;
+    const customPhotos = newPhotos.length > 0 || (read !== null && keptReadPhotos.length !== read.photos.length) || clampedPrimary > 0;
+
+    if (customPhotos) {
+      const form = new FormData();
+      form.append('verticalId', selectedType.id);
+      form.append('title', title.trim());
+      if (genericName.trim()) form.append('genericName', genericName.trim());
+      if (brandName.trim()) form.append('brandName', brandName.trim());
+      if (foodMark) form.append('foodMark', foodMark);
+      if (barcode.trim()) form.append('barcode', barcode.trim());
+      form.append('netQuantity', String(q));
+      form.append('netQuantityUnit', unit);
+      form.append('mrp', String(mrp));
+      form.append('price', String(price));
+      form.append('stock', String(st));
+      if (description.trim()) form.append('description', description.trim());
+      if (read?.readId) {
+        form.append('photoReadId', read.readId);
+        for (const p of keptReadPhotos) form.append('keepReadPhotoIndexes[]', String(p.index));
+      }
+      form.append('primaryIndex', String(clampedPrimary));
+      for (const [i, uri] of newPhotos.entries()) {
+        const name = `product-${i + 1}.jpg`;
+        if (Platform.OS === 'web') {
+          const blob = await (await fetch(uri)).blob();
+          form.append('images[]', blob, name);
+        } else {
+          const file = new File(uri);
+          const part = { name, type: 'image/jpeg', bytes: () => file.bytes() };
+          form.append('images[]', part as unknown as Blob);
+        }
+      }
+      create.mutate(form);
       return;
     }
 
@@ -325,6 +408,68 @@ export default function CreateProduct() {
                 onRead={applyRead}
               />
             ) : null}
+
+            <View className="gap-2 rounded-xl border border-surface-line bg-surface p-3">
+              <View className="flex-row items-center justify-between">
+                <Text variant="label">Product Photos (up to 5)</Text>
+                <Text variant="caption" tone="muted">
+                  {keptReadPhotos.length + newPhotos.length}/5
+                </Text>
+              </View>
+              <Text variant="caption" tone="muted">
+                Remove back-label shots if needed, add clean front photos, and tap one to set it as the Main storefront image.
+              </Text>
+              {keptReadPhotos.length + newPhotos.length > 0 ? (
+                <View className="flex-row flex-wrap gap-2">
+                  {[
+                    ...keptReadPhotos.map((p) => ({ kind: 'read' as const, key: `r-${p.index}`, uri: p.url, readIndex: p.index })),
+                    ...newPhotos.map((uri, idx) => ({ kind: 'new' as const, key: `n-${uri}-${idx}`, uri, newIdx: idx })),
+                  ].map((item, pos) => {
+                    const isMain = pos === Math.min(primaryPos, keptReadPhotos.length + newPhotos.length - 1);
+                    return (
+                      <View key={item.key} className="relative items-center gap-1">
+                        <Pressable onPress={() => setPrimaryPos(pos)}>
+                          <Image
+                            source={{ uri: item.uri }}
+                            style={{ width: 72, height: 72, borderRadius: 8, borderWidth: isMain ? 2 : 0, borderColor: colors.primary.DEFAULT }}
+                            contentFit="cover"
+                          />
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            if (item.kind === 'read') {
+                              setKeptReadPhotos((all) => all.filter((x) => x.index !== item.readIndex));
+                            } else {
+                              setNewPhotos((all) => all.filter((_, j) => j !== item.newIdx));
+                            }
+                            setPrimaryPos(0);
+                          }}
+                          className="absolute -right-2 -top-2 rounded-full bg-surface"
+                          accessibilityLabel="Remove photo"
+                        >
+                          <Ionicons name="close-circle" size={22} color={colors.ink.muted} />
+                        </Pressable>
+                        <Pressable onPress={() => setPrimaryPos(pos)}>
+                          <Text variant="tiny" tone={isMain ? 'primary' : 'muted'}>
+                            {isMain ? 'Main' : 'Set Main'}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+              {keptReadPhotos.length + newPhotos.length < 5 ? (
+                <View className="flex-row gap-2">
+                  <View className="flex-1">
+                    <Button title="Take photo" look="outline" onPress={() => void pickProductPhoto('camera')} />
+                  </View>
+                  <View className="flex-1">
+                    <Button title="From gallery" look="outline" onPress={() => void pickProductPhoto('gallery')} />
+                  </View>
+                </View>
+              ) : null}
+            </View>
 
             <View className="gap-1.5">
               <Text variant="label">Product Name</Text>
@@ -587,7 +732,7 @@ export default function CreateProduct() {
               look="accent"
               size="lg"
               disabled={create.isPending}
-              onPress={publish}
+              onPress={() => void publish()}
             />
           </>
         )}

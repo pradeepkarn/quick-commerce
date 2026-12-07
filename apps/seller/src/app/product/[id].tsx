@@ -73,6 +73,7 @@ export default function EditProduct() {
   const [unit, setUnit] = useState<Unit>('count');
   const [description, setDescription] = useState('');
   const [removeImageIds, setRemoveImageIds] = useState<string[]>([]);
+  const [primaryImageId, setPrimaryImageId] = useState<string | null>(null);
   const [newPhotos, setNewPhotos] = useState<string[]>([]);
   const [read, setRead] = useState<SellerPackRead | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,6 +89,7 @@ export default function EditProduct() {
     setNetQuantity(String(d.netQuantity));
     setUnit(d.netQuantityUnit);
     setDescription(d.description);
+    setPrimaryImageId(d.images.find((i) => i.isPrimary)?.id ?? null);
     setHydrated(true);
   }, [detail.data, hydrated]);
 
@@ -111,8 +113,12 @@ export default function EditProduct() {
     setError(null);
   };
 
+  const activeExistingCount = (detail.data?.images ?? []).filter((img) => !removeImageIds.includes(img.id) && img.status !== 'pending_remove').length;
+
   const pickPhoto = async (from: 'camera' | 'gallery') => {
     setError(null);
+    const room = 5 - (activeExistingCount + newPhotos.length);
+    if (room < 1) return;
     try {
       if (from === 'camera') {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -125,10 +131,10 @@ export default function EditProduct() {
       const res =
         from === 'camera'
           ? await ImagePicker.launchCameraAsync(opts)
-          : await ImagePicker.launchImageLibraryAsync({ ...opts, allowsMultipleSelection: true, selectionLimit: 4 });
+          : await ImagePicker.launchImageLibraryAsync({ ...opts, allowsMultipleSelection: true, selectionLimit: room });
       if (res.canceled) return;
-      const uris = await Promise.all(res.assets.slice(0, 4).map(shrinkPhoto));
-      setNewPhotos((prev) => [...prev, ...uris].slice(0, 6));
+      const uris = await Promise.all(res.assets.slice(0, room).map(shrinkPhoto));
+      setNewPhotos((prev) => [...prev, ...uris].slice(0, Math.max(0, 5 - activeExistingCount)));
     } catch {
       setError('Could not add that photo.');
     }
@@ -151,6 +157,7 @@ export default function EditProduct() {
         form.append('netQuantityUnit', unit);
         if (description.trim()) form.append('description', description.trim());
         for (const imgId of removeImageIds) form.append('removeImageIds[]', imgId);
+        if (primaryImageId && !removeImageIds.includes(primaryImageId)) form.append('primaryImageId', primaryImageId);
         if (read?.readId) form.append('photoReadId', read.readId);
         if (resubmit) form.append('resubmit', '1');
         for (const [i, uri] of newPhotos.entries()) {
@@ -179,6 +186,7 @@ export default function EditProduct() {
             netQuantityUnit: unit,
             description: description.trim() || undefined,
             removeImageIds: removeImageIds.length ? removeImageIds : undefined,
+            primaryImageId: primaryImageId && !removeImageIds.includes(primaryImageId) ? primaryImageId : undefined,
             photoReadId: read?.readId,
             resubmit,
           },
@@ -331,22 +339,43 @@ export default function EditProduct() {
           </View>
 
           <View className="gap-2">
-            <Text variant="label">Photos</Text>
+            <View className="flex-row items-center justify-between">
+              <Text variant="label">Photos (up to 5)</Text>
+              <Text variant="caption" tone="muted">
+                {activeExistingCount + newPhotos.length}/5
+              </Text>
+            </View>
             <View className="flex-row flex-wrap gap-2">
               {d.images
                 .filter((img) => !removeImageIds.includes(img.id) && img.status !== 'pending_remove')
-                .map((img) => (
-                  <View key={img.id} className="relative">
-                    <Image source={{ uri: img.thumbUrl }} style={{ width: 72, height: 72, borderRadius: 8 }} contentFit="cover" />
-                    <Pressable
-                      onPress={() => setRemoveImageIds((ids) => [...ids, img.id])}
-                      className="absolute -right-2 -top-2 rounded-full bg-surface"
-                      accessibilityLabel="Remove photo"
-                    >
-                      <Ionicons name="close-circle" size={22} color={colors.ink.muted} />
-                    </Pressable>
-                  </View>
-                ))}
+                .map((img) => {
+                  const isMain = (primaryImageId ?? (img.isPrimary ? img.id : null)) === img.id;
+                  return (
+                    <View key={img.id} className="relative items-center gap-1">
+                      <Pressable onPress={() => d.qcStatus !== 'approved' && img.status === 'live' && setPrimaryImageId(img.id)}>
+                        <Image
+                          source={{ uri: img.thumbUrl }}
+                          style={{ width: 72, height: 72, borderRadius: 8, borderWidth: isMain ? 2 : 0, borderColor: colors.primary.DEFAULT }}
+                          contentFit="cover"
+                        />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => setRemoveImageIds((ids) => [...ids, img.id])}
+                        className="absolute -right-2 -top-2 rounded-full bg-surface"
+                        accessibilityLabel="Remove photo"
+                      >
+                        <Ionicons name="close-circle" size={22} color={colors.ink.muted} />
+                      </Pressable>
+                      {d.qcStatus !== 'approved' && img.status === 'live' ? (
+                        <Pressable onPress={() => setPrimaryImageId(img.id)}>
+                          <Text variant="tiny" tone={isMain ? 'primary' : 'muted'}>
+                            {isMain ? 'Main' : 'Set Main'}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  );
+                })}
               {newPhotos.map((uri, i) => (
                 <View key={uri} className="relative">
                   <Image source={{ uri }} style={{ width: 72, height: 72, borderRadius: 8 }} contentFit="cover" />
@@ -360,14 +389,16 @@ export default function EditProduct() {
                 </View>
               ))}
             </View>
-            <View className="flex-row gap-2">
-              <View className="flex-1">
-                <Button title="Take photo" look="outline" onPress={() => void pickPhoto('camera')} />
+            {activeExistingCount + newPhotos.length < 5 ? (
+              <View className="flex-row gap-2">
+                <View className="flex-1">
+                  <Button title="Take photo" look="outline" onPress={() => void pickPhoto('camera')} />
+                </View>
+                <View className="flex-1">
+                  <Button title="From gallery" look="outline" onPress={() => void pickPhoto('gallery')} />
+                </View>
               </View>
-              <View className="flex-1">
-                <Button title="From gallery" look="outline" onPress={() => void pickPhoto('gallery')} />
-              </View>
-            </View>
+            ) : null}
           </View>
 
           <View className="gap-1">

@@ -147,7 +147,7 @@ export interface CustomerEndpoints {
   'POST /seller/orders/{id}/advance': Endpoint<{ id: Id }, None, None, Ok<SellerOrderSummary>, 'required', false>;
   'GET /seller/product-types': Endpoint<None, None, None, Ok<SellerProductType[]>, 'required', false>;
   'GET /seller/products': Endpoint<None, { q?: string; filter?: SellerProductFilter; cursor?: string }, None, Page<SellerListingItem>, 'required', false>;
-  'POST /seller/products': Endpoint<None, None, CreateSellerProductRequest, Ok<SellerListingItem>, 'required', false>;
+  'POST /seller/products': Endpoint<None, None, CreateSellerProductRequest | FormData, Ok<SellerListingItem>, 'required', false>;
   'GET /seller/products/{id}': Endpoint<{ id: Id }, None, None, Ok<SellerProductDetail>, 'required', false>;
   'PATCH /seller/products/{id}': Endpoint<{ id: Id }, None, UpdateSellerProductRequest | FormData, Ok<SellerProductDetail>, 'required', false>;
   'GET /seller/products/read-photos': Endpoint<None, None, None, Ok<SellerPhotoReadStatus>, 'required', false>;

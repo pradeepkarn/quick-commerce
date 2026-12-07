@@ -134,12 +134,20 @@ class PackReadService
             ->find($id);
     }
 
-    /** The photos become the product's photos (the seller took them); the read remembers the product. */
-    public function attach(PackRead $read, Product $product, ProductImageStatus $status = ProductImageStatus::Live): void
+    /**
+     * The photos become the product's photos (the seller took them); the read remembers the product.
+     *
+     * @param  list<int>|null  $onlyIndexes  Null keeps all read photos; an array keeps only those 0-based indexes.
+     */
+    public function attach(PackRead $read, Product $product, ProductImageStatus $status = ProductImageStatus::Live, ?array $onlyIndexes = null): int
     {
         $disk = Storage::disk('public');
         $hasPrimary = $product->images()->where('status', ProductImageStatus::Live)->where('is_primary', true)->exists();
+        $created = 0;
         foreach ($read->photo_paths ?? [] as $i => $from) {
+            if ($onlyIndexes !== null && ! in_array($i, $onlyIndexes, true)) {
+                continue;
+            }
             if (! $disk->exists($from)) {
                 continue;
             }
@@ -147,13 +155,16 @@ class PackReadService
             $disk->copy($from, $to);
             ProductImage::query()->create([
                 'product_id' => $product->id,
-                'sort_order' => $i + 1,
+                'sort_order' => $created + 1,
                 'path' => $to,
-                'is_primary' => $status === ProductImageStatus::Live && ! $hasPrimary && $i === 0,
+                'is_primary' => $status === ProductImageStatus::Live && ! $hasPrimary && $created === 0,
                 'status' => $status,
             ]);
+            $created++;
         }
         $read->update(['product_id' => $product->id]);
+
+        return $created;
     }
 
     /** The read the seller made this product from, for the declaration form to start from what the pack says. */
