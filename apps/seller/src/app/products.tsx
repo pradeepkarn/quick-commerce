@@ -12,6 +12,7 @@ import type { SellerListingItem, SellerProductFilter } from '@sprynt/types';
 import { Badge, Button, cn, formatPaise, Text } from '@sprynt/ui';
 
 import { api } from '@/lib/api';
+import { useSheetLift } from '@/lib/keyboard';
 
 const FILTERS: { key: SellerProductFilter; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -23,6 +24,7 @@ const FILTERS: { key: SellerProductFilter; label: string }[] = [
 
 export default function Products() {
   const insets = useSafeAreaInsets();
+  const sheet = useSheetLift();
   const qc = useQueryClient();
   const { filter: paramFilter, submitted } = useLocalSearchParams<{ filter?: string; submitted?: string }>();
   const validFilter = (v?: string): SellerProductFilter =>
@@ -193,7 +195,7 @@ export default function Products() {
 
       <Modal visible={!!editing} transparent animationType="slide" onRequestClose={() => setEditing(null)}>
         <View className="flex-1 justify-end bg-black/40">
-          <View className="gap-4 rounded-t-2xl bg-surface p-5" style={{ paddingBottom: insets.bottom + 20 }}>
+          <View ref={sheet.ref} className="gap-4 rounded-t-2xl bg-surface p-5" style={{ paddingBottom: insets.bottom + 20 + sheet.lift }}>
             <Text variant="heading">{editing?.title}</Text>
             <View className="flex-row gap-3">
               <View className="flex-1 gap-1">

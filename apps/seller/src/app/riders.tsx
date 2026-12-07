@@ -11,6 +11,7 @@ import type { AddSellerRiderRequest, SellerRider } from '@sprynt/types';
 import { Badge, Button, cn, Text } from '@sprynt/ui';
 
 import { api } from '@/lib/api';
+import { useKeyboardLift, type ScrollViewRef } from '@/lib/keyboard';
 import { useCurrentStore } from '@/lib/stores';
 
 type Vehicle = NonNullable<AddSellerRiderRequest['vehicleType']>;
@@ -24,6 +25,7 @@ const VEHICLES: { value: Vehicle; label: string }[] = [
 /** Owner: the merchant's own riders. They deliver for stores set to "Own riders" and sign in to the rider app. */
 export default function Riders() {
   const insets = useSafeAreaInsets();
+  const keypad = useKeyboardLift<ScrollViewRef>();
   const qc = useQueryClient();
   const { store, role } = useCurrentStore();
   const [phone, setPhone] = useState('');
@@ -77,7 +79,7 @@ export default function Riders() {
         </Text>
       </View>
 
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12 }}>
+      <ScrollView {...keypad.scrollProps} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 16 + keypad.pad }}>
         <View className="gap-3 rounded-xl border border-surface-line bg-surface p-4">
           <TextInput
             value={phone}

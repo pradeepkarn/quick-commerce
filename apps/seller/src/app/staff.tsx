@@ -11,6 +11,7 @@ import type { SellerStaffMember } from '@sprynt/types';
 import { Button, cn, Text } from '@sprynt/ui';
 
 import { api } from '@/lib/api';
+import { useKeyboardLift, type ScrollViewRef } from '@/lib/keyboard';
 import { useCurrentStore } from '@/lib/stores';
 
 const ROLE_LABEL = { owner: 'Owner', manager: 'Manager', picker: 'Picker' } as const;
@@ -18,6 +19,7 @@ const ROLE_LABEL = { owner: 'Owner', manager: 'Manager', picker: 'Picker' } as c
 /** Owner: add managers and pickers to the current store by mobile number, or remove them. */
 export default function Staff() {
   const insets = useSafeAreaInsets();
+  const keypad = useKeyboardLift<ScrollViewRef>();
   const qc = useQueryClient();
   const { store, role } = useCurrentStore();
   const [phone, setPhone] = useState('');
@@ -69,7 +71,7 @@ export default function Staff() {
         </Text>
       </View>
 
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12 }}>
+      <ScrollView {...keypad.scrollProps} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 16 + keypad.pad }}>
         <View className="gap-3 rounded-xl border border-surface-line bg-surface p-4">
           <TextInput
             value={phone}

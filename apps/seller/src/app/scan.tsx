@@ -13,9 +13,11 @@ import { Button, formatPaise, Text } from '@sprynt/ui';
 
 import { AddToStoreForm } from '@/components/AddToStoreForm';
 import { api } from '@/lib/api';
+import { useKeyboardLift, type ScrollViewRef } from '@/lib/keyboard';
 
 export default function ScanBarcode() {
   const insets = useSafeAreaInsets();
+  const keypad = useKeyboardLift<ScrollViewRef>();
   const qc = useQueryClient();
   const [permission, requestPermission] = useCameraPermissions();
   const [manualCode, setManualCode] = useState('');
@@ -80,7 +82,7 @@ export default function ScanBarcode() {
         <Text variant="heading">Scan Barcode</Text>
       </View>
 
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 16 }}>
+      <ScrollView {...keypad.scrollProps} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 16 + keypad.pad }}>
         {!permission ? (
           <ActivityIndicator color={colors.primary.DEFAULT} />
         ) : !permission.granted ? (

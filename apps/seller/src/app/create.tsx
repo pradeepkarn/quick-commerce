@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@sprynt/api';
@@ -10,8 +10,10 @@ import { colors } from '@sprynt/brand';
 import type { CreateSellerProductRequest, SellerPackField, SellerPackRead, SellerProductType } from '@sprynt/types';
 import { Button, cn, Text } from '@sprynt/ui';
 
+import { BarcodeScanButton } from '@/components/BarcodeScanButton';
 import { SnapToAdd } from '@/components/SnapToAdd';
 import { api } from '@/lib/api';
+import { useKeyboardLift, type ScrollViewRef } from '@/lib/keyboard';
 
 /** How a field got its value from the photos: read clearly, or unclear so the seller must check it. */
 type FromPhoto = 'sure' | 'check';
@@ -64,6 +66,7 @@ const MARKS: { key: Mark; label: string }[] = [
 
 export default function CreateProduct() {
   const insets = useSafeAreaInsets();
+  const keypad = useKeyboardLift<ScrollViewRef>();
   const qc = useQueryClient();
   const { barcode: initialBarcode } = useLocalSearchParams<{ barcode?: string }>();
 
@@ -217,7 +220,7 @@ export default function CreateProduct() {
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} className="flex-1 bg-surface-sunken">
+    <View className="flex-1 bg-surface-sunken">
       <View className="border-b border-surface-line bg-surface px-4 pb-3" style={{ paddingTop: insets.top + 10 }}>
         <View className="flex-row items-center justify-between">
           <Pressable onPress={() => (step === 2 ? setStep(1) : router.back())} className="flex-row items-center gap-2">
@@ -234,7 +237,7 @@ export default function CreateProduct() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      <ScrollView {...keypad.scrollProps} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 + keypad.pad }}>
         {step === 1 ? (
           <>
             {read ? (
@@ -467,14 +470,22 @@ export default function CreateProduct() {
 
             <View className="gap-1">
               <Text variant="label">Barcode (optional)</Text>
-              <TextInput
-                value={barcode}
-                onChangeText={setBarcode}
-                keyboardType="number-pad"
-                placeholder="EAN / UPC barcode"
-                placeholderTextColor={colors.ink.faint}
-                className={cn('h-11 rounded-lg border bg-surface px-3 text-sm text-ink', photoBorder(fromPhoto.barcode))}
-              />
+              <View className="flex-row gap-2">
+                <TextInput
+                  value={barcode}
+                  onChangeText={setBarcode}
+                  keyboardType="number-pad"
+                  placeholder="EAN / UPC barcode"
+                  placeholderTextColor={colors.ink.faint}
+                  className={cn('h-11 flex-1 rounded-lg border bg-surface px-3 text-sm text-ink', photoBorder(fromPhoto.barcode))}
+                />
+                <BarcodeScanButton
+                  onScanned={(code) => {
+                    setBarcode(code);
+                    setFromPhoto((m) => ({ ...m, barcode: undefined }));
+                  }}
+                />
+              </View>
               <PhotoTag state={fromPhoto.barcode} />
             </View>
 
@@ -509,6 +520,6 @@ export default function CreateProduct() {
           </Text>
         ) : null}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 }

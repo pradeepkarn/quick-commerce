@@ -12,7 +12,9 @@ import type { SellerCatalogueFacet, SellerCatalogueItem } from '@sprynt/types';
 import { Badge, Button, cn, Text } from '@sprynt/ui';
 
 import { AddToStoreForm } from '@/components/AddToStoreForm';
+import { BarcodeScanButton } from '@/components/BarcodeScanButton';
 import { api } from '@/lib/api';
+import { useKeyboardLift } from '@/lib/keyboard';
 import { useSession } from '@/lib/session';
 
 function useDebounced<T>(value: T, ms: number): T {
@@ -30,6 +32,7 @@ function useDebounced<T>(value: T, ms: number): T {
  */
 export default function Catalogue() {
   const insets = useSafeAreaInsets();
+  const keypad = useKeyboardLift<FlatList<SellerCatalogueItem>>();
   const storeId = useSession((s) => s.storeId);
   const [text, setText] = useState('');
   const q = useDebounced(text.trim(), 350);
@@ -116,7 +119,8 @@ export default function Catalogue() {
           </Pressable>
           <Text variant="heading">Add from catalogue</Text>
         </View>
-        <View className="h-11 flex-row items-center gap-2 rounded-lg border border-surface-line bg-surface-sunken px-3">
+        <View className="flex-row items-center gap-2">
+        <View className="h-11 flex-1 flex-row items-center gap-2 rounded-lg border border-surface-line bg-surface-sunken px-3">
           <Ionicons name="search" size={18} color={colors.ink.muted} />
           <TextInput
             value={text}
@@ -132,6 +136,8 @@ export default function Catalogue() {
               <Ionicons name="close-circle" size={18} color={colors.ink.faint} />
             </Pressable>
           ) : null}
+        </View>
+          <BarcodeScanButton onScanned={setText} />
         </View>
         {facets && facets.categories.length > 0 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
@@ -159,8 +165,8 @@ export default function Catalogue() {
           data={items}
           keyExtractor={(i) => i.variantId}
           renderItem={row}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ padding: 12, gap: 10, paddingBottom: insets.bottom + 24 }}
+          {...keypad.scrollProps}
+          contentContainerStyle={{ padding: 12, gap: 10, paddingBottom: insets.bottom + 24 + keypad.pad }}
           onEndReachedThreshold={0.5}
           onEndReached={() => list.hasNextPage && !list.isFetchingNextPage && void list.fetchNextPage()}
           ListFooterComponent={list.isFetchingNextPage ? <ActivityIndicator className="py-4" color={colors.primary.DEFAULT} /> : undefined}

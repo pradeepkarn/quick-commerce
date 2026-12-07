@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, TextInput, View } from 'react-native';
+import { ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@sprynt/api';
@@ -8,6 +8,7 @@ import { brand, colors } from '@sprynt/brand';
 import { Button, Text } from '@sprynt/ui';
 
 import { api } from '@/lib/api';
+import { useKeyboardLift, type ScrollViewRef } from '@/lib/keyboard';
 import { useSession } from '@/lib/session';
 
 /** The server's own reason: a field's message (e.g. "Wrong email or password.") beats the general one. */
@@ -19,6 +20,7 @@ function reason(e: unknown, fallback: string): string {
 
 export default function Login() {
   const insets = useSafeAreaInsets();
+  const keypad = useKeyboardLift<ScrollViewRef>();
   const signIn = useSession((s) => s.signIn);
   // Email + password (same as the seller website) by default; phone OTP as the other way in
   const [mode, setMode] = useState<'email' | 'phone'>('email');
@@ -96,7 +98,7 @@ export default function Login() {
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-surface">
+    <ScrollView {...keypad.scrollProps} className="flex-1 bg-surface" contentContainerStyle={{ flexGrow: 1, paddingBottom: keypad.pad }}>
       <View className="bg-primary px-5 pb-6" style={{ paddingTop: insets.top + 24 }}>
         <Text variant="display" tone="inverse">
           {brand.apps.seller.displayName}
@@ -180,6 +182,6 @@ export default function Login() {
           </Text>
         ) : null}
       </View>
-    </KeyboardAvoidingView>
+    </ScrollView>
   );
 }
