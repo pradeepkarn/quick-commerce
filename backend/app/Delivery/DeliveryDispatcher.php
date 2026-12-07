@@ -67,6 +67,9 @@ class DeliveryDispatcher
         return (bool) config('delivery.shadowfax.enabled') && config('delivery.shadowfax.mode') === 'simulate';
     }
 
+    /**
+     * @return array{name: string, photo: array<string, mixed>|null, callNumber: string, location: array{lat: float, lng: float}|null, locationAt: string|null}|null
+     */
     public function trackingRider(CustomerOrderDelivery $delivery): ?array
     {
         $provider = $this->providers[$delivery->provider] ?? null;

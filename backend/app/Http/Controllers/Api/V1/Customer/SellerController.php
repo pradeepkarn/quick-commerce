@@ -45,6 +45,20 @@ class SellerController
         ]);
     }
 
+    /** The shared catalogue to list from: search, brand and category filters, "in your store" marks. */
+    public function catalogue(Request $request): JsonResponse
+    {
+        $id = fn (string $key): ?int => is_string($v = $request->query($key)) && preg_match('/^\d{1,18}$/', $v) ? (int) $v : null;
+
+        return response()->json($this->catalog->catalogue(
+            $this->seller($request),
+            is_string($q = $request->query('q')) ? $q : '',
+            $id('brandId'),
+            $id('categoryId'),
+            is_string($c = $request->query('cursor')) ? $c : null,
+        ));
+    }
+
     public function barcode(Request $request, string $code): JsonResponse
     {
         return response()->json(['data' => $this->catalog->barcode($this->seller($request), $code)]);

@@ -132,6 +132,13 @@ export default function Dashboard() {
 
         <View className="mt-2 gap-3">
           <Button
+            title="Add from Catalogue"
+            look="primary"
+            size="lg"
+            fullWidth
+            onPress={() => router.push('/catalogue')}
+          />
+          <Button
             title="+ Add New Product"
             look="accent"
             size="lg"

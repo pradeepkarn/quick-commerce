@@ -20,6 +20,8 @@ class SellerCreateProductRequest extends ApiFormRequest
             'stock' => ['required', 'integer', 'min:0', 'max:100000'],
             'maxPerOrder' => ['sometimes', 'integer', 'min:1', 'max:50'],
             'description' => ['nullable', 'string', 'max:1000'],
+            // Snap to add: the read whose photos become this product's photos
+            'photoReadId' => ['nullable', 'string', 'regex:/^[0-9]+$/D'],
         ];
     }
 }

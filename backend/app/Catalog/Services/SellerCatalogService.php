@@ -2,6 +2,7 @@
 
 namespace App\Catalog\Services;
 
+use App\Catalog\PhotoRead\PackReadService;
 use App\Enums\BrandStatus;
 use App\Enums\FoodMark;
 use App\Enums\ListingStatus;
@@ -11,6 +12,7 @@ use App\Enums\ProductQcStatus;
 use App\Enums\VariantQcStatus;
 use App\Http\Resources\Api\V1\SellerListingResource;
 use App\Models\Brand;
+use App\Models\Category;
 use App\Models\CustomerOrder;
 use App\Models\Listing;
 use App\Models\Product;
@@ -22,10 +24,12 @@ use App\Services\ProductBuyBoxService;
 use App\Services\UpidGenerator;
 use App\Services\VariantKeyNormalizer;
 use App\Stores\Services\SellerStoreSelection;
+use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Pagination\CursorPaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -127,6 +131,159 @@ class SellerCatalogService
                 ]
                 : null,
         ];
+    }
+
+    /**
+     * The shared catalogue a store lists from (docs/prompts/catalogue-templates.md, T1): every approved size of every
+     * approved product, searched by name, brand or barcode, filtered by brand or category, each marked when this store
+     * already sells it. The first page also carries brand and category counts for the search, for the filter chips.
+     *
+     * @return array{data: list<array<string, mixed>>, nextCursor: ?string, facets: ?array{brands: list<array{id: string, name: string, count: int}>, categories: list<array{id: string, name: string, count: int}>}}
+     */
+    public function catalogue(SellerProfile $seller, string $q, ?int $brandId, ?int $categoryId, ?string $encodedCursor): array
+    {
+        $store = $this->stores->require($seller->id);
+        $cursor = is_string($encodedCursor) && strlen($encodedCursor) <= 512 ? Cursor::fromEncoded($encodedCursor) : null;
+        $q = Str::limit(trim($q), 80, '');
+
+        $searched = $this->catalogueQuery($q);
+        $filtered = (clone $searched)
+            ->when($brandId !== null, fn (Builder $v) => $v->whereHas('product', fn (Builder $p) => $p->where('brand_id', $brandId)))
+            ->when($categoryId !== null, fn (Builder $v) => $v->whereHas(
+                'product.vertical.category',
+                fn (Builder $c) => $c->where(fn (Builder $either) => $either->where('categories.id', $categoryId)->orWhere('categories.parent_id', $categoryId)),
+            ));
+
+        $page = $filtered
+            ->with([
+                'product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
+                'product.brand',
+                'product.vertical.category.parent',
+            ])
+            // Across every store: only the highest printed MRP comes out (public, on the pack), never another store's
+            // selling price or stock, so the merchant isolation scope is lifted for this one number
+            ->withMax(['listings as mrp_hint' => fn (Builder $l) => $l->withoutGlobalScope(MerchantScope::class)->where('status', ListingStatus::Active)], 'mrp')
+            ->orderBy('product_variants.id')
+            ->cursorPaginate(24, ['product_variants.*'], 'cursor', $cursor);
+
+        $variantIds = $page->getCollection()->pluck('id')->all();
+        $listed = Listing::query()
+            ->where('store_id', $store->id)
+            ->whereIn('product_variant_id', $variantIds)
+            ->pluck('id', 'product_variant_id');
+
+        $items = array_values($page->getCollection()->map(function (ProductVariant $variant) use ($listed): array {
+            $product = $variant->product;
+            /** @var ProductImage|null $photo */
+            $photo = $product->images->firstWhere('is_primary', true) ?? $product->images->first();
+            $imgUrl = $photo?->url() ?? asset('catalog-placeholder.png');
+            $category = $product->vertical?->category;
+            $listingId = $listed->get($variant->id);
+            $mrpHint = $variant->getAttribute('mrp_hint');
+
+            return [
+                'productId' => (string) $product->id,
+                'variantId' => (string) $variant->id,
+                'title' => (string) $product->title,
+                'variantLabel' => NetQuantityUnit::shopperLabel($variant->net_quantity ?? $product->net_quantity, $variant->net_quantity_unit ?? $product->net_quantity_unit) ?? '1 piece',
+                'brand' => $product->brand ? ['id' => (string) $product->brand->id, 'name' => (string) $product->brand->name] : null,
+                'categoryName' => (string) ($category?->parent->name ?? $category->name ?? ''),
+                'barcode' => $variant->barcode,
+                'image' => ['url' => $imgUrl, 'thumbUrl' => $photo?->url(320) ?? $imgUrl, 'alt' => (string) $product->title],
+                // The highest MRP stores list it at right now: a starting point for this store's own MRP
+                'mrpHint' => is_numeric($mrpHint) ? (int) $mrpHint : null,
+                'inStore' => $listingId !== null,
+                'listingId' => $listingId !== null ? (string) $listingId : null,
+            ];
+        })->all());
+
+        return [
+            'data' => $items,
+            'nextCursor' => $page->nextCursor()?->encode(),
+            'facets' => $cursor === null ? $this->catalogueFacets($searched) : null,
+        ];
+    }
+
+    /**
+     * Approved sizes of approved products, matching every word of the search in the name or brand, or the barcode.
+     *
+     * @return Builder<ProductVariant>
+     */
+    private function catalogueQuery(string $q): Builder
+    {
+        $query = ProductVariant::query()
+            ->where('product_variants.qc_status', VariantQcStatus::Approved)
+            ->whereHas('product', fn (Builder $p) => $p->where('qc_status', ProductQcStatus::Approved));
+
+        if ($q === '') {
+            return $query;
+        }
+
+        if (preg_match('/^\d{6,14}$/', $q)) {
+            return $query->where('product_variants.barcode', 'like', $q.'%');
+        }
+
+        foreach (preg_split('/\s+/', $q) ?: [] as $word) {
+            $like = '%'.addcslashes($word, '%_\\').'%';
+            $query->where(fn (Builder $match) => $match
+                ->whereHas('product', fn (Builder $p) => $p->where('title', 'like', $like))
+                ->orWhereHas('product.brand', fn (Builder $b) => $b->where('name', 'like', $like)));
+        }
+
+        return $query;
+    }
+
+    /**
+     * How many catalogue sizes each brand and each top category has for this search (before the chips filter it).
+     *
+     * @param  Builder<ProductVariant>  $searched
+     * @return array{brands: list<array{id: string, name: string, count: int}>, categories: list<array{id: string, name: string, count: int}>}
+     */
+    private function catalogueFacets(Builder $searched): array
+    {
+        $brandCounts = (clone $searched)
+            ->join('products as facet_products', 'facet_products.id', '=', 'product_variants.product_id')
+            ->whereNotNull('facet_products.brand_id')
+            ->groupBy('facet_products.brand_id')
+            ->selectRaw('facet_products.brand_id as facet_id, count(*) as total')
+            ->orderByDesc('total')
+            ->limit(30)
+            ->toBase()
+            ->get();
+
+        $categoryCounts = (clone $searched)
+            ->join('products as facet_products', 'facet_products.id', '=', 'product_variants.product_id')
+            ->join('verticals as facet_verticals', 'facet_verticals.id', '=', 'facet_products.vertical_id')
+            ->join('categories as facet_categories', 'facet_categories.id', '=', 'facet_verticals.category_id')
+            ->groupByRaw('COALESCE(facet_categories.parent_id, facet_categories.id)')
+            ->selectRaw('COALESCE(facet_categories.parent_id, facet_categories.id) as facet_id, count(*) as total')
+            ->orderByDesc('total')
+            ->toBase()
+            ->get();
+
+        $brandNames = Brand::query()->whereIn('id', $brandCounts->pluck('facet_id'))->pluck('name', 'id');
+        $categoryNames = Category::query()->whereIn('id', $categoryCounts->pluck('facet_id'))->pluck('name', 'id');
+
+        return ['brands' => $this->facetRows($brandCounts, $brandNames), 'categories' => $this->facetRows($categoryCounts, $categoryNames)];
+    }
+
+    /**
+     * Count rows (facet_id, total) with their names; rows whose name is gone are left out.
+     *
+     * @param  Collection<int, \stdClass>  $rows
+     * @param  Collection<array-key, mixed>  $names
+     * @return list<array{id: string, name: string, count: int}>
+     */
+    private function facetRows(Collection $rows, Collection $names): array
+    {
+        $out = [];
+        foreach ($rows as $row) {
+            if ($names->has($row->facet_id)) {
+                $out[] = ['id' => (string) $row->facet_id, 'name' => (string) $names->get($row->facet_id), 'count' => (int) $row->total];
+            }
+        }
+
+        return $out;
     }
 
     /** @param array<string, mixed> $data */
@@ -276,12 +433,28 @@ class SellerCatalogService
             ], 422));
         }
 
+        // Snap to add: only this seller's own read, and only once
+        $photoRead = null;
+        $photoReadId = $data['photoReadId'] ?? null;
+        if (is_string($photoReadId) && $photoReadId !== '') {
+            $photoRead = app(PackReadService::class)->unusedRead($seller, (int) $photoReadId);
+            if ($photoRead === null) {
+                throw new HttpResponseException(response()->json([
+                    'error' => [
+                        'code' => 'validation_failed',
+                        'message' => 'Those photos are no longer available. Take them again.',
+                        'fields' => ['photoReadId' => ['Those photos are no longer available.']],
+                    ],
+                ], 422));
+            }
+        }
+
         $vertical = Vertical::query()->findOrFail((int) $data['verticalId']);
         $unit = NetQuantityUnit::from((string) $data['netQuantityUnit']);
         $qty = (float) $data['netQuantity'];
         $packLabel = NetQuantityUnit::shopperLabel($qty, $unit) ?? ($qty.' '.$unit->value);
 
-        $listing = DB::transaction(function () use ($data, $seller, $vertical, $unit, $qty, $packLabel, $mrp, $price, $barcode): Listing {
+        $listing = DB::transaction(function () use ($data, $seller, $vertical, $unit, $qty, $packLabel, $mrp, $price, $barcode, $photoRead): Listing {
             $brandName = trim((string) ($data['brandName'] ?? '')) ?: ($seller->store_name ?: brand_name().' Fresh');
             // A new brand waits for admin review like any other brand request
             $brand = Brand::query()->firstOrCreate(
@@ -314,13 +487,18 @@ class SellerCatalogService
                 'qc_status' => ProductQcStatus::QcPending,
             ]);
 
-            ProductImage::query()->create([
-                'product_id' => $product->id,
-                'sort_order' => 1,
-                'path' => 'products/grocery-fresh-vegetables.png',
-                'is_primary' => true,
-                'status' => ProductImageStatus::Live,
-            ]);
+            if ($photoRead !== null) {
+                // Snap to add: the seller's own pack photos become the product's photos
+                app(PackReadService::class)->attach($photoRead, $product);
+            } else {
+                ProductImage::query()->create([
+                    'product_id' => $product->id,
+                    'sort_order' => 1,
+                    'path' => 'products/grocery-fresh-vegetables.png',
+                    'is_primary' => true,
+                    'status' => ProductImageStatus::Live,
+                ]);
+            }
 
             // No declaration is made up here: the merchant declares origin, manufacturer and licences before the
             // listing can sell (the listing stays off sale until QC approval and those declarations)

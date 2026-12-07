@@ -29,13 +29,16 @@ export function httpTransport({ baseUrl, app = 'customer', timeoutMs = 15000 }: 
       };
       if (session.token) headers.Authorization = `Bearer ${session.token}`;
       if (session.storeId) headers['X-Store-Id'] = session.storeId;
-      if (body !== undefined) headers['Content-Type'] = 'application/json';
+      // A form (photo upload) sets its own multipart boundary; everything else is JSON
+      const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+      if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      // Uploads (and the AI read behind Snap to add) take longer than a JSON call
+      const timer = setTimeout(() => controller.abort(), isForm ? Math.max(timeoutMs, 90000) : timeoutMs);
       let res: Response;
       try {
-        res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal });
+        res = await fetch(url, { method, headers, body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body), signal: controller.signal });
       } catch {
         throw new ApiError(0, { code: 'server_error', message: `Can't reach ${brand.name}. Check your internet and try again.` });
       } finally {

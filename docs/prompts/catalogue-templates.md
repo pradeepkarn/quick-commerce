@@ -1,6 +1,6 @@
 # Ready catalogue: popular products sellers add in seconds
 
-Status: **draft, 2026-12-06, waiting for the owner's OK.** Nothing is built yet.
+Status: **approved by the owner 2026-12-07** with the defaults below; Open Food Facts dropped, Snap to add uses Gemini. **T1 and T6 built** (branch catalogue/t1-search, not merged). T6 left for T2: admin bulk photos named by barcode (needs the CSV drafts). Snap to add is off until `GEMINI_API_KEY` and `PHOTO_READ_ENABLED=true` are set on the server.
 The four open questions use my suggested defaults (marked **default**). Change any of them before building.
 
 ## Why
@@ -70,7 +70,6 @@ The seller sees "Fixed" or "Not changed" with the admin's note.
 | Source | Use | **Default** |
 |---|---|---|
 | **Your team in admin** | The top products, with photos you own or are allowed to use | **Yes: start with ~300 products** |
-| **Open Food Facts** (free open database, barcode lookup) | Pre-fill name, brand, size, ingredients, veg mark when an admin or seller enters an unknown barcode. Photos are CC BY-SA, so show "Photo: Open Food Facts" and keep the licence link | **Yes, as pre-fill only**: an admin always checks before it goes live |
 | **GS1 India DataKart** (official brand data by barcode, paid) | Later, once there are many stores | Later |
 | Copying from other quick-commerce apps or brand websites | **Never.** Their photos and text are copyrighted, and scraping breaks their terms | — |
 
@@ -93,15 +92,76 @@ it. So the catalogue also grows from local shops' own items.
 - The product page shows the store's photos first, then the catalogue's, and the store note under the price.
 - Nothing else changes: customers already see per-store price and stock.
 
+### 7. Snap to add: photos fill the product form (added 2026-12-07)
+
+For a product that is not in the catalogue yet, the seller photographs the pack and AI fills the form.
+
+**Flow in the seller app**
+
+1. **Scan the barcode** (exists today). Found → list it as usual. Not found →
+2. **Take up to 4 photos** with the camera, or pick them from the gallery: front of pack, back label, the side with
+   net quantity / FSSAI / MRP. The app shrinks each to about 1,600 px before upload.
+3. The backend sends the photos to the AI and gets back a fixed set of fields (below), each with **how sure** it is.
+4. The create form opens **pre-filled**. Every AI field carries a small "From photo, please check" tag; fields the
+   AI was unsure of are highlighted. The seller fixes anything wrong, sets price and stock, and submits.
+5. Admin approves as for any product. The seller's photos become the catalogue photos (they took them), and the
+   product joins the shared catalogue, so the next store only scans the barcode.
+
+**Fields the AI reads**
+
+| Field | Notes |
+|---|---|
+| Brand, product name | As printed |
+| Net quantity + unit | e.g. 52 g, 750 ml |
+| Printed MRP | Pre-fills MRP; the seller can change it |
+| Veg / non-veg / egg mark | From the green / brown symbol |
+| FSSAI licence number | 14 digits, from the label |
+| Ingredients, allergens | Copied as printed |
+| Manufacturer / packer name and address, country of origin | For the legal declaration |
+| Shelf life / best before | e.g. "9 months from manufacture" |
+| Barcode digits | Only if visible in a photo; the scanned barcode always wins |
+| Suggested product type and category | Picked from WaahShop's own list of product types |
+
+**Rules**
+
+- **The seller always confirms.** AI never publishes anything; admin approval stays.
+- **Read, don't guess:** a field the AI cannot read stays empty, never invented. Small print it is unsure of is marked unsure.
+- **Photos only of the pack.** The app says so; photos are used only to fill this product.
+- **Admin bulk version:** admin uploads a folder of photos named by barcode (e.g. `8901058000290-1.jpg`); photos
+  attach to the matching CSV rows, and the same reading fills empty fields of those drafts.
+
+**How it is built**
+
+- Backend: `POST /seller/products/read-photos` (multipart, up to 4 images) → returns the fields above with a
+  confidence per field. The AI call runs on the server, so the API key never reaches the phone.
+- **Gemini first (the owner has a Gemini key, 2026-12-07).** A small `PackReader` interface; the first driver is:
+  - **Gemini** (Google): model set in `.env` (default `gemini-3.8-flash`), through Google's official Gemini API, JSON
+    output with a response schema. Key: `GEMINI_API_KEY`. **Paid tier only**: on Google's free tier, Google may use the
+    data to improve its products.
+  - **Claude** (Anthropic) is a second driver added later **only if the owner gets an Anthropic key**: `claude-opus-5-5`
+    through the official Anthropic PHP SDK, same fields and JSON shape. Not built now.
+- Settings in `.env`: `PHOTO_READ_PROVIDER=gemini`, `PHOTO_READ_MODEL` (optional), `GEMINI_API_KEY`,
+  `PHOTO_READ_ENABLED`, and a daily limit per seller and for the whole site. Switching provider is one line, no code.
+- Off switch: with `PHOTO_READ_ENABLED=false` (or no key) the app hides "Snap to add" and the normal form works as today.
+- Every read is logged (seller, product, provider, model, tokens, cost) so admin shows the monthly spend per provider.
+- **Admin test page:** run test photos through the reader and see every field it filled, to check accuracy on your own
+  packs before switching it on (and to compare models, e.g. Flash vs Flash-Lite).
+
+**Cost:** each read sends up to 4 photos plus instructions and gets back one short JSON answer. Rough figures per
+product (USD per 1M tokens, December 2026): Claude Opus 5.5 $4 in / $20 out ≈ ₹6; Gemini 3.8 Flash $0.75 in / $3.75
+out ≈ ₹1 (Google's promotional price until 31 Dec 2026, then $1.50 / $7.50 ≈ ₹2). I will measure the real figure on
+test packs before switching it on, and report accuracy and cost.
+
 ## Build order (each one a chunk: built, tested, then stop)
 
 | # | Chunk | Contents |
 |---|---|---|
 | T1 | Catalogue search | `GET /seller/catalogue` with brand and category counts; "Add from catalogue" screen in the seller app |
-| T2 | Starter content | Admin CSV import (drafts), the starter list CSV, Open Food Facts barcode pre-fill with attribution |
+| T2 | Starter content | Admin CSV import (drafts) and the starter list CSV |
 | T3 | Collections and bulk add | Admin starter collections; bulk price sheet in the seller app; `POST /seller/listings/bulk` |
 | T4 | Store photos and note | `listing_photos`, note on listings, seller app upload, customer API and app show them, admin removal |
 | T5 | Corrections | `catalogue_reports`, "Something wrong?" in the seller app, admin queue, seller sees the outcome |
+| T6 | Snap to add | Photos in the seller app's create screen; `POST /seller/products/read-photos`; AI-filled form with "please check" tags; usage log and limits; admin bulk photos by barcode |
 
 Every chunk keeps `composer ci:check` and the app typechecks green, and adds tests for what it adds (e.g. bulk add
 skips items already listed and reports a price above MRP; a store photo shows only on that store's listing; the
@@ -111,7 +171,10 @@ catalogue search marks "In your store").
 
 | # | Question | Default |
 |---|---|---|
-| 1 | Content source | Your team for the top ~300, Open Food Facts as barcode pre-fill (admin checks), DataKart later |
+| 1 | Content source | Your team for the top ~300 (no outside product databases), DataKart later if wanted |
 | 2 | Store photos | Allowed, up to 3, live at once, admin can remove |
 | 3 | Who adds catalogue products | Admin, plus sellers' products once admin approves (as today) |
 | 4 | Bulk add in the first version | Yes (T3) |
+| 5 | Snap to add (T6): AI service | **Gemini** (owner has the key), paid tier, `gemini-3.8-flash` by default; the key goes only in the server's `.env`. Claude can be added later if wanted |
+| 6 | Daily limits for Snap to add | 50 reads per seller per day, 1,000 for the whole site (change in `.env`) |
+| 7 | When to build T6 | Right after T1, so new stores can both search the catalogue and snap what is missing |

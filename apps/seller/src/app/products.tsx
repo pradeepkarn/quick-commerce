@@ -106,6 +106,12 @@ export default function Products() {
                 Add
               </Text>
             </Pressable>
+            <Pressable onPress={() => router.push('/catalogue')} className="flex-row items-center gap-1 rounded-lg bg-primary-50 px-3 py-1.5">
+              <Ionicons name="library-outline" size={18} color={colors.primary.DEFAULT} />
+              <Text variant="caption" tone="primary">
+                Catalogue
+              </Text>
+            </Pressable>
             <Pressable onPress={() => router.push('/scan')} className="flex-row items-center gap-1 rounded-lg bg-primary-50 px-3 py-1.5">
               <Ionicons name="barcode-outline" size={18} color={colors.primary.DEFAULT} />
               <Text variant="caption" tone="primary">

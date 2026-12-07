@@ -7,10 +7,28 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@sprynt/api';
 import { colors } from '@sprynt/brand';
-import type { CreateSellerProductRequest, SellerProductType } from '@sprynt/types';
+import type { CreateSellerProductRequest, SellerPackField, SellerPackRead, SellerProductType } from '@sprynt/types';
 import { Button, cn, Text } from '@sprynt/ui';
 
+import { SnapToAdd } from '@/components/SnapToAdd';
 import { api } from '@/lib/api';
+
+/** How a field got its value from the photos: read clearly, or unclear so the seller must check it. */
+type FromPhoto = 'sure' | 'check';
+type PhotoField = 'title' | 'brandName' | 'foodMark' | 'barcode' | 'pack' | 'mrp' | 'type' | 'description';
+
+/** Under each field the photos filled. */
+function PhotoTag({ state }: { state?: FromPhoto }) {
+  if (!state) return null;
+  return (
+    <Text variant="tiny" tone={state === 'check' ? 'warning' : 'primary'}>
+      {state === 'check' ? 'Unclear on the photo: check this' : 'From photo, please check'}
+    </Text>
+  );
+}
+
+/** Input border: amber when the photo was unclear. */
+const photoBorder = (state?: FromPhoto) => (state === 'check' ? 'border-warning' : 'border-surface-line');
 
 type Unit = CreateSellerProductRequest['netQuantityUnit'];
 type Mark = 'veg' | 'non_veg' | 'egg' | null;
@@ -61,12 +79,68 @@ export default function CreateProduct() {
   const [priceRupees, setPriceRupees] = useState('');
   const [mrpRupees, setMrpRupees] = useState('');
   const [stock, setStock] = useState('25');
+  const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Snap to add: the read whose photos become the product's photos, and which fields it filled
+  const [read, setRead] = useState<SellerPackRead | null>(null);
+  const [fromPhoto, setFromPhoto] = useState<Partial<Record<PhotoField, FromPhoto>>>({});
 
   const types = useQuery({
     queryKey: ['seller-product-types'],
     queryFn: async () => (await api.request('GET /seller/product-types')).data,
   });
+
+  const photoRead = useQuery({
+    queryKey: ['seller-photo-read'],
+    queryFn: async () => (await api.request('GET /seller/products/read-photos')).data,
+  });
+
+  /** Fill the form from the pack. Only what was read is filled; the rest stays as the seller left it. */
+  const applyRead = (r: SellerPackRead) => {
+    const f = r.fields;
+    const marks: Partial<Record<PhotoField, FromPhoto>> = {};
+    const take = <T,>(key: PhotoField, field: SellerPackField<T>, set: (v: T) => void) => {
+      if (field.value === null) return;
+      set(field.value);
+      marks[key] = field.sure ? 'sure' : 'check';
+    };
+
+    const type = (types.data ?? []).find((t) => t.id === f.productTypeId.value);
+    if (type) {
+      setSelectedType(type);
+      setFoodMark(type.requiresFssai ? 'veg' : null);
+      marks.type = f.productTypeId.sure ? 'sure' : 'check';
+    }
+    take('title', f.name, setTitle);
+    take('brandName', f.brand, setBrandName);
+    take('foodMark', f.foodMark, setFoodMark);
+    // A scanned barcode always wins over one read off a photo
+    if (!initialBarcode) take('barcode', f.barcode, setBarcode);
+    if (f.netQuantity.value !== null && f.netQuantityUnit.value !== null) {
+      setNetQuantity(String(f.netQuantity.value));
+      setUnit(f.netQuantityUnit.value);
+      marks.pack = f.netQuantity.sure && f.netQuantityUnit.sure ? 'sure' : 'check';
+    }
+    take('mrp', f.mrp, (paise) => setMrpRupees(String(paise / 100)));
+
+    const details = [
+      f.ingredients.value ? `Ingredients: ${f.ingredients.value}` : null,
+      f.allergens.value ? `Allergens: ${f.allergens.value}` : null,
+      f.shelfLife.value ? `Shelf life: ${f.shelfLife.value}` : null,
+    ].filter(Boolean);
+    if (details.length) {
+      setDescription(details.join('\n').slice(0, 1000));
+      marks.description = [f.ingredients, f.allergens, f.shelfLife].every((x) => x.value === null || x.sure) ? 'sure' : 'check';
+    }
+
+    setFromPhoto(marks);
+    setRead(r);
+    setError(null);
+  };
+
+  const declarationFromPack = read
+    ? [read.fields.manufacturerName, read.fields.countryOfOrigin, read.fields.fssaiLicence].some((x) => x.value !== null)
+    : false;
 
   const filteredTypes = useMemo(() => {
     const q = typeSearch.trim().toLowerCase();
@@ -137,6 +211,8 @@ export default function CreateProduct() {
       mrp,
       price,
       stock: st,
+      description: description.trim() || undefined,
+      photoReadId: read?.readId,
     });
   };
 
@@ -161,6 +237,33 @@ export default function CreateProduct() {
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {step === 1 ? (
           <>
+            {read ? (
+              <View className="gap-2 rounded-xl border border-surface-line bg-surface p-3">
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-row items-center gap-2">
+                    <Ionicons name="checkmark-circle" size={18} color={colors.primary.DEFAULT} />
+                    <Text variant="label">Filled from your photos</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => {
+                      setRead(null);
+                      setFromPhoto({});
+                    }}
+                  >
+                    <Text variant="caption" tone="primary">
+                      Take again
+                    </Text>
+                  </Pressable>
+                </View>
+                <Text variant="caption" tone="muted">
+                  Check every field marked below; amber ones were unclear. Your photos become the product photos.
+                  {declarationFromPack ? ' Maker, origin and FSSAI number will be ready in your product declaration on the website.' : ''}
+                </Text>
+              </View>
+            ) : photoRead.data?.enabled ? (
+              <SnapToAdd maxPhotos={photoRead.data.maxPhotos} remainingToday={photoRead.data.remainingToday} onRead={applyRead} />
+            ) : null}
+
             <View className="gap-1.5">
               <Text variant="label">Product Name</Text>
               <TextInput
@@ -168,12 +271,14 @@ export default function CreateProduct() {
                 onChangeText={setTitle}
                 placeholder="e.g. Amul Gold Milk"
                 placeholderTextColor={colors.ink.faint}
-                className="h-12 rounded-lg border border-surface-line bg-surface px-3 text-base text-ink"
+                className={cn('h-12 rounded-lg border bg-surface px-3 text-base text-ink', photoBorder(fromPhoto.title))}
               />
+              <PhotoTag state={fromPhoto.title} />
             </View>
 
             <View className="gap-2">
               <Text variant="label">Product Type</Text>
+              <PhotoTag state={fromPhoto.type} />
               <TextInput
                 value={typeSearch}
                 onChangeText={setTypeSearch}
@@ -216,12 +321,14 @@ export default function CreateProduct() {
                 onChangeText={setBrandName}
                 placeholder="Leave blank to use store name"
                 placeholderTextColor={colors.ink.faint}
-                className="h-11 rounded-lg border border-surface-line bg-surface px-3 text-sm text-ink"
+                className={cn('h-11 rounded-lg border bg-surface px-3 text-sm text-ink', photoBorder(fromPhoto.brandName))}
               />
+              <PhotoTag state={fromPhoto.brandName} />
             </View>
 
             <View className="gap-2">
               <Text variant="label">Food Mark</Text>
+              <PhotoTag state={fromPhoto.foodMark} />
               <View className="flex-row gap-2">
                 {MARKS.map((m) => (
                   <Pressable
@@ -254,6 +361,7 @@ export default function CreateProduct() {
 
             <View className="gap-2">
               <Text variant="label">Quick Pack Size</Text>
+              <PhotoTag state={fromPhoto.pack} />
               <View className="flex-row flex-wrap gap-2">
                 {PACK_PRESETS.map((p) => {
                   const active = netQuantity === p.qty && unit === p.unit;
@@ -282,7 +390,7 @@ export default function CreateProduct() {
                   onChangeText={setNetQuantity}
                   keyboardType="decimal-pad"
                   placeholder="Qty"
-                  className="h-11 w-24 rounded-lg border border-surface-line bg-surface px-3 text-base text-ink"
+                  className={cn('h-11 w-24 rounded-lg border bg-surface px-3 text-base text-ink', photoBorder(fromPhoto.pack))}
                 />
                 <View className="flex-1 flex-row flex-wrap gap-1.5">
                   {UNITS.map((u) => (
@@ -323,8 +431,9 @@ export default function CreateProduct() {
                   keyboardType="decimal-pad"
                   placeholder={priceRupees || 'Same as price'}
                   placeholderTextColor={colors.ink.faint}
-                  className="h-12 rounded-lg border border-surface-line bg-surface px-3 text-base text-ink"
+                  className={cn('h-12 rounded-lg border bg-surface px-3 text-base text-ink', photoBorder(fromPhoto.mrp))}
                 />
+                <PhotoTag state={fromPhoto.mrp} />
               </View>
             </View>
 
@@ -364,8 +473,24 @@ export default function CreateProduct() {
                 keyboardType="number-pad"
                 placeholder="EAN / UPC barcode"
                 placeholderTextColor={colors.ink.faint}
-                className="h-11 rounded-lg border border-surface-line bg-surface px-3 text-sm text-ink"
+                className={cn('h-11 rounded-lg border bg-surface px-3 text-sm text-ink', photoBorder(fromPhoto.barcode))}
               />
+              <PhotoTag state={fromPhoto.barcode} />
+            </View>
+
+            <View className="gap-1">
+              <Text variant="label">Description (optional)</Text>
+              <TextInput
+                value={description}
+                onChangeText={setDescription}
+                multiline
+                maxLength={1000}
+                placeholder="Ingredients, allergens, shelf life…"
+                placeholderTextColor={colors.ink.faint}
+                className={cn('min-h-20 rounded-lg border bg-surface px-3 py-2 text-sm text-ink', photoBorder(fromPhoto.description))}
+                style={{ textAlignVertical: 'top' }}
+              />
+              <PhotoTag state={fromPhoto.description} />
             </View>
 
             <Button

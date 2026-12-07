@@ -33,17 +33,21 @@ import type {
   CreateSellerProductRequest,
   GrantSellerStaffRequest,
   SellerBarcodeLookupResponse,
+  SellerCataloguePage,
   SellerBilling,
   SellerDashboard,
   SellerListingItem,
   SellerOnboarding,
   SellerOrderSummary,
+  SellerPackRead,
+  SellerPhotoReadStatus,
   SellerPayouts,
   SellerProductFilter,
   SellerProductType,
   SellerRider,
   SellerStaffMember,
   SellerStore,
+  ReadPackPhotosForm,
   UpdateSellerListingRequest,
 } from './seller';
 
@@ -142,7 +146,10 @@ export interface CustomerEndpoints {
   'GET /seller/product-types': Endpoint<None, None, None, Ok<SellerProductType[]>, 'required', false>;
   'GET /seller/products': Endpoint<None, { q?: string; filter?: SellerProductFilter; cursor?: string }, None, Page<SellerListingItem>, 'required', false>;
   'POST /seller/products': Endpoint<None, None, CreateSellerProductRequest, Ok<SellerListingItem>, 'required', false>;
+  'GET /seller/products/read-photos': Endpoint<None, None, None, Ok<SellerPhotoReadStatus>, 'required', false>;
+  'POST /seller/products/read-photos': Endpoint<None, None, ReadPackPhotosForm, Ok<SellerPackRead>, 'required', false>;
   'GET /seller/products/barcode/{code}': Endpoint<{ code: string }, None, None, Ok<SellerBarcodeLookupResponse>, 'required', false>;
+  'GET /seller/catalogue': Endpoint<None, { q?: string; brandId?: Id; categoryId?: Id; cursor?: string }, None, SellerCataloguePage, 'required', false>;
   'POST /seller/listings': Endpoint<None, None, AddSellerListingRequest, Ok<SellerListingItem>, 'required', false>;
   'PATCH /seller/listings/{id}': Endpoint<{ id: Id }, None, UpdateSellerListingRequest, Ok<SellerListingItem>, 'required', false>;
   'GET /seller/riders': Endpoint<None, None, None, Ok<SellerRider[]>, 'required', false>;

@@ -2,6 +2,7 @@
 
 namespace App\Catalog\Support;
 
+use App\Catalog\PhotoRead\PackReadService;
 use App\Catalog\Services\DeclarationService;
 use App\Models\Product;
 use App\Models\SellerProfile;
@@ -39,6 +40,7 @@ trait EditsDeclaration
 
         if (! $saved && $startFromLast) {
             $this->startDeclarationFromLast($product);
+            $this->fillDeclarationFromPack($product);
 
             return;
         }
@@ -57,6 +59,9 @@ trait EditsDeclaration
             'fssai_licence' => $saved->fssai_licence ?? '',
             'confirmed' => false,
         ];
+        if (! $saved) {
+            $this->fillDeclarationFromPack($product);
+        }
     }
 
     /**
@@ -97,6 +102,36 @@ trait EditsDeclaration
             'fssai_licence' => '',
             'confirmed' => false,
         ];
+    }
+
+    /**
+     * Snap to add: a product made from pack photos starts its declaration from what the pack says (origin, maker,
+     * packer, FSSAI number). The seller still checks it and ticks to confirm.
+     */
+    protected function fillDeclarationFromPack(Product $product): void
+    {
+        $read = app(PackReadService::class)->readForProduct($this->declaringSeller(), $product);
+        if ($read === null) {
+            return;
+        }
+
+        $map = [
+            'country_of_origin' => 'countryOfOrigin',
+            'manufacturer_name' => 'manufacturerName',
+            'manufacturer_address' => 'manufacturerAddress',
+            'packer_name' => 'packerName',
+            'packer_address' => 'packerAddress',
+            'fssai_licence' => 'fssaiLicence',
+        ];
+        foreach ($map as $key => $field) {
+            $value = $read->field($field);
+            if ($value !== null) {
+                $this->declaration[$key] = $value;
+            }
+        }
+        if ($read->field('packerName') !== null) {
+            $this->declaration['has_packer'] = true;
+        }
     }
 
     /**

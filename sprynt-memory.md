@@ -87,6 +87,12 @@ react-native-maps, expo-location, expo-notifications, react-native-razorpay (dev
 7. Connect to the real API and test end to end
 8. Then: store app → rider app → live map/push/auto dispatch → wallet/referral/offers → EAS builds → pilot with 1 store
 
+## Ready catalogue (docs/prompts/catalogue-templates.md, approved 2026-12-07)
+- Starter CSV in docs/catalogue/ (152 products, 223 sizes; no barcodes/MRPs/photos on purpose). Open Food Facts dropped by owner.
+- Snap to add (T6) uses **Gemini only** (owner has a Gemini key, no Claude key); paid tier.
+- T1 catalogue search built 2026-12-07 on branch catalogue/t1-search: GET /seller/catalogue + seller app "Add from catalogue".
+- PHPStan fixed 2026-12-07 on the same branch (model @property types, tracking shape, seeder colour check): composer ci:check fully green (961 tests).
+
 ## How the owner likes to work
 - Commit or push only when they say so. One chunk at a time, then stop, report and wait
 - Agree a spec before big features (specs go in `docs/prompts/` in this project)

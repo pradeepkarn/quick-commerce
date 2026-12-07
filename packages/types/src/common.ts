@@ -65,6 +65,9 @@ export type ErrorCode =
   | 'plan_limit' // 422: over the merchant's plan (stores, products, staff, riders); show `message`
   | 'account_delete_blocked' // 409: open orders or a refund still owed, see `message`
   | 'app_update_required' // 426: app version below `minVersion`
+  | 'photo_read_off' // 503: Snap to add is switched off; fill the form by hand
+  | 'photo_read_limit' // 429: today's photo reads are used up
+  | 'photo_read_failed' // 422: the photos could not be read; show `message`
   | 'rate_limited' // 429
   | 'server_error'; // 500
 

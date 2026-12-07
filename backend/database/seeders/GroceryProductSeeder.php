@@ -498,6 +498,12 @@ class GroceryProductSeeder extends Seeder
                 $bgCol = imagecolorallocate($im, $bg[0], $bg[1], $bg[2]);
                 $fgCol = imagecolorallocate($im, $fg[0], $fg[1], $fg[2]);
                 $ringCol = imagecolorallocatealpha($im, $fg[0], $fg[1], $fg[2], 105);
+                if ($bgCol === false || $fgCol === false || $ringCol === false) {
+                    // GD could not make the colours: skip this placeholder, the product shows without a picture
+                    imagedestroy($im);
+
+                    continue;
+                }
                 imagefilledrectangle($im, 0, 0, 599, 599, $bgCol);
                 imagefilledellipse($im, 300, 260, 240, 240, $ringCol);
                 imagestring($im, 5, (int) (300 - strlen($label) * 4.5), 252, $label, $fgCol);

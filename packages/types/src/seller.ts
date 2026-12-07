@@ -1,4 +1,4 @@
-import type { Id, Image, Paise } from './common';
+import type { Id, Image, Page, Paise } from './common';
 
 export interface SellerDashboard {
   storeName: string;
@@ -147,6 +147,37 @@ export interface SellerBarcodeLookupResponse {
   } | null;
 }
 
+/** One listable size from the shared catalogue (GET /seller/catalogue, docs/prompts/catalogue-templates.md T1). */
+export interface SellerCatalogueItem {
+  productId: Id;
+  variantId: Id;
+  title: string;
+  /** e.g. "52 g" */
+  variantLabel: string;
+  brand: { id: Id; name: string } | null;
+  /** The top category, e.g. "Snacks" */
+  categoryName: string;
+  barcode: string | null;
+  image: Image;
+  /** The highest MRP stores list it at now: a starting point for this store's MRP. Null when nobody lists it */
+  mrpHint: Paise | null;
+  /** This store already sells it */
+  inStore: boolean;
+  listingId: Id | null;
+}
+
+export interface SellerCatalogueFacet {
+  id: Id;
+  name: string;
+  /** Sizes matching the search */
+  count: number;
+}
+
+/** A catalogue page. `facets` only on the first page (no cursor). */
+export interface SellerCataloguePage extends Page<SellerCatalogueItem> {
+  facets: { brands: SellerCatalogueFacet[]; categories: SellerCatalogueFacet[] } | null;
+}
+
 export interface SellerProductType {
   id: Id;
   name: string;
@@ -188,4 +219,52 @@ export interface CreateSellerProductRequest {
   stock: number;
   maxPerOrder?: number;
   description?: string;
+  /** Snap to add: the read whose photos become this product's photos */
+  photoReadId?: Id;
 }
+
+/** Snap to add (T6): is AI pack reading on, and how many reads this seller has left today. */
+export interface SellerPhotoReadStatus {
+  enabled: boolean;
+  remainingToday: number;
+  maxPhotos: number;
+}
+
+/** One field read off the pack: null when it was not printed or not readable; sure is false for unclear print. */
+export interface SellerPackField<T> {
+  value: T | null;
+  sure: boolean;
+}
+
+export interface SellerPackFields {
+  brand: SellerPackField<string>;
+  name: SellerPackField<string>;
+  netQuantity: SellerPackField<number>;
+  netQuantityUnit: SellerPackField<CreateSellerProductRequest['netQuantityUnit']>;
+  /** Printed MRP, in paise */
+  mrp: SellerPackField<Paise>;
+  foodMark: SellerPackField<'veg' | 'non_veg' | 'egg'>;
+  fssaiLicence: SellerPackField<string>;
+  ingredients: SellerPackField<string>;
+  allergens: SellerPackField<string>;
+  manufacturerName: SellerPackField<string>;
+  manufacturerAddress: SellerPackField<string>;
+  packerName: SellerPackField<string>;
+  packerAddress: SellerPackField<string>;
+  /** ISO 3166 2-letter code, e.g. IN */
+  countryOfOrigin: SellerPackField<string>;
+  shelfLife: SellerPackField<string>;
+  barcode: SellerPackField<string>;
+  /** One of GET /seller/product-types */
+  productTypeId: SellerPackField<Id>;
+}
+
+export interface SellerPackRead {
+  /** Send as photoReadId when creating the product: its photos become the product's photos. */
+  readId: Id;
+  fields: SellerPackFields;
+  photos: string[];
+}
+
+/** Multipart form: photos[] (1 to maxPhotos images, JPG/PNG/WebP, under 8 MB each). */
+export type ReadPackPhotosForm = FormData;

@@ -189,6 +189,9 @@ class AddressController
         return response()->noContent();
     }
 
+    /**
+     * @return array{id: string, label: string, customLabel: string|null, houseDetails: string|null, area: string|null, landmark: string|null, city: string|null, state: string|null, postalCode: string|null, location: array{lat: float, lng: float}, receiverName: string|null, receiverPhone: string|null, isDefault: bool, serviceable: bool}
+     */
     public static function serialize(CustomerAddress $address): array
     {
         return [
@@ -212,6 +215,7 @@ class AddressController
         ];
     }
 
+    /** @param array<string, array<string>> $fields field name => messages, as the validator gives them */
     private function invalid(array $fields): JsonResponse
     {
         return response()->json(['error' => [

@@ -7,6 +7,7 @@ use App\Billing\Services\PlanLimits;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -14,6 +15,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $merchant_id Null: a platform-pool rider
  * @property bool $is_active
  * @property bool $is_online
+ * @property string $name
+ * @property string $phone
+ * @property string $vehicle_type
+ * @property string $pay_type commission or salary
+ * @property string|null $current_lat
+ * @property string|null $current_lng
+ * @property Carbon|null $location_updated_at When the rider's location was last sent
+ * @property int $cod_cash_in_hand_paise
  */
 class Rider extends Model
 {

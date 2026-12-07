@@ -1,5 +1,6 @@
 <?php
 
+use App\Catalog\PhotoRead\PackReadService;
 use App\Catalog\Services\DeclarationService;
 use App\Support\SchedulerHeartbeat;
 use Illuminate\Foundation\Inspiring;
@@ -107,3 +108,12 @@ Schedule::command('helpdesk:close-resolved')
 Schedule::command('exports:prune')
     ->dailyAt('03:30')
     ->timezone($displayTimezone);
+
+// Snap to add: pack photos read but never turned into a product are deleted after a week
+Artisan::command('pack-reads:prune', function (PackReadService $reads) {
+    $this->info('Pruned photos of '.$reads->pruneUnused().' unused pack reads.');
+})->purpose('Delete photos of pack reads that never became a product');
+
+Schedule::command('pack-reads:prune')
+    ->daily()
+    ->withoutOverlapping();

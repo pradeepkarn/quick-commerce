@@ -17,8 +17,7 @@ Rebuild it with `node docs/catalogue/make-starter-csv.js` after editing the list
 | barcode | **Empty** | Scan it from the real pack. Never type a guessed number |
 | mrp | **Empty** | Optional: today's printed MRP. Each store sets its own price and MRP when it lists the product |
 | image_url | **Empty** | Your own photo: a link, or the photo's file name if you upload a folder of photos |
-| image_source | **Empty** | Who took it, e.g. "WaahShop team". If you ever use an Open Food Facts photo, write "Open Food Facts (CC BY-SA)" so the app can credit it |
-| open_food_facts_search | Yes | A search link in the free Open Food Facts database: handy to find the barcode and check details. Not every product is there |
+| image_source | **Empty** | Who took the photo, e.g. "WaahShop team" |
 | notes | Some | Reminders for the team |
 
 ## Not included, on purpose

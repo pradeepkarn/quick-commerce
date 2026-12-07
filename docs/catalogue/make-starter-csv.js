@@ -196,7 +196,7 @@ const existingTypes = new Set([
 
 const header = [
   'category', 'sub_category', 'product_type', 'product_type_exists', 'brand', 'product_name', 'size_label',
-  'net_quantity', 'unit', 'food_mark', 'barcode', 'mrp', 'image_url', 'image_source', 'open_food_facts_search', 'notes',
+  'net_quantity', 'unit', 'food_mark', 'barcode', 'mrp', 'image_url', 'image_source', 'notes',
 ];
 
 const csv = (v) => {
@@ -213,10 +213,9 @@ for (const [category, sub, type, brand, name, sizes, mark] of products) {
     const key = `${brand}|${name}|${size}`.toLowerCase();
     if (seen.has(key)) throw new Error(`Duplicate row ${key}`);
     seen.add(key);
-    const search = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(`${brand} ${name}`)}&search_simple=1&action=process`;
     rows.push([
       category, sub, type, existingTypes.has(type) ? 'yes' : 'no - create first', brand, name, size.trim(),
-      m[1], m[2], mark, '', '', '', '', search,
+      m[1], m[2], mark, '', '', '', '',
       mark === '' && !['Cleaning & Household', 'Personal Care'].includes(category) ? 'Check the veg mark on the pack' : '',
     ]);
   }

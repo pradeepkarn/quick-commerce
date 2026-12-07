@@ -37,7 +37,15 @@ const config: ExpoConfig = {
     [
       'expo-camera',
       {
-        cameraPermission: `${app.displayName} uses your camera to scan product barcodes.`,
+        cameraPermission: `${app.displayName} uses your camera to scan product barcodes and photograph product packs.`,
+      },
+    ],
+    [
+      'expo-image-picker',
+      {
+        cameraPermission: `${app.displayName} uses your camera to photograph product packs for your listings.`,
+        photosPermission: `${app.displayName} lets you pick photos of product packs for your listings.`,
+        microphonePermission: false,
       },
     ],
     [
