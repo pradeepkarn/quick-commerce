@@ -6,14 +6,16 @@ export class ApiError extends Error {
   readonly status: number;
   readonly fields?: Record<string, string[]>;
   readonly retryAfterSec?: number;
+  readonly data?: unknown;
 
-  constructor(status: number, body: ApiErrorBody['error']) {
+  constructor(status: number, body: ApiErrorBody['error'], data?: unknown) {
     super(body.message);
     this.name = 'ApiError';
     this.status = status;
     this.code = body.code;
     this.fields = body.fields;
     this.retryAfterSec = body.retryAfterSec;
+    this.data = data;
   }
 
   toBody(): ApiErrorBody {

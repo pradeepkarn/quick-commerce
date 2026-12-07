@@ -39,6 +39,8 @@ Route::middleware(['customer.api.token:seller,required', ResolveMerchantContext:
         Route::get('products/read-photos', [PhotoReadController::class, 'status'])->name('products.read-photos.status');
         Route::post('products/read-photos', [PhotoReadController::class, 'read'])->middleware('throttle:20,1')->name('products.read-photos');
         Route::get('products/barcode/{code}', [SellerController::class, 'barcode'])->name('products.barcode');
+        Route::get('products/{id}', [SellerController::class, 'showProduct'])->whereNumber('id')->name('products.show');
+        Route::patch('products/{id}', [SellerController::class, 'updateProduct'])->whereNumber('id')->name('products.update');
         // The shared catalogue a store lists from (docs/prompts/catalogue-templates.md, T1)
         Route::get('catalogue', [SellerController::class, 'catalogue'])->name('catalogue.index');
         Route::post('listings', [SellerController::class, 'addListing'])->name('listings.store');

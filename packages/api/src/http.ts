@@ -33,12 +33,18 @@ export function httpTransport({ baseUrl, app = 'customer', timeoutMs = 15000 }: 
       const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
       if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
 
+      let fetchMethod = method;
+      if (isForm && method !== 'POST') {
+        (body as FormData).append('_method', method);
+        fetchMethod = 'POST';
+      }
+
       const controller = new AbortController();
       // Uploads (and the AI read behind Snap to add) take longer than a JSON call
       const timer = setTimeout(() => controller.abort(), isForm ? Math.max(timeoutMs, 90000) : timeoutMs);
       let res: Response;
       try {
-        res = await fetch(url, { method, headers, body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body), signal: controller.signal });
+        res = await fetch(url, { method: fetchMethod, headers, body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body), signal: controller.signal });
       } catch {
         throw new ApiError(0, { code: 'server_error', message: `Can't reach ${brand.name}. Check your internet and try again.` });
       } finally {
@@ -48,8 +54,8 @@ export function httpTransport({ baseUrl, app = 'customer', timeoutMs = 15000 }: 
       if (res.status === 204) return undefined;
       const json: unknown = await res.json().catch(() => undefined);
       if (!res.ok) {
-        const err = (json as ApiErrorBody | undefined)?.error;
-        throw new ApiError(res.status, err ?? { code: 'server_error', message: 'Something went wrong. Please try again.' });
+        const parsed = json as (ApiErrorBody & { data?: unknown }) | undefined;
+        throw new ApiError(res.status, parsed?.error ?? { code: 'server_error', message: 'Something went wrong. Please try again.' }, parsed?.data);
       }
       return json;
     },

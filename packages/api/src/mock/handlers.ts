@@ -495,7 +495,9 @@ export const handlers: MockHandlers = {
   'GET /seller/product-types': () => ({ data: [] }),
   'GET /seller/products': () => ({ data: [], nextCursor: null }),
   'POST /seller/products': () => fail('validation_failed', 'Mock only'),
-  'GET /seller/products/barcode/{code}': ({ params }) => ({ data: { barcode: params.code, listing: null, catalogProduct: null } }),
+  'GET /seller/products/{id}': () => fail('not_found', 'Product not found.'),
+  'PATCH /seller/products/{id}': () => fail('not_found', 'Product not found.'),
+  'GET /seller/products/barcode/{code}': ({ params }) => ({ data: { barcode: params.code, state: 'none', mine: false, listing: null, catalogProduct: null, missingDetails: [], rejectionReason: null } }),
   'GET /seller/catalogue': () => ({ data: [], nextCursor: null, facets: { brands: [], categories: [] } }),
   // The mock has no AI: Snap to add shows as off
   'GET /seller/products/read-photos': () => ({ data: { enabled: false, remainingToday: 0, maxPhotos: 4 } }),

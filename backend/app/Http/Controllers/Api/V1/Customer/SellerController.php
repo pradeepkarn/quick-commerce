@@ -6,8 +6,10 @@ use App\Catalog\Services\SellerCatalogService;
 use App\Http\Requests\Api\V1\SellerAddListingRequest;
 use App\Http\Requests\Api\V1\SellerCreateProductRequest;
 use App\Http\Requests\Api\V1\SellerUpdateListingRequest;
+use App\Http\Requests\Api\V1\SellerUpdateProductRequest;
 use App\Http\Resources\Api\V1\SellerListingResource;
 use App\Http\Resources\Api\V1\SellerOrderResource;
+use App\Http\Resources\Api\V1\SellerProductDetailResource;
 use App\Models\SellerProfile;
 use App\Orders\Exceptions\OrderTransitionException;
 use App\Orders\Services\SellerOrderService;
@@ -16,6 +18,7 @@ use App\Stores\Services\SellerStoreSelection;
 use App\Stores\Tenancy\MerchantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 
 class SellerController
 {
@@ -91,6 +94,20 @@ class SellerController
         $listing = $this->catalog->createProduct($this->seller($request), $request->validated());
 
         return (new SellerListingResource($listing))->response()->setStatusCode(201);
+    }
+
+    public function showProduct(Request $request, string $id): JsonResponse
+    {
+        return (new SellerProductDetailResource($this->catalog->showProduct($this->seller($request), (int) $id)))->response();
+    }
+
+    public function updateProduct(SellerUpdateProductRequest $request, string $id): JsonResponse
+    {
+        /** @var list<UploadedFile> $files */
+        $files = array_values(array_filter((array) $request->file('newImages'), fn ($f) => $f instanceof UploadedFile));
+        $product = $this->catalog->updateProduct($this->seller($request), (int) $id, $request->validated(), $files);
+
+        return (new SellerProductDetailResource($product))->response();
     }
 
     public function orders(Request $request): JsonResponse

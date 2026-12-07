@@ -27,6 +27,7 @@ use App\Stores\Services\SellerStoreSelection;
 use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Support\Collection;
@@ -88,18 +89,52 @@ class SellerCatalogService
         $store = $this->stores->require($seller->id);
         $barcode = trim($code);
 
-        $variant = ProductVariant::query()
+        $variants = ProductVariant::query()
             ->where('barcode', $barcode)
             ->with([
                 'product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
             ])
-            ->first();
+            ->orderByDesc('id')
+            ->get();
+
+        // Prefer active/pending variants over rejected ones so a new submission supersedes an old rejected entry.
+        $variant = $variants->first(
+            fn (ProductVariant $v) => $v->qc_status !== VariantQcStatus::Rejected && $v->product->qc_status !== ProductQcStatus::Rejected,
+        ) ?? $variants->first();
 
         if (! $variant) {
             return [
                 'barcode' => $barcode,
+                'state' => 'none',
+                'mine' => false,
                 'listing' => null,
                 'catalogProduct' => null,
+                'missingDetails' => [],
+                'rejectionReason' => null,
+            ];
+        }
+
+        $product = $variant->product;
+        $mine = $product->created_by === $seller->id;
+
+        if ($product->qc_status === ProductQcStatus::Rejected || $variant->qc_status === VariantQcStatus::Rejected) {
+            $state = 'rejected';
+        } elseif ($product->qc_status === ProductQcStatus::Approved && $variant->qc_status === VariantQcStatus::Approved) {
+            $state = 'approved';
+        } else {
+            $state = 'pending';
+        }
+
+        // Another seller treats a rejected barcode as new: the rejected entry stops holding the barcode.
+        if ($state === 'rejected' && ! $mine) {
+            return [
+                'barcode' => $barcode,
+                'state' => 'rejected',
+                'mine' => false,
+                'listing' => null,
+                'catalogProduct' => null,
+                'missingDetails' => [],
+                'rejectionReason' => null,
             ];
         }
 
@@ -112,7 +147,6 @@ class SellerCatalogService
             ])
             ->first();
 
-        $product = $variant->product;
         /** @var ProductImage|null $photo */
         $photo = $product->images->firstWhere('is_primary', true) ?? $product->images->first();
         $imgUrl = $photo?->url() ?? asset('catalog-placeholder.png');
@@ -120,16 +154,18 @@ class SellerCatalogService
 
         return [
             'barcode' => $barcode,
+            'state' => $state,
+            'mine' => $mine,
             'listing' => $listing ? (new SellerListingResource($listing))->resolve() : null,
-            'catalogProduct' => $product->qc_status === ProductQcStatus::Approved && $variant->qc_status === VariantQcStatus::Approved
-                ? [
-                    'productId' => (string) $product->id,
-                    'variantId' => (string) $variant->id,
-                    'title' => (string) $product->title,
-                    'variantLabel' => NetQuantityUnit::shopperLabel($variant->net_quantity ?? $product->net_quantity, $variant->net_quantity_unit ?? $product->net_quantity_unit) ?? '1 piece',
-                    'image' => ['url' => $imgUrl, 'thumbUrl' => $thumbUrl, 'alt' => (string) $product->title],
-                ]
-                : null,
+            'catalogProduct' => [
+                'productId' => (string) $product->id,
+                'variantId' => (string) $variant->id,
+                'title' => (string) $product->title,
+                'variantLabel' => NetQuantityUnit::shopperLabel($variant->net_quantity ?? $product->net_quantity, $variant->net_quantity_unit ?? $product->net_quantity_unit) ?? '1 piece',
+                'image' => ['url' => $imgUrl, 'thumbUrl' => $thumbUrl, 'alt' => (string) $product->title],
+            ],
+            'missingDetails' => $mine ? array_values($product->missingDeclarations()) : [],
+            'rejectionReason' => $mine && $state === 'rejected' ? ($product->qc_notes ?: $variant->qc_notes) : null,
         ];
     }
 
@@ -369,8 +405,10 @@ class SellerCatalogService
 
         $store = $this->stores->require($seller->id);
         $variant = ProductVariant::query()->with('product')->find((int) $data['variantId']);
-        if (! $variant || $variant->qc_status !== VariantQcStatus::Approved || $variant->product->qc_status !== ProductQcStatus::Approved) {
-            $this->invalid('variantId', 'This product is not available to list yet.');
+        $listableVariant = $variant !== null && in_array($variant->qc_status, [VariantQcStatus::Approved, VariantQcStatus::QcPending], true);
+        $listableProduct = $variant !== null && in_array($variant->product->qc_status, [ProductQcStatus::Approved, ProductQcStatus::QcPending], true);
+        if (! $listableVariant || ! $listableProduct) {
+            $this->invalid('variantId', 'This product is not available to list.');
         }
 
         $alreadyListed = Listing::query()->where('store_id', $store->id)->where('product_variant_id', $variant->id)->exists();
@@ -421,9 +459,14 @@ class SellerCatalogService
             ], 422));
         }
 
-        // One barcode, one catalogue variant: an existing one is listed through the barcode lookup instead
+        // One barcode, one active/pending catalogue variant; rejected entries do not block new submissions
         $barcode = trim((string) ($data['barcode'] ?? '')) ?: null;
-        if ($barcode !== null && ProductVariant::query()->where('barcode', $barcode)->exists()) {
+        $barcodeInUse = $barcode !== null && ProductVariant::query()
+            ->where('barcode', $barcode)
+            ->where('qc_status', '!=', VariantQcStatus::Rejected)
+            ->whereHas('product', fn (Builder $p) => $p->where('qc_status', '!=', ProductQcStatus::Rejected))
+            ->exists();
+        if ($barcodeInUse) {
             throw new HttpResponseException(response()->json([
                 'error' => [
                     'code' => 'validation_failed',
@@ -450,11 +493,23 @@ class SellerCatalogService
         }
 
         $vertical = Vertical::query()->findOrFail((int) $data['verticalId']);
+        $genericName = trim((string) ($data['genericName'] ?? '')) ?: $vertical->name;
         $unit = NetQuantityUnit::from((string) $data['netQuantityUnit']);
         $qty = (float) $data['netQuantity'];
         $packLabel = NetQuantityUnit::shopperLabel($qty, $unit) ?? ($qty.' '.$unit->value);
 
-        $listing = DB::transaction(function () use ($data, $seller, $vertical, $unit, $qty, $packLabel, $mrp, $price, $barcode, $photoRead): Listing {
+        $listing = DB::transaction(function () use ($data, $seller, $vertical, $genericName, $unit, $qty, $packLabel, $mrp, $price, $barcode, $photoRead): Listing {
+            // Release the barcode from any previously rejected variant so the DB unique index allows a fresh submission.
+            if ($barcode !== null) {
+                ProductVariant::query()
+                    ->where('barcode', $barcode)
+                    ->where(function (Builder $q): void {
+                        $q->where('qc_status', VariantQcStatus::Rejected)
+                            ->orWhereHas('product', fn (Builder $p) => $p->where('qc_status', ProductQcStatus::Rejected));
+                    })
+                    ->update(['barcode' => null]);
+            }
+
             $brandName = trim((string) ($data['brandName'] ?? '')) ?: ($seller->store_name ?: brand_name().' Fresh');
             // A new brand waits for admin review like any other brand request
             $brand = Brand::query()->firstOrCreate(
@@ -475,6 +530,7 @@ class SellerCatalogService
                 'vertical_id' => $vertical->id,
                 'brand_id' => $brand->id,
                 'title' => $title,
+                'generic_name' => $genericName,
                 'slug' => $slug,
                 'description' => trim((string) ($data['description'] ?? '')) ?: $title,
                 'highlights' => [$packLabel, $vertical->name],
@@ -536,5 +592,176 @@ class SellerCatalogService
         $this->buyBox->refresh($listing->variant->product);
 
         return $listing;
+    }
+
+    public function showProduct(SellerProfile $seller, int $productId): Product
+    {
+        $product = Product::query()
+            ->with(['brand', 'vertical', 'images'])
+            ->find($productId);
+
+        if (! $product) {
+            throw new HttpResponseException(response()->json([
+                'error' => ['code' => 'not_found', 'message' => 'Product not found.'],
+            ], 404));
+        }
+
+        if ($product->created_by !== $seller->id) {
+            throw new HttpResponseException(response()->json([
+                'error' => ['code' => 'forbidden', 'message' => 'Only the merchant who submitted this product can edit its shared details.'],
+            ], 403));
+        }
+
+        return $product;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<UploadedFile>  $newImages
+     */
+    public function updateProduct(SellerProfile $seller, int $productId, array $data, array $newImages = []): Product
+    {
+        $product = $this->showProduct($seller, $productId);
+
+        $photoRead = null;
+        $photoReadId = $data['photoReadId'] ?? null;
+        if (is_string($photoReadId) && $photoReadId !== '') {
+            $photoRead = app(PackReadService::class)->unusedRead($seller, (int) $photoReadId);
+            if ($photoRead === null) {
+                $this->invalid('photoReadId', 'Those photos are no longer available. Take them again.');
+            }
+        }
+
+        DB::transaction(function () use ($seller, $product, $data, $newImages, $photoRead): void {
+            $isApproved = $product->qc_status === ProductQcStatus::Approved;
+            $hasPhotoChanges = false;
+
+            $removeIds = array_values(array_filter(array_map('intval', (array) ($data['removeImageIds'] ?? []))));
+            if ($removeIds !== []) {
+                $toRemove = ProductImage::query()->where('product_id', $product->id)->whereIn('id', $removeIds)->get();
+                foreach ($toRemove as $image) {
+                    $hasPhotoChanges = true;
+                    if ($isApproved) {
+                        $image->update(['status' => ProductImageStatus::PendingRemove]);
+                    } else {
+                        $wasPrimary = $image->is_primary;
+                        $image->delete();
+                        if ($wasPrimary) {
+                            $product->images()->where('status', ProductImageStatus::Live)->first()?->update(['is_primary' => true]);
+                        }
+                    }
+                }
+            }
+
+            if ($newImages !== []) {
+                $hasPrimary = $product->images()->where('status', ProductImageStatus::Live)->where('is_primary', true)->exists();
+                $nextSort = ((int) $product->images()->max('sort_order')) + 1;
+                foreach ($newImages as $i => $file) {
+                    $path = $file->store('product-images', 'public');
+                    if ($path === false) {
+                        continue;
+                    }
+                    $hasPhotoChanges = true;
+                    ProductImage::query()->create([
+                        'product_id' => $product->id,
+                        'path' => $path,
+                        'sort_order' => $nextSort + $i,
+                        'is_primary' => ! $isApproved && ! $hasPrimary && $i === 0,
+                        'status' => $isApproved ? ProductImageStatus::PendingAdd : ProductImageStatus::Live,
+                    ]);
+                }
+            }
+
+            if ($photoRead !== null) {
+                $hasPhotoChanges = true;
+                app(PackReadService::class)->attach(
+                    $photoRead,
+                    $product,
+                    $isApproved ? ProductImageStatus::PendingAdd : ProductImageStatus::Live,
+                );
+            }
+
+            $fields = [];
+            if (array_key_exists('title', $data)) {
+                $fields['title'] = trim((string) $data['title']);
+            }
+            if (array_key_exists('genericName', $data)) {
+                $generic = trim((string) ($data['genericName'] ?? ''));
+                $fields['generic_name'] = $generic !== '' ? $generic : $product->vertical->name;
+            }
+            if (array_key_exists('description', $data)) {
+                $desc = trim((string) ($data['description'] ?? ''));
+                if ($desc !== '') {
+                    $fields['description'] = $desc;
+                }
+            }
+            if (array_key_exists('brandName', $data)) {
+                $brandName = trim((string) ($data['brandName'] ?? ''));
+                if ($brandName !== '') {
+                    $brand = Brand::query()->firstOrCreate(
+                        ['slug' => Str::slug($brandName)],
+                        ['name' => $brandName, 'status' => BrandStatus::Pending, 'requested_by' => $seller->id],
+                    );
+                    $fields['brand_id'] = $brand->id;
+                }
+            }
+            if (array_key_exists('netQuantity', $data)) {
+                $fields['net_quantity'] = (float) $data['netQuantity'];
+            }
+            if (array_key_exists('netQuantityUnit', $data)) {
+                $fields['net_quantity_unit'] = (string) $data['netQuantityUnit'];
+            }
+
+            if ($isApproved) {
+                $pending = [
+                    ...(array) $product->pending_changes,
+                    ...array_intersect_key($fields, array_flip(Product::PENDING_CHANGE_FIELDS)),
+                ];
+                if ($fields !== [] || $hasPhotoChanges) {
+                    $product->update([
+                        'pending_changes' => $pending !== [] ? $pending : $product->pending_changes,
+                        'edit_pending' => true,
+                        'edit_rejected_reason' => null,
+                    ]);
+                }
+            } else {
+                $updates = $fields;
+                if (array_key_exists('net_quantity_unit', $updates)) {
+                    $updates['net_quantity_unit'] = NetQuantityUnit::from((string) $updates['net_quantity_unit']);
+                }
+                if (array_key_exists('foodMark', $data)) {
+                    $foodMarkVal = $data['foodMark'];
+                    $updates['food_mark'] = is_string($foodMarkVal) && $foodMarkVal !== '' ? FoodMark::from($foodMarkVal) : null;
+                }
+                if ($product->qc_status === ProductQcStatus::Rejected || ! empty($data['resubmit'])) {
+                    $updates['qc_status'] = ProductQcStatus::QcPending;
+                    $updates['qc_notes'] = null;
+                    $product->variants()
+                        ->where('qc_status', VariantQcStatus::Rejected)
+                        ->update(['qc_status' => VariantQcStatus::QcPending, 'qc_notes' => null]);
+                }
+
+                if ($updates !== []) {
+                    $product->update($updates);
+                }
+
+                if (array_key_exists('net_quantity', $fields) || array_key_exists('net_quantity_unit', $fields)) {
+                    $qty = (float) ($fields['net_quantity'] ?? $product->net_quantity ?? 1);
+                    $unit = NetQuantityUnit::from((string) ($fields['net_quantity_unit'] ?? $product->net_quantity_unit->value));
+                    $packLabel = NetQuantityUnit::shopperLabel($qty, $unit) ?? ($qty.' '.$unit->value);
+                    $attrs = ['pack_size' => $packLabel];
+                    $product->variants()->limit(1)->update([
+                        'net_quantity' => $qty,
+                        'net_quantity_unit' => $unit->value,
+                        'variant_attributes' => $attrs,
+                        'variant_key' => VariantKeyNormalizer::normalize($attrs),
+                    ]);
+                }
+            }
+
+            $product->flagNeedsUpdate();
+        });
+
+        return $product->fresh(['brand', 'vertical', 'images']) ?? $product;
     }
 }

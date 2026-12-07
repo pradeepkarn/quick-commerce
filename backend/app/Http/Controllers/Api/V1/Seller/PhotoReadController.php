@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Seller;
 use App\Catalog\Models\PackRead;
 use App\Catalog\PhotoRead\PackReadFailed;
 use App\Catalog\PhotoRead\PackReadService;
+use App\Catalog\Services\SellerCatalogService;
 use App\Http\Requests\Api\V1\SellerReadPhotosRequest;
 use App\Models\SellerProfile;
 use App\Models\User;
@@ -16,7 +17,10 @@ use Illuminate\Http\UploadedFile;
 /** Snap to add: the seller photographs a pack and the form fills itself (docs/prompts/catalogue-templates.md, T6). */
 class PhotoReadController
 {
-    public function __construct(private readonly PackReadService $reads) {}
+    public function __construct(
+        private readonly PackReadService $reads,
+        private readonly SellerCatalogService $catalog,
+    ) {}
 
     public function status(Request $request): JsonResponse
     {
@@ -31,10 +35,21 @@ class PhotoReadController
 
     public function read(SellerReadPhotosRequest $request): JsonResponse
     {
+        $seller = $this->seller($request);
+        $barcode = trim((string) $request->input('barcode', ''));
+        if ($barcode !== '') {
+            $match = $this->catalog->barcode($seller, $barcode);
+            if ($match['state'] !== 'none' && ! ($match['state'] === 'rejected' && ! $match['mine'])) {
+                return response()->json([
+                    'error' => ['code' => 'barcode_exists', 'message' => 'This barcode is already in the catalogue.'],
+                    'data' => $match,
+                ], 409);
+            }
+        }
+
         if (! $this->reads->enabled()) {
             return $this->error('photo_read_off', 'Reading photos is switched off. Fill the form yourself.', 503);
         }
-        $seller = $this->seller($request);
         if ($this->reads->remainingToday($seller) < 1) {
             return $this->error('photo_read_limit', 'You have used today\'s photo reads. Fill the form yourself, or try again tomorrow.', 429);
         }

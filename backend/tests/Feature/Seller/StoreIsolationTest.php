@@ -125,10 +125,14 @@ test('a product added in the app waits for QC, has no made-up declaration and st
         ->and(Brand::query()->where('slug', 'village-dairy-co')->value('status'))->toBe(BrandStatus::Pending)
         ->and(SellerProductDeclaration::withoutGlobalScope(MerchantScope::class)->where('product_id', $product->id)->count())->toBe(0);
 
-    // Off sale for customers, and another merchant's barcode lookup doesn't reveal the pending submission
+    // Off sale for customers, and another merchant's barcode lookup shows minimal pending state with no private details
     $this->flushHeaders();
     $this->withHeaders(['X-Store-Id' => $this->a->id, 'X-Device-Id' => 'dev-1'])->getJson("/api/v1/customer/products/{$product->id}")->assertNotFound();
     $this->withToken(staffToken($this->m2->user))->withHeader('X-Store-Id', $this->c->id)
         ->getJson('/api/v1/seller/products/barcode/8909990000011')->assertOk()
-        ->assertJsonPath('data.catalogProduct', null)->assertJsonPath('data.listing', null);
+        ->assertJsonPath('data.state', 'pending')
+        ->assertJsonPath('data.mine', false)
+        ->assertJsonPath('data.listing', null)
+        ->assertJsonPath('data.missingDetails', [])
+        ->assertJsonPath('data.rejectionReason', null);
 });

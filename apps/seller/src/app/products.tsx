@@ -176,14 +176,15 @@ export default function Products() {
                 <Text variant="caption" tone="muted">
                   {item.variantLabel} · Stock: {item.stock}
                 </Text>
-                <View className="mt-1 flex-row items-center gap-2">
+                <View className="mt-1 flex-row flex-wrap items-center gap-2">
                   <Text variant="label" tone="primary">
                     {formatPaise(item.price)}
                   </Text>
                   <Badge label={item.status} tone={item.status === 'active' ? 'success' : 'warning'} />
                   {item.qcStatus !== 'approved' ? (
-                    <Badge label={item.qcStatus === 'rejected' ? 'QC rejected' : 'Waiting for QC'} tone={item.qcStatus === 'rejected' ? 'danger' : 'warning'} />
+                    <Badge label={item.qcStatus === 'rejected' ? 'Rejected' : 'Waiting for QC'} tone={item.qcStatus === 'rejected' ? 'danger' : 'warning'} />
                   ) : null}
+                  {item.canEdit && (item.missingDetails?.length ?? 0) > 0 ? <Badge label="Needs details" tone="warning" /> : null}
                   {item.needsDeclaration ? <Badge label="Needs declaration" tone="warning" /> : null}
                 </View>
               </View>
@@ -233,6 +234,17 @@ export default function Products() {
               disabled={update.isPending}
               onPress={() => saveEdit(editing?.status === 'paused' ? 'active' : 'paused')}
             />
+            {editing?.canEdit ? (
+              <Button
+                title={editing.qcStatus === 'rejected' ? 'Fix & Resubmit Product' : 'Fix Product Details'}
+                look="outline"
+                onPress={() => {
+                  const productId = editing.productId;
+                  setEditing(null);
+                  router.push({ pathname: '/product/[id]', params: { id: productId } });
+                }}
+              />
+            ) : null}
             <Button title="Cancel" look="ghost" onPress={() => setEditing(null)} />
           </View>
         </View>

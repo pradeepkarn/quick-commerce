@@ -12,6 +12,7 @@ class SellerReadPhotosRequest extends ApiFormRequest
         return [
             'photos' => ['required', 'array', 'min:1', "max:{$max}"],
             'photos.*' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'barcode' => ['nullable', 'string', 'max:32'],
         ];
     }
 

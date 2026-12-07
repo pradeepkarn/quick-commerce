@@ -164,7 +164,7 @@ test('seller tokens list their own stores and advance orders in the selected sto
     $pendingVariant = ProductVariant::factory()->qcPending()->create(['product_id' => $bobProduct->id, 'barcode' => '1234567890123']);
     Listing::factory()->create(['seller_profile_id' => $bob->id, 'product_variant_id' => $pendingVariant->id]);
     $this->getJson('/api/v1/seller/products/barcode/1234567890123')->assertOk()
-        ->assertJsonPath('data.catalogProduct', null)->assertJsonPath('data.listing', null);
+        ->assertJsonPath('data.state', 'pending')->assertJsonPath('data.mine', false)->assertJsonPath('data.listing', null);
 });
 
 test('admin store views span merchants and only the new permission can change fees', function () {

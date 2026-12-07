@@ -10,6 +10,7 @@ class SellerCreateProductRequest extends ApiFormRequest
         return [
             'verticalId' => ['required', 'integer', 'exists:verticals,id'],
             'title' => ['required', 'string', 'min:2', 'max:180'],
+            'genericName' => ['nullable', 'string', 'min:2', 'max:120'],
             'brandName' => ['nullable', 'string', 'max:100'],
             'foodMark' => ['nullable', 'in:veg,non_veg,egg'],
             'barcode' => ['nullable', 'string', 'max:32'],

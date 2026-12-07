@@ -7,9 +7,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@sprynt/api';
 import { colors } from '@sprynt/brand';
-import type { CreateSellerProductRequest, SellerPackField, SellerPackRead, SellerProductType } from '@sprynt/types';
+import type { CreateSellerProductRequest, SellerBarcodeLookupResponse, SellerPackField, SellerPackRead, SellerProductType } from '@sprynt/types';
 import { Button, cn, Text } from '@sprynt/ui';
 
+import { BarcodeMatchCard } from '@/components/BarcodeMatchCard';
 import { BarcodeScanButton } from '@/components/BarcodeScanButton';
 import { SnapToAdd } from '@/components/SnapToAdd';
 import { api } from '@/lib/api';
@@ -17,7 +18,7 @@ import { useKeyboardLift, type ScrollViewRef } from '@/lib/keyboard';
 
 /** How a field got its value from the photos: read clearly, or unclear so the seller must check it. */
 type FromPhoto = 'sure' | 'check';
-type PhotoField = 'title' | 'brandName' | 'foodMark' | 'barcode' | 'pack' | 'mrp' | 'type' | 'description';
+type PhotoField = 'title' | 'genericName' | 'brandName' | 'foodMark' | 'barcode' | 'pack' | 'mrp' | 'type' | 'description';
 
 /** Under each field the photos filled. */
 function PhotoTag({ state }: { state?: FromPhoto }) {
@@ -74,6 +75,8 @@ export default function CreateProduct() {
   const [typeSearch, setTypeSearch] = useState('');
   const [selectedType, setSelectedType] = useState<SellerProductType | null>(null);
   const [title, setTitle] = useState('');
+  const [genericName, setGenericName] = useState('');
+  const [genericNameEdited, setGenericNameEdited] = useState(false);
   const [brandName, setBrandName] = useState('');
   const [foodMark, setFoodMark] = useState<Mark>('veg');
   const [barcode, setBarcode] = useState(initialBarcode ?? '');
@@ -87,6 +90,24 @@ export default function CreateProduct() {
   // Snap to add: the read whose photos become the product's photos, and which fields it filled
   const [read, setRead] = useState<SellerPackRead | null>(null);
   const [fromPhoto, setFromPhoto] = useState<Partial<Record<PhotoField, FromPhoto>>>({});
+  const [barcodeMatch, setBarcodeMatch] = useState<SellerBarcodeLookupResponse | null>(null);
+
+  const checkBarcode = async (code: string) => {
+    const clean = code.trim();
+    if (!clean) return;
+    setBarcode(clean);
+    setError(null);
+    try {
+      const res = (await api.request('GET /seller/products/barcode/{code}', { params: { code: clean } })).data;
+      if (res.state !== 'none' && !(res.state === 'rejected' && !res.mine)) {
+        setBarcodeMatch(res);
+      } else {
+        setBarcodeMatch(null);
+      }
+    } catch {
+      // If lookup fails, let the seller continue with the form.
+    }
+  };
 
   const types = useQuery({
     queryKey: ['seller-product-types'],
@@ -113,8 +134,13 @@ export default function CreateProduct() {
       setSelectedType(type);
       setFoodMark(type.requiresFssai ? 'veg' : null);
       marks.type = f.productTypeId.sure ? 'sure' : 'check';
+      if (!genericNameEdited && !f.genericName.value) setGenericName(type.name);
     }
     take('title', f.name, setTitle);
+    take('genericName', f.genericName, (v) => {
+      setGenericName(v);
+      setGenericNameEdited(true);
+    });
     take('brandName', f.brand, setBrandName);
     take('foodMark', f.foodMark, setFoodMark);
     // A scanned barcode always wins over one read off a photo
@@ -139,6 +165,9 @@ export default function CreateProduct() {
     setFromPhoto(marks);
     setRead(r);
     setError(null);
+    if (!initialBarcode && f.barcode.value) {
+      void checkBarcode(f.barcode.value);
+    }
   };
 
   const declarationFromPack = read
@@ -206,6 +235,7 @@ export default function CreateProduct() {
     create.mutate({
       verticalId: selectedType.id,
       title: title.trim(),
+      genericName: genericName.trim() || undefined,
       brandName: brandName.trim() || undefined,
       foodMark,
       barcode: barcode.trim() || undefined,
@@ -238,7 +268,29 @@ export default function CreateProduct() {
       </View>
 
       <ScrollView {...keypad.scrollProps} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 + keypad.pad }}>
-        {step === 1 ? (
+        {barcodeMatch ? (
+          <View className="gap-3 rounded-xl border border-surface-line bg-surface p-4">
+            <Text variant="caption" tone="muted">
+              Barcode: {barcodeMatch.barcode}
+            </Text>
+            <BarcodeMatchCard
+              match={barcodeMatch}
+              onListingChange={(listing) => {
+                setBarcodeMatch({ ...barcodeMatch, listing });
+                void qc.invalidateQueries({ queryKey: ['seller-products'] });
+                void qc.invalidateQueries({ queryKey: ['seller-dashboard'] });
+              }}
+            />
+            <Button
+              title="Use a different barcode"
+              look="outline"
+              onPress={() => {
+                setBarcodeMatch(null);
+                setBarcode('');
+              }}
+            />
+          </View>
+        ) : step === 1 ? (
           <>
             {read ? (
               <View className="gap-2 rounded-xl border border-surface-line bg-surface p-3">
@@ -264,7 +316,14 @@ export default function CreateProduct() {
                 </Text>
               </View>
             ) : photoRead.data?.enabled ? (
-              <SnapToAdd maxPhotos={photoRead.data.maxPhotos} remainingToday={photoRead.data.remainingToday} onRead={applyRead} />
+              <SnapToAdd
+                maxPhotos={photoRead.data.maxPhotos}
+                remainingToday={photoRead.data.remainingToday}
+                barcode={barcode}
+                onBarcodeScanned={(code) => void checkBarcode(code)}
+                onBarcodeMatch={(match) => setBarcodeMatch(match)}
+                onRead={applyRead}
+              />
             ) : null}
 
             <View className="gap-1.5">
@@ -277,6 +336,21 @@ export default function CreateProduct() {
                 className={cn('h-12 rounded-lg border bg-surface px-3 text-base text-ink', photoBorder(fromPhoto.title))}
               />
               <PhotoTag state={fromPhoto.title} />
+            </View>
+
+            <View className="gap-1.5">
+              <Text variant="label">Generic Name</Text>
+              <TextInput
+                value={genericName}
+                onChangeText={(v) => {
+                  setGenericName(v);
+                  setGenericNameEdited(v.trim() !== '');
+                }}
+                placeholder="e.g. Biscuits"
+                placeholderTextColor={colors.ink.faint}
+                className={cn('h-12 rounded-lg border bg-surface px-3 text-base text-ink', photoBorder(fromPhoto.genericName))}
+              />
+              <PhotoTag state={fromPhoto.genericName} />
             </View>
 
             <View className="gap-2">
@@ -301,6 +375,10 @@ export default function CreateProduct() {
                         onPress={() => {
                           setSelectedType(t);
                           setFoodMark(t.requiresFssai ? 'veg' : null);
+                          if (!genericNameEdited || genericName.trim() === '' || genericName === selectedType?.name) {
+                            setGenericName(t.name);
+                            setGenericNameEdited(false);
+                          }
                         }}
                         className={cn(
                           'rounded-full border px-3 py-1.5',
@@ -481,8 +559,8 @@ export default function CreateProduct() {
                 />
                 <BarcodeScanButton
                   onScanned={(code) => {
-                    setBarcode(code);
                     setFromPhoto((m) => ({ ...m, barcode: undefined }));
+                    void checkBarcode(code);
                   }}
                 />
               </View>

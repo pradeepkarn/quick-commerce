@@ -15,6 +15,7 @@ final class PackFields
     public const FIELDS = [
         'brand' => 'Brand name as printed, e.g. "Amul".',
         'name' => 'Product name as printed on the front, brand included when it is part of the name, without the pack size, e.g. "Amul Gold Full Cream Milk".',
+        'genericName' => 'Common or generic name of the commodity as printed, e.g. "Biscuits".',
         'netQuantity' => 'Net quantity number only, e.g. "500" for "Net Qty 500 g".',
         'netQuantityUnit' => 'Unit of the net quantity: one of g, kg, ml, l, count, pack.',
         'mrp' => 'Printed MRP in rupees, number only, e.g. "20.00" for "MRP ₹20.00 (incl. of all taxes)".',
@@ -42,7 +43,7 @@ final class PackFields
     ];
 
     private const MAX_LENGTH = [
-        'brand' => 100, 'name' => 180, 'ingredients' => 1000, 'allergens' => 300, 'manufacturerName' => 150,
+        'brand' => 100, 'name' => 180, 'genericName' => 120, 'ingredients' => 1000, 'allergens' => 300, 'manufacturerName' => 150,
         'manufacturerAddress' => 500, 'packerName' => 150, 'packerAddress' => 500, 'shelfLife' => 150,
     ];
 

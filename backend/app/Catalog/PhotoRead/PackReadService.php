@@ -135,9 +135,10 @@ class PackReadService
     }
 
     /** The photos become the product's photos (the seller took them); the read remembers the product. */
-    public function attach(PackRead $read, Product $product): void
+    public function attach(PackRead $read, Product $product, ProductImageStatus $status = ProductImageStatus::Live): void
     {
         $disk = Storage::disk('public');
+        $hasPrimary = $product->images()->where('status', ProductImageStatus::Live)->where('is_primary', true)->exists();
         foreach ($read->photo_paths ?? [] as $i => $from) {
             if (! $disk->exists($from)) {
                 continue;
@@ -148,8 +149,8 @@ class PackReadService
                 'product_id' => $product->id,
                 'sort_order' => $i + 1,
                 'path' => $to,
-                'is_primary' => $i === 0,
-                'status' => ProductImageStatus::Live,
+                'is_primary' => $status === ProductImageStatus::Live && ! $hasPrimary && $i === 0,
+                'status' => $status,
             ]);
         }
         $read->update(['product_id' => $product->id]);

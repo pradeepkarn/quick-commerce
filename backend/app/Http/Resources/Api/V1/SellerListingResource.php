@@ -7,6 +7,7 @@ use App\Enums\NetQuantityUnit;
 use App\Enums\ProductQcStatus;
 use App\Models\Listing;
 use App\Models\ProductImage;
+use App\Stores\Tenancy\MerchantContext;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -18,6 +19,8 @@ class SellerListingResource extends JsonResource
     {
         $variant = $this->variant;
         $product = $variant->product;
+        $merchantId = MerchantContext::access($request)?->merchant->id ?? $this->seller_profile_id;
+        $isCreator = $product->created_by === $merchantId;
         /** @var ProductImage|null $photo */
         $photo = $product->images->firstWhere('is_primary', true) ?? $product->images->first();
         $imgUrl = $photo?->url() ?? asset('catalog-placeholder.png');
@@ -42,6 +45,8 @@ class SellerListingResource extends JsonResource
             'qcStatus' => $product->qc_status === ProductQcStatus::Approved ? $variant->qc_status->value : $product->qc_status->value,
             // While declarations are enforced, the merchant declares origin and licences (on the web) before it sells
             'needsDeclaration' => ! $this->resource->meetsDeclarationRule(),
+            'canEdit' => $isCreator,
+            'missingDetails' => $isCreator ? array_values($product->missingDeclarations()) : [],
         ];
     }
 }

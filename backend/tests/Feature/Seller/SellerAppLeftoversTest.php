@@ -55,11 +55,17 @@ test('staff list an approved catalogue product in their store at their own price
         ->assertForbidden();
 });
 
-test('a product still waiting for QC cannot be listed by another merchant', function () {
+test('a product still waiting for QC can be listed by another merchant while a rejected one cannot', function () {
     $this->product->update(['qc_status' => ProductQcStatus::QcPending]);
 
     $this->withToken($this->owner)->postJson('/api/v1/seller/listings', ['variantId' => (string) $this->variant->id, 'mrp' => 6000, 'price' => 5800, 'stock' => 3])
-        ->assertUnprocessable()->assertJsonPath('error.fields.variantId.0', 'This product is not available to list yet.');
+        ->assertCreated()
+        ->assertJsonPath('data.qcStatus', 'qc_pending');
+
+    $this->product->update(['qc_status' => ProductQcStatus::Rejected]);
+
+    $this->withToken($this->owner)->postJson('/api/v1/seller/listings', ['variantId' => (string) $this->variant->id, 'mrp' => 6000, 'price' => 5800, 'stock' => 3])
+        ->assertUnprocessable()->assertJsonPath('error.fields.variantId.0', 'This product is not available to list.');
 });
 
 test('onboarding says where the account stands', function () {

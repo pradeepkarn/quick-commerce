@@ -9,9 +9,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isApiError } from '@sprynt/api';
 import { colors } from '@sprynt/brand';
 import type { SellerBarcodeLookupResponse } from '@sprynt/types';
-import { Button, formatPaise, Text } from '@sprynt/ui';
+import { Button, Text } from '@sprynt/ui';
 
-import { AddToStoreForm } from '@/components/AddToStoreForm';
+import { BarcodeMatchCard } from '@/components/BarcodeMatchCard';
 import { api } from '@/lib/api';
 import { useKeyboardLift, type ScrollViewRef } from '@/lib/keyboard';
 
@@ -24,7 +24,6 @@ export default function ScanBarcode() {
   const [scanned, setScanned] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<SellerBarcodeLookupResponse | null>(null);
-  const [stockInput, setStockInput] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const lookup = async (code: string) => {
@@ -36,32 +35,8 @@ export default function ScanBarcode() {
     try {
       const res = (await api.request('GET /seller/products/barcode/{code}', { params: { code: clean } })).data;
       setResult(res);
-      if (res.listing) setStockInput(String(res.listing.stock));
     } catch (e) {
       setError(isApiError(e) ? e.message : 'Barcode lookup failed.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const updateStock = async () => {
-    if (!result?.listing) return;
-    const next = Number.parseInt(stockInput, 10);
-    if (!Number.isFinite(next) || next < 0) {
-      setError('Enter a valid stock quantity.');
-      return;
-    }
-    setLoading(true);
-    try {
-      const updated = (await api.request('PATCH /seller/listings/{id}', {
-        params: { id: result.listing.listingId },
-        body: { stock: next },
-      })).data;
-      setResult({ ...result, listing: updated });
-      void qc.invalidateQueries({ queryKey: ['seller-products'] });
-      void qc.invalidateQueries({ queryKey: ['seller-dashboard'] });
-    } catch (e) {
-      setError(isApiError(e) ? e.message : 'Could not update stock.');
     } finally {
       setLoading(false);
     }
@@ -127,40 +102,7 @@ export default function ScanBarcode() {
             <Text variant="caption" tone="muted">
               Barcode: {result.barcode}
             </Text>
-            {result.listing ? (
-              <>
-                <Text variant="heading">{result.listing.title}</Text>
-                <Text tone="muted">
-                  {result.listing.variantLabel} · {formatPaise(result.listing.price)}
-                </Text>
-                {result.listing.needsDeclaration ? (
-                  <Text variant="caption" tone="warning">
-                    Not on sale yet: add the product declaration (origin and licences) on the website.
-                  </Text>
-                ) : null}
-                <View className="flex-row items-center gap-2">
-                  <TextInput
-                    value={stockInput}
-                    onChangeText={setStockInput}
-                    keyboardType="number-pad"
-                    className="h-11 flex-1 rounded-lg border border-surface-line px-3 text-base text-ink"
-                  />
-                  <Button title="Update Stock" onPress={updateStock} />
-                </View>
-              </>
-            ) : result.catalogProduct ? (
-              <>
-                <Text variant="heading">{result.catalogProduct.title}</Text>
-                <Text tone="muted">{result.catalogProduct.variantLabel} · in the catalogue, not in your store yet. Set your price and stock to add it.</Text>
-                <AddToStoreForm
-                  variantId={result.catalogProduct.variantId}
-                  onAdded={(listing) => {
-                    setResult({ ...result, listing });
-                    setStockInput(String(listing.stock));
-                  }}
-                />
-              </>
-            ) : (
+            {result.state === 'none' || (result.state === 'rejected' && !result.mine) ? (
               <View className="gap-2">
                 <Text>No product matched barcode {result.barcode}.</Text>
                 <Button title="Search the catalogue by name" look="outline" onPress={() => router.push('/catalogue')} />
@@ -170,6 +112,15 @@ export default function ScanBarcode() {
                   onPress={() => router.push({ pathname: '/create', params: { barcode: result.barcode } })}
                 />
               </View>
+            ) : (
+              <BarcodeMatchCard
+                match={result}
+                onListingChange={(listing) => {
+                  setResult({ ...result, listing });
+                  void qc.invalidateQueries({ queryKey: ['seller-products'] });
+                  void qc.invalidateQueries({ queryKey: ['seller-dashboard'] });
+                }}
+              />
             )}
             <Button title="Scan Another" look="outline" onPress={reset} />
           </View>

@@ -42,6 +42,7 @@ import type {
   SellerPackRead,
   SellerPhotoReadStatus,
   SellerPayouts,
+  SellerProductDetail,
   SellerProductFilter,
   SellerProductType,
   SellerRider,
@@ -49,6 +50,7 @@ import type {
   SellerStore,
   ReadPackPhotosForm,
   UpdateSellerListingRequest,
+  UpdateSellerProductRequest,
 } from './seller';
 
 type Auth = 'none' | 'optional' | 'required';
@@ -146,6 +148,8 @@ export interface CustomerEndpoints {
   'GET /seller/product-types': Endpoint<None, None, None, Ok<SellerProductType[]>, 'required', false>;
   'GET /seller/products': Endpoint<None, { q?: string; filter?: SellerProductFilter; cursor?: string }, None, Page<SellerListingItem>, 'required', false>;
   'POST /seller/products': Endpoint<None, None, CreateSellerProductRequest, Ok<SellerListingItem>, 'required', false>;
+  'GET /seller/products/{id}': Endpoint<{ id: Id }, None, None, Ok<SellerProductDetail>, 'required', false>;
+  'PATCH /seller/products/{id}': Endpoint<{ id: Id }, None, UpdateSellerProductRequest | FormData, Ok<SellerProductDetail>, 'required', false>;
   'GET /seller/products/read-photos': Endpoint<None, None, None, Ok<SellerPhotoReadStatus>, 'required', false>;
   'POST /seller/products/read-photos': Endpoint<None, None, ReadPackPhotosForm, Ok<SellerPackRead>, 'required', false>;
   'GET /seller/products/barcode/{code}': Endpoint<{ code: string }, None, None, Ok<SellerBarcodeLookupResponse>, 'required', false>;

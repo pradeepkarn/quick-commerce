@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation } from '@tanstack/react-query';
+import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
@@ -8,9 +9,10 @@ import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 
 import { isApiError } from '@sprynt/api';
 import { colors } from '@sprynt/brand';
-import type { SellerPackRead } from '@sprynt/types';
+import type { SellerBarcodeLookupResponse, SellerPackRead } from '@sprynt/types';
 import { Button, Text } from '@sprynt/ui';
 
+import { BarcodeScanButton } from '@/components/BarcodeScanButton';
 import { api } from '@/lib/api';
 
 /** Photos go up at about this size: enough for small print on the back label, small enough to send fast. */
@@ -32,16 +34,23 @@ async function shrink(asset: ImagePicker.ImagePickerAsset): Promise<Photo> {
   return { uri: saved.uri };
 }
 
-async function toForm(photos: Photo[]): Promise<FormData> {
+async function toForm(photos: Photo[], barcode?: string): Promise<FormData> {
   const form = new FormData();
+  if (barcode && barcode.trim()) {
+    form.append('barcode', barcode.trim());
+  }
   for (const [i, p] of photos.entries()) {
     const name = `pack-${i + 1}.jpg`;
     if (Platform.OS === 'web') {
       const blob = await (await fetch(p.uri)).blob();
       form.append('photos[]', blob, name);
     } else {
-      // React Native's FormData takes a file as { uri, name, type }
-      form.append('photos[]', { uri: p.uri, name, type: 'image/jpeg' } as unknown as Blob);
+      // Expo's fetch (the app's global fetch) cannot send React Native's { uri, name, type } file parts: it fails
+      // before the request leaves the phone. It sends any part that has bytes(), so read the photo with
+      // expo-file-system and hand over its bytes with the file name and type.
+      const file = new File(p.uri);
+      const part = { name, type: 'image/jpeg', bytes: () => file.bytes() };
+      form.append('photos[]', part as unknown as Blob);
     }
   }
   return form;
@@ -54,10 +63,16 @@ async function toForm(photos: Photo[]): Promise<FormData> {
 export function SnapToAdd({
   maxPhotos,
   remainingToday,
+  barcode,
+  onBarcodeScanned,
+  onBarcodeMatch,
   onRead,
 }: {
   maxPhotos: number;
   remainingToday: number;
+  barcode?: string;
+  onBarcodeScanned?: (code: string) => void;
+  onBarcodeMatch?: (match: SellerBarcodeLookupResponse) => void;
   onRead: (read: SellerPackRead) => void;
 }) {
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -65,9 +80,15 @@ export function SnapToAdd({
   const [error, setError] = useState<string | null>(null);
 
   const read = useMutation({
-    mutationFn: async () => (await api.request('POST /seller/products/read-photos', { body: await toForm(photos) })).data,
+    mutationFn: async () => (await api.request('POST /seller/products/read-photos', { body: await toForm(photos, barcode) })).data,
     onSuccess: (data) => onRead(data),
-    onError: (e) => setError(isApiError(e) ? e.message : 'Could not read the photos. Fill the form yourself.'),
+    onError: (e) => {
+      if (isApiError(e) && e.code === 'barcode_exists' && e.data && onBarcodeMatch) {
+        onBarcodeMatch(e.data as SellerBarcodeLookupResponse);
+        return;
+      }
+      setError(isApiError(e) ? e.message : 'Could not read the photos. Fill the form yourself.');
+    },
   });
 
   const add = async (from: 'camera' | 'gallery') => {
@@ -108,9 +129,20 @@ export function SnapToAdd({
         <Text variant="label">Snap to add</Text>
       </View>
       <Text variant="caption" tone="muted">
-        Take photos of the pack: front, back label, and the side with net quantity, MRP and FSSAI. The form fills itself;
-        you check it. Photos of the pack only.
+        Scan the barcode first so you don&apos;t spend a read on a product already in the catalogue. Then take photos of the
+        front, back label, and net quantity / MRP / FSSAI.
       </Text>
+
+      {onBarcodeScanned ? (
+        <View className="flex-row items-center justify-between rounded-lg border border-surface-line bg-surface px-3 py-2">
+          <View className="flex-1 pr-2">
+            <Text variant="caption" tone="muted">
+              {barcode?.trim() ? `Barcode: ${barcode.trim()}` : 'Scan the barcode first (optional)'}
+            </Text>
+          </View>
+          <BarcodeScanButton onScanned={onBarcodeScanned} size={38} />
+        </View>
+      ) : null}
 
       {photos.length ? (
         <View className="flex-row flex-wrap gap-2">

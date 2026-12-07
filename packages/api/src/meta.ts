@@ -68,6 +68,8 @@ export const endpointMeta: Meta = {
   'GET /seller/product-types': { auth: 'required', store: false },
   'GET /seller/products': { auth: 'required', store: false },
   'POST /seller/products': { auth: 'required', store: false },
+  'GET /seller/products/{id}': { auth: 'required', store: false },
+  'PATCH /seller/products/{id}': { auth: 'required', store: false },
   'GET /seller/products/barcode/{code}': { auth: 'required', store: false },
   'GET /seller/catalogue': { auth: 'required', store: false },
   'GET /seller/products/read-photos': { auth: 'required', store: false },

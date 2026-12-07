@@ -26,6 +26,48 @@ export interface SellerListingItem {
   qcStatus: 'approved' | 'qc_pending' | 'draft' | 'rejected';
   /** Declarations are required and missing: the merchant declares origin and licences on the web before it sells. */
   needsDeclaration: boolean;
+  /** True only for the merchant who created this product (can edit shared facts). */
+  canEdit?: boolean;
+  missingDetails?: string[];
+}
+
+export interface SellerProductImage {
+  id: Id;
+  url: string;
+  thumbUrl: string;
+  isPrimary: boolean;
+  status: 'live' | 'pending_add' | 'pending_remove';
+}
+
+export interface SellerProductDetail {
+  id: Id;
+  title: string;
+  genericName: string;
+  brandName: string;
+  foodMark: 'veg' | 'non_veg' | 'egg' | null;
+  netQuantity: number;
+  netQuantityUnit: CreateSellerProductRequest['netQuantityUnit'];
+  description: string;
+  qcStatus: 'approved' | 'qc_pending' | 'draft' | 'rejected';
+  editPending: boolean;
+  rejectionReason: string | null;
+  editRejectedReason: string | null;
+  missingDetails: string[];
+  requiresFssai: boolean;
+  images: SellerProductImage[];
+}
+
+export interface UpdateSellerProductRequest {
+  title?: string;
+  genericName?: string;
+  brandName?: string;
+  foodMark?: 'veg' | 'non_veg' | 'egg' | null;
+  netQuantity?: number;
+  netQuantityUnit?: CreateSellerProductRequest['netQuantityUnit'];
+  description?: string;
+  removeImageIds?: Id[];
+  photoReadId?: Id;
+  resubmit?: boolean;
 }
 
 // POST /seller/listings   (list an approved catalogue product, found by barcode, in the selected store)
@@ -135,8 +177,12 @@ export interface UpdateSellerListingRequest {
   status?: 'active' | 'paused';
 }
 
+export type SellerBarcodeState = 'none' | 'approved' | 'pending' | 'rejected';
+
 export interface SellerBarcodeLookupResponse {
   barcode: string;
+  state: SellerBarcodeState;
+  mine: boolean;
   listing: SellerListingItem | null;
   catalogProduct: {
     productId: Id;
@@ -145,6 +191,8 @@ export interface SellerBarcodeLookupResponse {
     variantLabel: string;
     image: Image;
   } | null;
+  missingDetails: string[];
+  rejectionReason: string | null;
 }
 
 /** One listable size from the shared catalogue (GET /seller/catalogue, docs/prompts/catalogue-templates.md T1). */
@@ -209,6 +257,7 @@ export interface SellerOrderSummary {
 export interface CreateSellerProductRequest {
   verticalId: Id;
   title: string;
+  genericName?: string;
   brandName?: string;
   foodMark?: 'veg' | 'non_veg' | 'egg' | null;
   barcode?: string;
@@ -239,6 +288,7 @@ export interface SellerPackField<T> {
 export interface SellerPackFields {
   brand: SellerPackField<string>;
   name: SellerPackField<string>;
+  genericName: SellerPackField<string>;
   netQuantity: SellerPackField<number>;
   netQuantityUnit: SellerPackField<CreateSellerProductRequest['netQuantityUnit']>;
   /** Printed MRP, in paise */
