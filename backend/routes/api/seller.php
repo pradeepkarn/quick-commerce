@@ -45,6 +45,8 @@ Route::middleware(['customer.api.token:seller,required', ResolveMerchantContext:
         Route::get('catalogue', [SellerController::class, 'catalogue'])->name('catalogue.index');
         Route::post('listings', [SellerController::class, 'addListing'])->name('listings.store');
         Route::patch('listings/{id}', [SellerController::class, 'updateListing'])->name('listings.update');
+        Route::post('listings/{id}/photos', [SellerController::class, 'uploadListingPhotos'])->whereNumber('id')->name('listings.photos.store');
+        Route::delete('listings/{id}/photos/{photoId}', [SellerController::class, 'deleteListingPhoto'])->whereNumber('id')->whereNumber('photoId')->name('listings.photos.destroy');
     });
 
     Route::middleware('seller.can:manage_riders')->group(function () {

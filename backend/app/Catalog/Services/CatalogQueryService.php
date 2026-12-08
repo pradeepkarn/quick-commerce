@@ -10,6 +10,7 @@ use App\Enums\SellerStatus;
 use App\Enums\VariantQcStatus;
 use App\Models\Category;
 use App\Models\Listing;
+use App\Models\ListingPhoto;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Search\Contracts\ProductSearchInterface;
@@ -214,8 +215,13 @@ class CatalogQueryService
             ->orderBy('selling_price')->orderBy('id')->get();
         $variants = $offers->prepend($buyBox)->unique('product_variant_id')
             ->map(fn (Listing $offer) => $this->variant($product, $offer))->values()->all();
-        $photos = $product->images->sortByDesc('is_primary')
+        $storePhotos = $buyBox->photos
+            ->map(fn (ListingPhoto $photo) => $this->image($photo->url(), $photo->url(320), $product->title))
+            ->values()
+            ->all();
+        $catalogPhotos = $product->images->sortByDesc('is_primary')
             ->map(fn (ProductImage $photo) => $this->image($photo->url(), $photo->url(320), $product->title))->values()->all();
+        $photos = [...$storePhotos, ...$catalogPhotos];
         $declaration = $product->sellerDeclarations()->where('seller_profile_id', $buyBox->seller_profile_id)->first();
         $details = collect($product->specs ?? [])
             ->mapWithKeys(fn ($value, $key) => [str((string) $key)->replace('_', ' ')->headline()->toString() => $value])
@@ -237,6 +243,7 @@ class CatalogQueryService
             'variants' => $variants,
             'details' => $details,
             'description' => $product->description,
+            'storeNote' => $buyBox->note,
             'isVeg' => $product->food_mark?->isVeg(),
             'seller' => ['id' => (string) $buyBox->seller_profile_id, 'name' => $buyBox->sellerProfile->store_name],
             'categoryId' => (string) $categoryId,
@@ -324,7 +331,7 @@ class CatalogQueryService
             ->where('products.qc_status', ProductQcStatus::Approved)
             ->whereHas('vertical', fn (Builder $vertical) => $vertical->where('is_active', true)
                 ->whereHas('category', fn (Builder $category) => $category->where('is_active', true)))
-            ->with(['storeListing.variant', 'images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove])])
+            ->with(['storeListing.variant', 'storeListing.photos', 'images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove])])
             ->withCount(['variants' => fn (Builder $variant) => $variant->where('qc_status', VariantQcStatus::Approved)
                 ->whereExists($this->publishedOffers(Listing::query(), $storeId)->select('listings.id')
                     ->whereColumn('listings.product_variant_id', 'product_variants.id')->toBase())]);

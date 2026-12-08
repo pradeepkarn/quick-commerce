@@ -156,6 +156,8 @@ export interface CustomerEndpoints {
   'GET /seller/catalogue': Endpoint<None, { q?: string; brandId?: Id; categoryId?: Id; cursor?: string }, None, SellerCataloguePage, 'required', false>;
   'POST /seller/listings': Endpoint<None, None, AddSellerListingRequest, Ok<SellerListingItem>, 'required', false>;
   'PATCH /seller/listings/{id}': Endpoint<{ id: Id }, None, UpdateSellerListingRequest, Ok<SellerListingItem>, 'required', false>;
+  'POST /seller/listings/{id}/photos': Endpoint<{ id: Id }, None, FormData, Ok<SellerListingItem>, 'required', false>;
+  'DELETE /seller/listings/{id}/photos/{photoId}': Endpoint<{ id: Id; photoId: Id }, None, None, Ok<SellerListingItem>, 'required', false>;
   'GET /seller/riders': Endpoint<None, None, None, Ok<SellerRider[]>, 'required', false>;
   'POST /seller/riders': Endpoint<None, None, AddSellerRiderRequest, Ok<SellerRider>, 'required', false>;
   'DELETE /seller/riders/{riderId}': Endpoint<{ riderId: Id }, None, None, None, 'required', false>;

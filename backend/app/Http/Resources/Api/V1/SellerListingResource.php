@@ -6,6 +6,7 @@ use App\Enums\ListingStatus;
 use App\Enums\NetQuantityUnit;
 use App\Enums\ProductQcStatus;
 use App\Models\Listing;
+use App\Models\ListingPhoto;
 use App\Models\ProductImage;
 use App\Stores\Tenancy\MerchantContext;
 use Illuminate\Http\Request;
@@ -47,6 +48,12 @@ class SellerListingResource extends JsonResource
             'needsDeclaration' => ! $this->resource->meetsDeclarationRule(),
             'canEdit' => $isCreator,
             'missingDetails' => $isCreator ? array_values($product->missingDeclarations()) : [],
+            'note' => $this->note,
+            'photos' => $this->photos->map(fn (ListingPhoto $p) => [
+                'id' => (string) $p->id,
+                'url' => (string) $p->url(),
+                'thumbUrl' => (string) ($p->url(320) ?? $p->url()),
+            ])->values()->all(),
         ];
     }
 }

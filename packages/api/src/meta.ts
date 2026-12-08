@@ -76,6 +76,8 @@ export const endpointMeta: Meta = {
   'POST /seller/products/read-photos': { auth: 'required', store: false },
   'POST /seller/listings': { auth: 'required', store: false },
   'PATCH /seller/listings/{id}': { auth: 'required', store: false },
+  'POST /seller/listings/{id}/photos': { auth: 'required', store: false },
+  'DELETE /seller/listings/{id}/photos/{photoId}': { auth: 'required', store: false },
   'GET /seller/riders': { auth: 'required', store: false },
   'POST /seller/riders': { auth: 'required', store: false },
   'DELETE /seller/riders/{riderId}': { auth: 'required', store: false },

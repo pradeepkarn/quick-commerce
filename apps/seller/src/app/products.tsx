@@ -1,9 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@sprynt/api';
@@ -22,6 +25,17 @@ const FILTERS: { key: SellerProductFilter; label: string }[] = [
   { key: 'paused', label: 'Paused' },
 ];
 
+async function shrinkListingPhoto(asset: ImagePicker.ImagePickerAsset): Promise<string> {
+  const long = Math.max(asset.width, asset.height);
+  const ctx = ImageManipulator.manipulate(asset.uri);
+  if (long > 1600) {
+    ctx.resize(asset.width >= asset.height ? { width: 1600 } : { height: 1600 });
+  }
+  const image = await ctx.renderAsync();
+  const saved = await image.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
+  return saved.uri;
+}
+
 export default function Products() {
   const insets = useSafeAreaInsets();
   const sheet = useSheetLift();
@@ -35,6 +49,8 @@ export default function Products() {
   const [editing, setEditing] = useState<SellerListingItem | null>(null);
   const [stock, setStock] = useState('');
   const [priceRupees, setPriceRupees] = useState('');
+  const [note, setNote] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -48,10 +64,10 @@ export default function Products() {
   });
 
   const update = useMutation({
-    mutationFn: async (vars: { id: string; stock: number; price: number; status: 'active' | 'paused' }) =>
+    mutationFn: async (vars: { id: string; stock: number; price: number; status: 'active' | 'paused'; note: string | null }) =>
       (await api.request('PATCH /seller/listings/{id}', {
         params: { id: vars.id },
-        body: { stock: vars.stock, price: vars.price, status: vars.status },
+        body: { stock: vars.stock, price: vars.price, status: vars.status, note: vars.note },
       })).data,
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['seller-products'] });
@@ -68,7 +84,68 @@ export default function Products() {
     setEditing(item);
     setStock(String(item.stock));
     setPriceRupees(String(item.price / 100));
+    setNote(item.note ?? '');
     setError(null);
+  };
+
+  const addStorePhoto = async (from: 'camera' | 'gallery') => {
+    if (!editing) return;
+    const room = 3 - (editing.photos?.length ?? 0);
+    if (room < 1) return;
+    setError(null);
+    setPhotoBusy(true);
+    try {
+      if (from === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          setError('Allow camera access to take a photo.');
+          return;
+        }
+      }
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1 };
+      const res =
+        from === 'camera'
+          ? await ImagePicker.launchCameraAsync(opts)
+          : await ImagePicker.launchImageLibraryAsync({ ...opts, allowsMultipleSelection: true, selectionLimit: room });
+      if (res.canceled) return;
+      const uris = await Promise.all(res.assets.slice(0, room).map(shrinkListingPhoto));
+      const form = new FormData();
+      for (const [i, uri] of uris.entries()) {
+        const name = `store-photo-${i + 1}.jpg`;
+        if (Platform.OS === 'web') {
+          const blob = await (await fetch(uri)).blob();
+          form.append('photos[]', blob, name);
+        } else {
+          const file = new File(uri);
+          const part = { name, type: 'image/jpeg', bytes: () => file.bytes() };
+          form.append('photos[]', part as unknown as Blob);
+        }
+      }
+      const updated = (await api.request('POST /seller/listings/{id}/photos', { params: { id: editing.listingId }, body: form })).data;
+      setEditing(updated);
+      void qc.invalidateQueries({ queryKey: ['seller-products'] });
+    } catch (e) {
+      setError(isApiError(e) ? e.message : 'Could not upload store photo.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const removeStorePhoto = async (photoId: string) => {
+    if (!editing) return;
+    setError(null);
+    setPhotoBusy(true);
+    try {
+      const updated = (await api.request('DELETE /seller/listings/{id}/photos/{photoId}', {
+        params: { id: editing.listingId, photoId },
+      })).data;
+      setEditing(updated);
+      void qc.invalidateQueries({ queryKey: ['seller-products'] });
+    } catch (e) {
+      setError(isApiError(e) ? e.message : 'Could not remove store photo.');
+    } finally {
+      setPhotoBusy(false);
+    }
   };
 
   const saveEdit = (status?: 'active' | 'paused') => {
@@ -88,6 +165,7 @@ export default function Products() {
       stock: nextStock,
       price: nextPrice,
       status: status ?? (editing.status === 'paused' ? 'paused' : 'active'),
+      note: note.trim() || null,
     });
   };
 
@@ -221,6 +299,61 @@ export default function Products() {
                   className="h-11 rounded-lg border border-surface-line px-3 text-base text-ink"
                 />
               </View>
+            </View>
+            <View className="gap-1">
+              <View className="flex-row items-center justify-between">
+                <Text variant="caption" tone="muted">
+                  Note for customers (optional)
+                </Text>
+                <Text variant="tiny" tone="muted">
+                  {note.length}/80
+                </Text>
+              </View>
+              <TextInput
+                value={note}
+                onChangeText={setNote}
+                maxLength={80}
+                placeholder='e.g. "Chilled" or "Local favourite"'
+                placeholderTextColor={colors.ink.faint}
+                className="h-10 rounded-lg border border-surface-line px-3 text-sm text-ink"
+              />
+            </View>
+            <View className="gap-2">
+              <View className="flex-row items-center justify-between">
+                <Text variant="caption" tone="muted">
+                  Your photos (optional)
+                </Text>
+                <Text variant="tiny" tone="muted">
+                  {editing?.photos?.length ?? 0}/3
+                </Text>
+              </View>
+              {(editing?.photos?.length ?? 0) > 0 ? (
+                <View className="flex-row flex-wrap gap-2">
+                  {(editing?.photos ?? []).map((p) => (
+                    <View key={p.id} className="relative">
+                      <Image source={{ uri: p.thumbUrl }} style={{ width: 56, height: 56, borderRadius: 8 }} contentFit="cover" />
+                      <Pressable
+                        disabled={photoBusy}
+                        onPress={() => void removeStorePhoto(p.id)}
+                        className="absolute -right-2 -top-2 rounded-full bg-surface"
+                        accessibilityLabel="Remove store photo"
+                      >
+                        <Ionicons name="close-circle" size={20} color={colors.ink.muted} />
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {(editing?.photos?.length ?? 0) < 3 ? (
+                <View className="flex-row gap-2">
+                  <View className="flex-1">
+                    <Button title={photoBusy ? 'Uploading...' : 'Take photo'} look="outline" disabled={photoBusy} onPress={() => void addStorePhoto('camera')} />
+                  </View>
+                  <View className="flex-1">
+                    <Button title="From gallery" look="outline" disabled={photoBusy} onPress={() => void addStorePhoto('gallery')} />
+                  </View>
+                </View>
+              ) : null}
             </View>
             {error ? (
               <Text variant="caption" tone="danger">

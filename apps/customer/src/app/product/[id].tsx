@@ -58,6 +58,11 @@ export default function ProductScreen() {
             {variant.discountPercent > 0 && <Badge label={`${variant.discountPercent}% off`} tone="accent" />}
           </View>
           <Text variant="caption">Inclusive of all taxes</Text>
+          {p.storeNote ? (
+            <Text variant="caption" tone="muted">
+              {p.storeNote}
+            </Text>
+          ) : null}
         </View>
 
         {p.variants.length > 1 && (

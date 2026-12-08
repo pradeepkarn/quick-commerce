@@ -7,6 +7,7 @@ use App\Http\Requests\Api\V1\SellerAddListingRequest;
 use App\Http\Requests\Api\V1\SellerCreateProductRequest;
 use App\Http\Requests\Api\V1\SellerUpdateListingRequest;
 use App\Http\Requests\Api\V1\SellerUpdateProductRequest;
+use App\Http\Requests\Api\V1\SellerUploadListingPhotosRequest;
 use App\Http\Resources\Api\V1\SellerListingResource;
 use App\Http\Resources\Api\V1\SellerOrderResource;
 use App\Http\Resources\Api\V1\SellerProductDetailResource;
@@ -74,6 +75,19 @@ class SellerController
         return $listing
             ? (new SellerListingResource($listing))->response()
             : response()->json(['error' => ['code' => 'not_found', 'message' => 'Listing not found.']], 404);
+    }
+
+    public function uploadListingPhotos(SellerUploadListingPhotosRequest $request, string $id): JsonResponse
+    {
+        /** @var list<UploadedFile> $files */
+        $files = array_values(array_filter((array) $request->file('photos'), fn ($f) => $f instanceof UploadedFile));
+
+        return (new SellerListingResource($this->catalog->uploadListingPhotos($this->seller($request), $id, $files)))->response();
+    }
+
+    public function deleteListingPhoto(Request $request, string $id, string $photoId): JsonResponse
+    {
+        return (new SellerListingResource($this->catalog->deleteListingPhoto($this->seller($request), $id, $photoId)))->response();
     }
 
     public function productTypes(): JsonResponse

@@ -12,6 +12,7 @@ class SellerUpdateListingRequest extends ApiFormRequest
             'price' => ['sometimes', 'integer', 'min:100'],
             'stock' => ['sometimes', 'integer', 'min:0', 'max:100000'],
             'status' => ['sometimes', 'in:active,paused'],
+            'note' => ['sometimes', 'nullable', 'string', 'max:80'],
         ];
     }
 }

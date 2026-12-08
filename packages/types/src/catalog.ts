@@ -52,6 +52,7 @@ export interface ProductDetail {
   /** Label/value rows: "Shelf life", "Country of origin", "FSSAI licence", "Manufacturer" … */
   details: { label: string; value: string }[];
   description: string | null;
+  storeNote?: string | null;
   isVeg: boolean | null;
   /** Who sells it. OriginItems at launch; other sellers when the owner switches them on. */
   seller: { id: Id; name: string };

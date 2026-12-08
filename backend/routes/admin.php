@@ -50,6 +50,7 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
     Route::livewire('catalog/brands', 'pages::admin.catalog.brands')->name('catalog.brands')->middleware('can:catalog.brands.manage');
     // Snap to add: test the pack reader on your own photos, and its spend (T6)
     Route::livewire('catalog/photo-reads', 'pages::admin.catalog.photo-reads')->name('catalog.photo-reads')->middleware('can:catalog.qc');
+    Route::livewire('catalog/store-photos', 'pages::admin.catalog.store-photos')->name('catalog.store-photos')->middleware('can:catalog.qc');
     Route::livewire('catalog/products', 'pages::admin.catalog.products')->name('catalog.products')->middleware('can:catalog.products.view');
 
     // Reviews & Moderation

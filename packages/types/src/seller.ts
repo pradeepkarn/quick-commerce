@@ -29,6 +29,8 @@ export interface SellerListingItem {
   /** True only for the merchant who created this product (can edit shared facts). */
   canEdit?: boolean;
   missingDetails?: string[];
+  note?: string | null;
+  photos?: { id: Id; url: string; thumbUrl: string }[];
 }
 
 export interface SellerProductImage {
@@ -176,6 +178,7 @@ export interface UpdateSellerListingRequest {
   price?: Paise;
   stock?: number;
   status?: 'active' | 'paused';
+  note?: string | null;
 }
 
 export type SellerBarcodeState = 'none' | 'approved' | 'pending' | 'rejected';

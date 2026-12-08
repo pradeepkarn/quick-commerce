@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
@@ -26,6 +27,8 @@ use Illuminate\Support\Facades\DB;
  * @property int $id
  * @property int $seller_profile_id
  * @property string $store_id
+ * @property string|null $shelf
+ * @property string|null $note
  * @property int $product_variant_id
  * @property string $sku
  * @property int $mrp In paise
@@ -53,6 +56,7 @@ class Listing extends Model
         'seller_profile_id',
         'store_id',
         'shelf',
+        'note',
         'product_variant_id',
         'sku',
         'mrp',
@@ -119,6 +123,14 @@ class Listing extends Model
     public function sellerProfile(): BelongsTo
     {
         return $this->belongsTo(SellerProfile::class);
+    }
+
+    /**
+     * @return HasMany<ListingPhoto, $this>
+     */
+    public function photos(): HasMany
+    {
+        return $this->hasMany(ListingPhoto::class)->whereNull('removed_at')->orderBy('sort_order')->orderBy('id');
     }
 
     /**

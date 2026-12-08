@@ -15,6 +15,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\CustomerOrder;
 use App\Models\Listing;
+use App\Models\ListingPhoto;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
@@ -32,6 +33,7 @@ use Illuminate\Pagination\Cursor;
 use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class SellerCatalogService
@@ -66,6 +68,7 @@ class SellerCatalogService
             ->where('seller_profile_id', $seller->id)
             ->where('store_id', $this->stores->require($seller->id)->id)
             ->with([
+                'photos',
                 'variant.product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
             ])
             ->when($filter === 'active', fn (Builder $query) => $query->where('status', ListingStatus::Active))
@@ -143,6 +146,7 @@ class SellerCatalogService
             ->where('store_id', $store->id)
             ->where('product_variant_id', $variant->id)
             ->with([
+                'photos',
                 'variant.product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
             ])
             ->first();
@@ -359,16 +363,87 @@ class SellerCatalogService
                 $updates['status'] = $isPaused ? ListingStatus::Inactive : ListingStatus::Active;
                 $updates['paused_at'] = $isPaused ? now() : null;
             }
+            if (array_key_exists('note', $data)) {
+                $note = trim((string) ($data['note'] ?? ''));
+                $updates['note'] = $note !== '' ? $note : null;
+            }
             $listing->update($updates);
         });
 
         $listing->load([
+            'photos',
             'variant.product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
         ]);
 
         $this->buyBox->refresh($listing->variant->product);
 
         return $listing;
+    }
+
+    /** @param list<UploadedFile> $files */
+    public function uploadListingPhotos(SellerProfile $seller, string $id, array $files): Listing
+    {
+        $store = $this->stores->require($seller->id);
+        $listing = ctype_digit($id)
+            ? Listing::query()->where('seller_profile_id', $seller->id)->where('store_id', $store->id)->find((int) $id)
+            : null;
+
+        if (! $listing) {
+            throw new HttpResponseException(response()->json([
+                'error' => ['code' => 'not_found', 'message' => 'Listing not found.'],
+            ], 404));
+        }
+
+        $existing = $listing->photos()->count();
+        if ($existing + count($files) > 3) {
+            $this->invalid('photos', 'You can add up to 3 store photos per listing.');
+        }
+
+        DB::transaction(function () use ($listing, $files): void {
+            $nextSort = ((int) ListingPhoto::query()->where('listing_id', $listing->id)->max('sort_order')) + 1;
+            foreach ($files as $i => $file) {
+                $path = $file->store("listing-photos/{$listing->id}", 'public');
+                if ($path === false) {
+                    continue;
+                }
+                ListingPhoto::query()->create([
+                    'listing_id' => $listing->id,
+                    'path' => $path,
+                    'sort_order' => $nextSort + $i,
+                ]);
+            }
+        });
+
+        return $listing->load([
+            'photos',
+            'variant.product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
+        ]);
+    }
+
+    public function deleteListingPhoto(SellerProfile $seller, string $id, string $photoId): Listing
+    {
+        $store = $this->stores->require($seller->id);
+        $listing = ctype_digit($id)
+            ? Listing::query()->where('seller_profile_id', $seller->id)->where('store_id', $store->id)->find((int) $id)
+            : null;
+
+        $photo = $listing && ctype_digit($photoId)
+            ? $listing->photos()->find((int) $photoId)
+            : null;
+
+        if (! $listing || ! $photo) {
+            throw new HttpResponseException(response()->json([
+                'error' => ['code' => 'not_found', 'message' => 'Photo not found.'],
+            ], 404));
+        }
+
+        Storage::disk('public')->delete($photo->path);
+        $photo->delete();
+
+        return $listing->load([
+            'photos',
+            'variant.product.images' => fn ($images) => $images->whereIn('status', [ProductImageStatus::Live, ProductImageStatus::PendingRemove]),
+        ]);
     }
 
     /** @return list<array{id: string, name: string, slug: string, categoryName: string, requiresFssai: bool}> */
