@@ -2,6 +2,7 @@
 
 use App\Models\Admin;
 use App\Models\ListingPhoto;
+use App\Services\ProductImageResizer;
 use App\Stores\Tenancy\MerchantScope;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
@@ -24,6 +25,7 @@ new #[Layout('layouts.admin')] #[Title('Store photos')] class extends Component
         $admin = Auth::guard('admin')->user();
 
         Storage::disk('public')->delete($photo->path);
+        app(ProductImageResizer::class)->deleteResized($photo);
         $photo->update([
             'removed_by_admin_id' => $admin instanceof Admin ? $admin->id : null,
             'removed_at' => now(),

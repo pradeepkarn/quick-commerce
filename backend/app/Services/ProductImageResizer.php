@@ -2,13 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\ListingPhoto;
 use App\Models\ProductImage;
 use GdImage;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Writes WebP copies of a product photo at standard widths beside the original ("photo.jpg" ->
+ * Writes WebP copies of a product photo (or a store's own listing photo) at standard widths beside the original ("photo.jpg" ->
  * "photo-640.webp"), so pages can serve a size that fits instead of the seller's full upload.
  * The original is kept untouched for the sitemap, schema and zoom.
  */
@@ -31,7 +32,7 @@ class ProductImageResizer
      *
      * @return list<int>
      */
-    public function resize(ProductImage $image): array
+    public function resize(ProductImage|ListingPhoto $image): array
     {
         $disk = Storage::disk('public');
         $extension = strtolower(pathinfo($image->path, PATHINFO_EXTENSION));
@@ -44,7 +45,7 @@ class ProductImageResizer
         $info = @getimagesize($sourcePath);
 
         if ($info === false || $info[0] * $info[1] > self::MAX_PIXELS) {
-            Log::warning('Product image not resized: unreadable or too large', ['product_image_id' => $image->id, 'path' => $image->path]);
+            Log::warning('Product image not resized: unreadable or too large', ['image' => $image::class, 'id' => $image->id, 'path' => $image->path]);
 
             return $this->record($image, [], null, null);
         }
@@ -97,7 +98,7 @@ class ProductImageResizer
     /**
      * Delete every resized copy of an image, e.g. when the image is removed.
      */
-    public function deleteResized(ProductImage $image): void
+    public function deleteResized(ProductImage|ListingPhoto $image): void
     {
         $paths = array_map(fn (int $w) => self::resizedPath($image->path, $w), $image->resized_widths ?? []);
 
@@ -135,9 +136,12 @@ class ProductImageResizer
      * @param  list<int>  $widths
      * @return list<int>
      */
-    protected function record(ProductImage $image, array $widths, ?int $width, ?int $height): array
+    protected function record(ProductImage|ListingPhoto $image, array $widths, ?int $width, ?int $height): array
     {
-        $image->forceFill(['resized_widths' => $widths, 'width' => $width, 'height' => $height])->saveQuietly();
+        // Store photos keep only the widths; product photos also record their size for the page layout
+        $image->forceFill($image instanceof ProductImage
+            ? ['resized_widths' => $widths, 'width' => $width, 'height' => $height]
+            : ['resized_widths' => $widths])->saveQuietly();
 
         return $widths;
     }

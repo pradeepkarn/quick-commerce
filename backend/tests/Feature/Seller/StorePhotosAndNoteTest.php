@@ -20,6 +20,7 @@ use App\Models\SellerProfile;
 use App\Models\Store;
 use App\Models\Vertical;
 use App\Services\CustomerApiTokenService;
+use App\Services\ProductImageResizer;
 use App\Stores\Enums\StoreStaffRole;
 use App\Support\AdminPermissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -233,4 +234,27 @@ test('customer product API shows store photos first then catalogue photos plus s
         ->assertJsonCount(1, 'data.images');
 
     expect($after->json('data.images.0.url'))->toContain('catalogue-milk');
+});
+
+test('store photos get small WebP copies for thumbnails, and deleting a photo removes them', function () {
+    $this->withToken($this->tokenA)
+        ->post("/api/v1/seller/listings/{$this->listingA->id}/photos", [
+            'photos' => [UploadedFile::fake()->image('big.jpg', 800, 600)],
+        ], ['Accept' => 'application/json'])
+        ->assertOk();
+
+    $photo = ListingPhoto::query()->where('listing_id', $this->listingA->id)->firstOrFail();
+    $small = ProductImageResizer::resizedPath($photo->path, 320);
+
+    expect($photo->resized_widths)->toBe([320, 640, 800])
+        ->and(Storage::disk('public')->exists($small))->toBeTrue()
+        ->and($photo->url(320))->toEndWith('-320.webp');
+
+    $this->withToken($this->tokenA)
+        ->delete("/api/v1/seller/listings/{$this->listingA->id}/photos/{$photo->id}", [], ['Accept' => 'application/json'])
+        ->assertOk()
+        ->assertJsonCount(0, 'data.photos');
+
+    expect(Storage::disk('public')->exists($small))->toBeFalse()
+        ->and(Storage::disk('public')->exists($photo->path))->toBeFalse();
 });

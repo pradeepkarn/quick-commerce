@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Jobs\ResizeListingPhotoJob;
 use App\Services\ProductImageResizer;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -39,6 +40,18 @@ class ListingPhoto extends Model
             'sort_order' => 'integer',
             'removed_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Same WebP copies as product photos, so customer thumbnails stay small
+        static::created(function (ListingPhoto $photo) {
+            ResizeListingPhotoJob::dispatch($photo->id)->afterCommit();
+        });
+
+        static::deleted(function (ListingPhoto $photo) {
+            app(ProductImageResizer::class)->deleteResized($photo);
+        });
     }
 
     /** @return BelongsTo<Listing, $this> */
