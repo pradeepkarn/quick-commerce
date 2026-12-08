@@ -4,9 +4,47 @@
     {
       "name": "customer-web",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["expo", "start", "--web", "--port", "8081", "--clear"],
+      "runtimeArgs": [
+        "expo",
+        "start",
+        "--web",
+        "--port",
+        "8081",
+        "--clear"
+      ],
       "cwd": "apps/customer",
       "port": 8081
+    },
+    {
+      "name": "backend",
+      "runtimeExecutable": "php",
+      "runtimeArgs": [
+        "artisan",
+        "serve",
+        "--port=8000"
+      ],
+      "cwd": "backend",
+      "port": 8000
+    },
+    {
+      "name": "seller-web-local",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "../../scripts/run-expo-local.js",
+        "8084"
+      ],
+      "cwd": "apps/seller",
+      "port": 8084
+    },
+    {
+      "name": "customer-web-local",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "../../scripts/run-expo-local.js",
+        "8082"
+      ],
+      "cwd": "apps/customer",
+      "port": 8082
     }
   ]
 }
