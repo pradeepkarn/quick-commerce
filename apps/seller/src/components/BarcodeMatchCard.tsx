@@ -8,6 +8,7 @@ import type { SellerBarcodeLookupResponse, SellerListingItem } from '@sprynt/typ
 import { Button, formatPaise, Text } from '@sprynt/ui';
 
 import { AddToStoreForm } from '@/components/AddToStoreForm';
+import { SomethingWrong } from '@/components/SomethingWrong';
 import { api } from '@/lib/api';
 
 /**
@@ -146,6 +147,11 @@ export function BarcodeMatchCard({
             }}
           />
         </>
+      ) : null}
+
+      {/* Another store's product: its details are shared, so a wrong one is reported, not edited (T5) */}
+      {match.catalogProduct && !match.mine ? (
+        <SomethingWrong productId={match.catalogProduct.productId} variantId={match.catalogProduct.variantId} title={match.catalogProduct.title} />
       ) : null}
     </View>
   );

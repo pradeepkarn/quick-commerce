@@ -14,6 +14,7 @@ import { colors } from '@sprynt/brand';
 import type { SellerListingItem, SellerProductFilter } from '@sprynt/types';
 import { Badge, Button, cn, formatPaise, Text } from '@sprynt/ui';
 
+import { SomethingWrong } from '@/components/SomethingWrong';
 import { api } from '@/lib/api';
 import { useSheetLift } from '@/lib/keyboard';
 
@@ -378,6 +379,8 @@ export default function Products() {
                 }}
               />
             ) : null}
+            {/* Shared details of another store's product are reported, not edited (T5) */}
+            {editing && !editing.canEdit ? <SomethingWrong productId={editing.productId} variantId={editing.variantId} title={editing.title} /> : null}
             <Button title="Cancel" look="ghost" onPress={() => setEditing(null)} />
           </View>
         </View>

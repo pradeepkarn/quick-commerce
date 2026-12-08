@@ -499,6 +499,8 @@ export const handlers: MockHandlers = {
   'PATCH /seller/products/{id}': () => fail('not_found', 'Product not found.'),
   'GET /seller/products/barcode/{code}': ({ params }) => ({ data: { barcode: params.code, state: 'none', mine: false, listing: null, catalogProduct: null, missingDetails: [], rejectionReason: null } }),
   'GET /seller/catalogue': () => ({ data: [], nextCursor: null, facets: { brands: [], categories: [] } }),
+  'GET /seller/catalogue/reports': () => ({ data: [], nextCursor: null }),
+  'POST /seller/catalogue/{productId}/reports': () => fail('not_found', 'Product not found.'),
   // The mock has no AI: Snap to add shows as off
   'GET /seller/products/read-photos': () => ({ data: { enabled: false, remainingToday: 0, maxPhotos: 4 } }),
   'POST /seller/products/read-photos': () => fail('photo_read_off', 'Reading photos is switched off. Fill the form yourself.'),

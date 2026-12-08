@@ -12,6 +12,7 @@ import type { SellerCatalogueFacet, SellerCatalogueItem } from '@sprynt/types';
 import { Badge, Button, cn, Text } from '@sprynt/ui';
 
 import { AddToStoreForm } from '@/components/AddToStoreForm';
+import { SomethingWrong } from '@/components/SomethingWrong';
 import { BarcodeScanButton } from '@/components/BarcodeScanButton';
 import { api } from '@/lib/api';
 import { useKeyboardLift } from '@/lib/keyboard';
@@ -97,14 +98,17 @@ export default function Catalogue() {
           )}
         </Pressable>
         {open ? (
-          <AddToStoreForm
-            variantId={item.variantId}
-            mrpHint={item.mrpHint}
-            onAdded={() => {
-              setAdded((a) => ({ ...a, [item.variantId]: true }));
-              setOpenId(null);
-            }}
-          />
+          <>
+            <AddToStoreForm
+              variantId={item.variantId}
+              mrpHint={item.mrpHint}
+              onAdded={() => {
+                setAdded((a) => ({ ...a, [item.variantId]: true }));
+                setOpenId(null);
+              }}
+            />
+            <SomethingWrong productId={item.productId} variantId={item.variantId} title={item.title} />
+          </>
         ) : null}
       </View>
     );

@@ -99,6 +99,16 @@ Build **T4 first, then T5**. Each one is a separate chunk: build it, test it, co
 
 - The product screen (`apps/customer/src/app/product/...`) shows the store's photos first in the gallery, and the note under the price in small text.
 
+**T4 status: built (a469f9e), store photo resizing added (340a2b2), tested locally end to end.**
+
+## Before T5: what T4 taught us
+
+- **Uploaded photos need resizing.** Any new photo model must make the same small WebP copies as product photos. See `ListingPhoto` and `ResizeListingPhotoJob`, which reuse `ProductImageResizer`. T5 has no uploads, so this is just for reference.
+- **Test locally, never against live.** `.claude/launch.json` has `backend` (port 8000), `seller-web-local` (8084) and `customer-web-local` (8082). They run through `scripts/run-expo-local.js`, which ignores the apps' `.env` files (those point at app.waahshop.com).
+  - The local database needs `php artisan migrate` after you add migrations.
+  - Queued jobs only run locally if you run `php artisan queue:work --stop-when-empty`.
+- **Admin pages that use `confirm()`** are fine, but say in your report that removal asks for confirmation.
+
 ## T5: "Something wrong?" correction reports
 
 **What it does:** on any catalogue product, a seller taps **"Something wrong?"**, picks what is wrong and writes a line.

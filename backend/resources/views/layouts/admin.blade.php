@@ -131,6 +131,24 @@
                         </svg>
                         <span>Store photos</span>
                     </a>
+                    <a href="{{ route('admin.catalog.reports') }}"
+                       wire:navigate
+                       class="flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium transition {{ request()->routeIs('admin.catalog.reports') ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white font-semibold' : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-white' }}">
+                        <div class="flex items-center gap-3">
+                            <svg class="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
+                            </svg>
+                            <span>Catalogue reports</span>
+                        </div>
+                        @php
+                            $openReportCount = \App\Catalog\Models\CatalogueReport::query()->where('status', 'open')->count();
+                        @endphp
+                        @if ($openReportCount > 0)
+                            <span class="inline-flex size-5 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-zinc-900">
+                                {{ $openReportCount }}
+                            </span>
+                        @endif
+                    </a>
                     @endcan
 
                     @can('catalog.products.view')
@@ -505,6 +523,21 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
                         </svg>
                         <span>Store photos</span>
+                    </a>
+                    <a href="{{ route('admin.catalog.reports') }}"
+                       wire:navigate
+                       class="flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium transition {{ request()->routeIs('admin.catalog.reports') ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white font-semibold' : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-white' }}">
+                        <div class="flex items-center gap-3">
+                            <svg class="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
+                            </svg>
+                            <span>Catalogue reports</span>
+                        </div>
+                        @if ($openReportCount > 0)
+                            <span class="inline-flex size-5 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-zinc-900">
+                                {{ $openReportCount }}
+                            </span>
+                        @endif
                     </a>
                     @endcan
 

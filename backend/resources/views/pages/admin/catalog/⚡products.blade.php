@@ -14,13 +14,17 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class extends Component {
     use WithPagination;
 
+    // In the URL so a catalogue report can link straight to its product
+    #[Url(except: '')]
     public string $search = '';
+    #[Url(except: 'qc_pending')]
     public string $status_filter = 'qc_pending';
     public string $vertical_filter = '';
 

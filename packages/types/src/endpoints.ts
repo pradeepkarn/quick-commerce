@@ -33,7 +33,9 @@ import type {
   CreateSellerProductRequest,
   GrantSellerStaffRequest,
   SellerBarcodeLookupResponse,
+  ReportCatalogueRequest,
   SellerCataloguePage,
+  SellerCatalogueReport,
   SellerBilling,
   SellerDashboard,
   SellerListingItem,
@@ -154,6 +156,8 @@ export interface CustomerEndpoints {
   'POST /seller/products/read-photos': Endpoint<None, None, ReadPackPhotosForm, Ok<SellerPackRead>, 'required', false>;
   'GET /seller/products/barcode/{code}': Endpoint<{ code: string }, None, None, Ok<SellerBarcodeLookupResponse>, 'required', false>;
   'GET /seller/catalogue': Endpoint<None, { q?: string; brandId?: Id; categoryId?: Id; cursor?: string }, None, SellerCataloguePage, 'required', false>;
+  'GET /seller/catalogue/reports': Endpoint<None, { cursor?: string }, None, Page<SellerCatalogueReport>, 'required', false>;
+  'POST /seller/catalogue/{productId}/reports': Endpoint<{ productId: Id }, None, ReportCatalogueRequest, Ok<SellerCatalogueReport>, 'required', false>;
   'POST /seller/listings': Endpoint<None, None, AddSellerListingRequest, Ok<SellerListingItem>, 'required', false>;
   'PATCH /seller/listings/{id}': Endpoint<{ id: Id }, None, UpdateSellerListingRequest, Ok<SellerListingItem>, 'required', false>;
   'POST /seller/listings/{id}/photos': Endpoint<{ id: Id }, None, FormData, Ok<SellerListingItem>, 'required', false>;

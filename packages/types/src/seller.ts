@@ -230,6 +230,36 @@ export interface SellerCataloguePage extends Page<SellerCatalogueItem> {
   facets: { brands: SellerCatalogueFacet[]; categories: SellerCatalogueFacet[] } | null;
 }
 
+/** What a store says is wrong with a shared product ("Something wrong?", T5) */
+export type SellerCatalogueReportField = 'name' | 'size' | 'photo' | 'barcode' | 'veg_mark' | 'other';
+
+/** open until admin marks it fixed or not_changed */
+export type SellerCatalogueReportStatus = 'open' | 'fixed' | 'not_changed';
+
+export interface ReportCatalogueRequest {
+  field: SellerCatalogueReportField;
+  /** 3 to 300 characters */
+  message: string;
+  /** The pack size the seller was looking at, when known */
+  variantId?: Id | null;
+}
+
+export interface SellerCatalogueReport {
+  id: Id;
+  productId: Id;
+  productTitle: string;
+  /** e.g. "52 g"; null when the report is about the product as a whole */
+  variantLabel: string | null;
+  image: Image;
+  field: SellerCatalogueReportField;
+  message: string;
+  status: SellerCatalogueReportStatus;
+  /** Admin's note to the store, once resolved */
+  adminNote: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
 export interface SellerProductType {
   id: Id;
   name: string;

@@ -159,6 +159,7 @@ export default function Dashboard() {
             fullWidth
             onPress={() => router.push('/products')}
           />
+          <Button title="My Catalogue Reports" look="outline" size="lg" fullWidth onPress={() => router.push('/reports')} />
           {role === 'owner' ? (
             <>
               <Button title="Store Staff" look="outline" size="lg" fullWidth onPress={() => router.push('/staff')} />

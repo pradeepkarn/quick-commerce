@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\Customer\AuthController;
 use App\Http\Controllers\Api\V1\Customer\SellerController;
 use App\Http\Controllers\Api\V1\Seller\BillingController;
+use App\Http\Controllers\Api\V1\Seller\CatalogueReportController;
 use App\Http\Controllers\Api\V1\Seller\OnboardingController;
 use App\Http\Controllers\Api\V1\Seller\PayoutController;
 use App\Http\Controllers\Api\V1\Seller\PhotoReadController;
@@ -43,6 +44,9 @@ Route::middleware(['customer.api.token:seller,required', ResolveMerchantContext:
         Route::patch('products/{id}', [SellerController::class, 'updateProduct'])->whereNumber('id')->name('products.update');
         // The shared catalogue a store lists from (docs/prompts/catalogue-templates.md, T1)
         Route::get('catalogue', [SellerController::class, 'catalogue'])->name('catalogue.index');
+        // "Something wrong?" reports on shared catalogue details (T5)
+        Route::get('catalogue/reports', [CatalogueReportController::class, 'index'])->name('catalogue.reports.index');
+        Route::post('catalogue/{productId}/reports', [CatalogueReportController::class, 'store'])->whereNumber('productId')->middleware('throttle:10,1')->name('catalogue.reports.store');
         Route::post('listings', [SellerController::class, 'addListing'])->name('listings.store');
         Route::patch('listings/{id}', [SellerController::class, 'updateListing'])->name('listings.update');
         Route::post('listings/{id}/photos', [SellerController::class, 'uploadListingPhotos'])->whereNumber('id')->name('listings.photos.store');
