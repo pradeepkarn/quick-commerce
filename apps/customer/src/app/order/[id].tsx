@@ -71,7 +71,7 @@ export default function OrderScreen() {
         {awaitingPayment && <PayNow order={o} />}
 
         {o.deliveryOtp && live && (
-          <View className="flex-row items-center justify-between rounded-lg border border-primary/20 bg-primary-50 px-4 py-3">
+          <View className="flex-row items-center justify-between rounded-lg border border-primary-200 bg-primary-50 px-4 py-3">
             <View>
               <Text variant="label" tone="primary">
                 Delivery OTP

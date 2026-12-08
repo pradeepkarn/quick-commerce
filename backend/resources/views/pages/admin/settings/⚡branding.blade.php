@@ -525,6 +525,8 @@ new #[Layout('layouts.admin')] #[Title('Marketplace Branding Settings')] class e
                     'whiteOnPrimary500' => 0,
                     'whiteOnPrimary600' => 0,
                     'inkOnAccent' => 0,
+                    'accentOnPrimary' => 0,
+                    'accentOnHeader' => false,
                 ];
                 $previewShades = $themeService->generateShades($previewPrimary);
             }
@@ -635,6 +637,9 @@ new #[Layout('layouts.admin')] #[Title('Marketplace Branding Settings')] class e
                             Primary: {{ $contrast['whiteOnPrimary500'] }}:1 · Accent: {{ $contrast['inkOnAccent'] }}:1
                         </span>
                     </div>
+                    @if ($contrast['passes'] && ! $contrast['accentOnHeader'])
+                        <p class="mt-1 text-xs text-emerald-800 dark:text-emerald-300">The accent is faint on the header ({{ $contrast['accentOnPrimary'] }}:1), so the app shows the delivery time label in white there.</p>
+                    @endif
                     @if (! $contrast['passes'])
                         <p class="mt-1 text-xs text-red-700 dark:text-red-300">{{ $contrast['message'] }}</p>
                     @endif

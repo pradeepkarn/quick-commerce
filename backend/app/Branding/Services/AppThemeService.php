@@ -138,7 +138,9 @@ class AppThemeService
      *     message: string,
      *     whiteOnPrimary500: float,
      *     whiteOnPrimary600: float,
-     *     inkOnAccent: float
+     *     inkOnAccent: float,
+     *     accentOnPrimary: float,
+     *     accentOnHeader: bool
      * }
      */
     public function checkContrast(string $primaryHex, string $accentHex): array
@@ -150,6 +152,8 @@ class AppThemeService
         $whiteOn500 = $this->contrastRatio(self::WHITE, $primaryShades['500']);
         $whiteOn600 = $this->contrastRatio(self::WHITE, $primaryShades['600']);
         $inkOnAccent = $this->contrastRatio(self::DARK_INK, $accent);
+        // The app's header shows small accent text on the primary colour. When that is too faint the app uses white instead, so it doesn't block publishing.
+        $accentOnPrimary = $this->contrastRatio($accent, $primaryShades['500']);
 
         $errors = [];
 
@@ -185,6 +189,8 @@ class AppThemeService
             'whiteOnPrimary500' => round($whiteOn500, 2),
             'whiteOnPrimary600' => round($whiteOn600, 2),
             'inkOnAccent' => round($inkOnAccent, 2),
+            'accentOnPrimary' => round($accentOnPrimary, 2),
+            'accentOnHeader' => $accentOnPrimary >= 4.5,
         ];
     }
 

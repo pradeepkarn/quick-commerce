@@ -1,6 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,7 +10,7 @@ import { Text } from '@sprynt/ui';
 
 import { useSession } from '@/lib/session';
 import { useNearbyStores } from '@/lib/store';
-import { useTheme } from '@/lib/theme';
+import { contrastRatio, useTheme } from '@/lib/theme';
 
 /** Branded top band: logo (when configured), delivery time, address (tap to change) and the search box. */
 export function ShopHeader() {
@@ -19,6 +21,16 @@ export function ShopHeader() {
   const nearby = useNearbyStores();
   const canSwitch = (nearby.data?.length ?? 0) > 1;
   const logoUri = logo?.darkUrl ?? logo?.url ?? null;
+  // Small accent text on the header must stay readable; fall back to white when the accent is too faint there.
+  const labelTone = contrastRatio(colors.accent.DEFAULT, colors.primary.DEFAULT) >= 4.5 ? 'accent' : 'inverse';
+  // Light status-bar icons only while this coloured header is on screen; every other screen keeps the dark default.
+  const [focused, setFocused] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
 
   return (
     <View
@@ -28,6 +40,7 @@ export function ShopHeader() {
         backgroundColor: colors.primary.DEFAULT,
       }}
     >
+      {focused ? <StatusBar style="light" /> : null}
       {headerStyle === 'gradient' ? (
         <View
           pointerEvents="none"
@@ -88,7 +101,7 @@ export function ShopHeader() {
       ) : null}
 
       <Pressable accessibilityRole="button" accessibilityLabel="Change delivery location" onPress={() => router.push('/location')}>
-        <Text variant="tiny" tone="accent" className="uppercase tracking-widest">
+        <Text variant="tiny" tone={labelTone} className="uppercase tracking-widest">
           {spot?.isOpen === false ? 'Store closed now' : eta ? `Delivery in ${eta} mins` : 'Delivery'}
         </Text>
         <View className="mt-0.5 flex-row items-center gap-1">
@@ -117,7 +130,7 @@ export function ShopHeader() {
             From {spot.storeName}
           </Text>
           {canSwitch ? (
-            <Text variant="caption" tone="accent" className="font-bold">
+            <Text variant="caption" tone={labelTone} className="font-bold">
               · {nearby.data!.length} stores nearby
             </Text>
           ) : null}

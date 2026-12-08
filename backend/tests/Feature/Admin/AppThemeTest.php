@@ -1,6 +1,7 @@
 <?php
 
 use App\Branding\Models\AppTheme;
+use App\Branding\Services\AppThemeService;
 use App\Models\Admin;
 use App\Support\AdminPermissions;
 use Illuminate\Support\Facades\Artisan;
@@ -141,4 +142,17 @@ test('admin without branding manage permission cannot publish or reset theme', f
         ->test('pages::admin.settings.branding')
         ->call('resetTheme')
         ->assertForbidden();
+});
+
+test('contrast check reports when the accent is too faint on the header without blocking publish', function (): void {
+    $service = app(AppThemeService::class);
+
+    $green = $service->checkContrast('#15803D', '#BEF264');
+    expect($green['passes'])->toBeTrue()
+        ->and($green['accentOnHeader'])->toBeFalse()
+        ->and($green['accentOnPrimary'])->toBeLessThan(4.5);
+
+    $purple = $service->checkContrast('#6C2BD9', '#C6F432');
+    expect($purple['passes'])->toBeTrue()
+        ->and($purple['accentOnHeader'])->toBeTrue();
 });
