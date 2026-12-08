@@ -1,12 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, Tabs } from 'expo-router';
 
-import { colors } from '@sprynt/brand';
-
 import { useSession } from '@/lib/session';
+import { useTheme } from '@/lib/theme';
 
 export default function TabsLayout() {
   const spot = useSession((s) => s.spot);
+  const { colors } = useTheme();
   if (!spot) return <Redirect href="/location" />;
 
   return (

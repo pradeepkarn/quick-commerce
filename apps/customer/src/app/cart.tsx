@@ -5,7 +5,6 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '@sprynt/brand';
 import type { Cart, CartItem } from '@sprynt/types';
 import { AddStepper, Button, cn, formatPaise, PriceTag, Text } from '@sprynt/ui';
 
@@ -13,10 +12,12 @@ import { BillBox } from '@/components/BillBox';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useCart, useCartAction } from '@/lib/queries';
 import { useSession } from '@/lib/session';
+import { useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 
 export default function CartScreen() {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const { data: cart, isPending } = useCart();
   const signedIn = useSession((s) => !!s.token);
 
@@ -171,6 +172,7 @@ function CartRow({ item, unavailable }: { item: CartItem; unavailable?: boolean 
 }
 
 function CouponBox({ cart }: { cart: Cart }) {
+  const { colors } = useTheme();
   const { applyCoupon, removeCoupon } = useCartAction();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);

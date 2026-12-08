@@ -4,14 +4,15 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '@sprynt/brand';
 import { Button, formatPaise, Text } from '@sprynt/ui';
 
 import { finishPayment, usePendingPay } from '@/lib/payments';
+import { useTheme } from '@/lib/theme';
 
 /** Mock mode only: stands in for Razorpay Checkout so the paid and failed paths can be tried. */
 export default function MockPay() {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const details = usePendingPay((s) => s.details);
 
   // Closing the screen any other way counts as cancelling

@@ -6,7 +6,6 @@ import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@sprynt/api';
-import { colors } from '@sprynt/brand';
 import type { PaymentMethod } from '@sprynt/types';
 import { Button, cn, formatPaise, Text } from '@sprynt/ui';
 
@@ -19,6 +18,7 @@ import { paymentLabel } from '@/lib/orders';
 import { startPayment } from '@/lib/payments';
 import { useCart } from '@/lib/queries';
 import { useSession } from '@/lib/session';
+import { useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 
 const METHODS: { value: PaymentMethod; icon: keyof typeof Ionicons.glyphMap; note: string }[] = [
@@ -30,6 +30,7 @@ const METHODS: { value: PaymentMethod; icon: keyof typeof Ionicons.glyphMap; not
 
 export default function Checkout() {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const qc = useQueryClient();
   const signedIn = useSession((s) => !!s.token);
   const { data: cart, refetch } = useCart();

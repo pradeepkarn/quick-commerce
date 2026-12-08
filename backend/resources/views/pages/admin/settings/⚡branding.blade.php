@@ -3,6 +3,7 @@
 use App\Branding\Contracts\BrandingLookupInterface;
 use App\Branding\DTOs\BrandingData;
 use App\Branding\Models\BrandingSetting;
+use App\Branding\Services\AppThemeService;
 use App\Branding\Services\BrandingService;
 use App\Services\AdminActivityLogger;
 use App\Support\AdminPermissions;
@@ -29,15 +30,40 @@ new #[Layout('layouts.admin')] #[Title('Marketplace Branding Settings')] class e
     public array $uploads = [];
 
     /**
-     * Track active tab: 'general' or 'logos'.
+     * Track active tab: 'general', 'logos', or 'appearance'.
      */
     public string $activeTab = 'general';
+
+    public string $theme_primary = AppThemeService::DEFAULT_PRIMARY;
+    public string $theme_accent = AppThemeService::DEFAULT_ACCENT;
+    public string $theme_header_style = 'solid';
+    public ?int $theme_version = null;
 
     public function mount(): void
     {
         $this->authorize(AdminPermissions::BRANDING_VIEW);
 
         $this->loadSettings();
+        $this->loadTheme();
+    }
+
+    public function loadTheme(): void
+    {
+        /** @var AppThemeService $themes */
+        $themes = app(AppThemeService::class);
+        $active = $themes->activeTheme();
+
+        if ($active) {
+            $this->theme_primary = $active->primary_hex;
+            $this->theme_accent = $active->accent_hex;
+            $this->theme_header_style = $active->header_style;
+            $this->theme_version = $active->version;
+        } else {
+            $this->theme_primary = AppThemeService::DEFAULT_PRIMARY;
+            $this->theme_accent = AppThemeService::DEFAULT_ACCENT;
+            $this->theme_header_style = 'solid';
+            $this->theme_version = null;
+        }
     }
 
     public function loadSettings(): void
@@ -129,6 +155,78 @@ new #[Layout('layouts.admin')] #[Title('Marketplace Branding Settings')] class e
     {
         unset($this->uploads[$slot]);
     }
+
+    public function applyPreset(string $presetKey): void
+    {
+        /** @var AppThemeService $themes */
+        $themes = app(AppThemeService::class);
+        foreach ($themes->presets() as $preset) {
+            if ($preset['key'] === $presetKey) {
+                $this->theme_primary = $preset['primary'];
+                $this->theme_accent = $preset['accent'];
+                $this->theme_header_style = $preset['headerStyle'];
+                $this->resetValidation(['theme_primary', 'theme_accent', 'theme_header_style']);
+                return;
+            }
+        }
+    }
+
+    public function publishTheme(): void
+    {
+        $this->authorize(AdminPermissions::BRANDING_MANAGE);
+
+        $this->validate([
+            'theme_primary' => ['required', 'regex:/^#?[0-9A-Fa-f]{6}$/'],
+            'theme_accent' => ['required', 'regex:/^#?[0-9A-Fa-f]{6}$/'],
+            'theme_header_style' => ['required', 'in:solid,gradient,pattern'],
+        ]);
+
+        /** @var AppThemeService $themes */
+        $themes = app(AppThemeService::class);
+
+        try {
+            $theme = $themes->publish(
+                $this->theme_primary,
+                $this->theme_accent,
+                $this->theme_header_style,
+                Auth::guard('admin')->id() ? (int) Auth::guard('admin')->id() : null,
+            );
+        } catch (\InvalidArgumentException $e) {
+            throw ValidationException::withMessages([
+                'theme_primary' => $e->getMessage(),
+            ]);
+        }
+
+        $this->theme_primary = $theme->primary_hex;
+        $this->theme_accent = $theme->accent_hex;
+        $this->theme_header_style = $theme->header_style;
+        $this->theme_version = $theme->version;
+
+        AdminActivityLogger::log('branding.theme_published', $theme, [
+            'primary_hex' => $theme->primary_hex,
+            'accent_hex' => $theme->accent_hex,
+            'header_style' => $theme->header_style,
+            'version' => $theme->version,
+        ]);
+
+        session()->flash('status', "Customer app theme v{$theme->version} published.");
+    }
+
+    public function resetTheme(): void
+    {
+        $this->authorize(AdminPermissions::BRANDING_MANAGE);
+
+        /** @var AppThemeService $themes */
+        $themes = app(AppThemeService::class);
+        $previous = $themes->activeTheme();
+        $themes->resetToDefault();
+
+        $this->loadTheme();
+
+        AdminActivityLogger::log('branding.theme_reset', $previous, []);
+
+        session()->flash('status', 'Customer app theme reset to default.');
+    }
 }; ?>
 
 <div class="space-y-6">
@@ -164,6 +262,11 @@ new #[Layout('layouts.admin')] #[Title('Marketplace Branding Settings')] class e
                 wire:click="$set('activeTab', 'logos')"
                 class="pb-3 text-sm font-semibold transition border-b-2 cursor-pointer {{ $activeTab === 'logos' ? 'border-zinc-900 text-zinc-900 dark:border-white dark:text-white' : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200' }}">
             Logos & Favicon
+        </button>
+        <button type="button"
+                wire:click="$set('activeTab', 'appearance')"
+                class="pb-3 text-sm font-semibold transition border-b-2 cursor-pointer {{ $activeTab === 'appearance' ? 'border-zinc-900 text-zinc-900 dark:border-white dark:text-white' : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200' }}">
+            Appearance
         </button>
     </div>
 
@@ -400,6 +503,226 @@ new #[Layout('layouts.admin')] #[Title('Marketplace Branding Settings')] class e
                     </div>
                 </div>
             @endforeach
+        </div>
+    @endif
+
+    <!-- Tab 3: Customer App Appearance -->
+    @if ($activeTab === 'appearance')
+        @php
+            $themeService = app(AppThemeService::class);
+            $presets = $themeService->presets();
+            try {
+                $previewPrimary = $themeService->normalizeHex($theme_primary);
+                $previewAccent = $themeService->normalizeHex($theme_accent);
+                $contrast = $themeService->checkContrast($previewPrimary, $previewAccent);
+                $previewShades = $themeService->generateShades($previewPrimary);
+            } catch (\InvalidArgumentException $e) {
+                $previewPrimary = AppThemeService::DEFAULT_PRIMARY;
+                $previewAccent = AppThemeService::DEFAULT_ACCENT;
+                $contrast = [
+                    'passes' => false,
+                    'message' => $e->getMessage(),
+                    'whiteOnPrimary500' => 0,
+                    'whiteOnPrimary600' => 0,
+                    'inkOnAccent' => 0,
+                ];
+                $previewShades = $themeService->generateShades($previewPrimary);
+            }
+            $customerLogoUrl = app(BrandingLookupInterface::class)->logoUrl('customer', true)
+                ?? app(BrandingLookupInterface::class)->logoUrl('customer', false);
+            $headerBackground = match ($theme_header_style) {
+                'gradient' => "linear-gradient(135deg, {$previewShades['600']} 0%, {$previewShades['500']} 65%, {$previewShades['700']} 100%)",
+                'pattern' => "radial-gradient(circle at 20% 20%, rgba(255,255,255,0.14) 0, rgba(255,255,255,0.14) 18px, transparent 19px), radial-gradient(circle at 85% 40%, rgba(255,255,255,0.10) 0, rgba(255,255,255,0.10) 24px, transparent 25px), {$previewShades['500']}",
+                default => $previewShades['500'],
+            };
+        @endphp
+
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <!-- Controls -->
+            <div class="lg:col-span-7 space-y-6 rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-base font-bold text-zinc-900 dark:text-white">Customer App Theme</h2>
+                        <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                            Changes go live on the customer app without a store release.
+                        </p>
+                    </div>
+                    <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $theme_version ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' }}">
+                        {{ $theme_version ? "Published v{$theme_version}" : 'Default (brand.json)' }}
+                    </span>
+                </div>
+
+                <!-- Presets -->
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-2">Presets</p>
+                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        @foreach ($presets as $preset)
+                            <button type="button"
+                                    wire:click="applyPreset('{{ $preset['key'] }}')"
+                                    class="flex items-center gap-2.5 rounded-xl border border-zinc-200 p-2.5 text-left hover:border-zinc-400 dark:border-zinc-700 dark:hover:border-zinc-500 transition cursor-pointer">
+                                <span class="flex h-7 w-7 shrink-0 overflow-hidden rounded-lg border border-black/10">
+                                    <span class="h-full w-1/2" style="background-color: {{ $preset['primary'] }}"></span>
+                                    <span class="h-full w-1/2" style="background-color: {{ $preset['accent'] }}"></span>
+                                </span>
+                                <span class="min-w-0">
+                                    <span class="block text-xs font-semibold text-zinc-900 dark:text-white truncate">{{ $preset['label'] }}</span>
+                                    <span class="block text-[10px] text-zinc-500 capitalize">{{ $preset['headerStyle'] }}</span>
+                                </span>
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
+
+                <!-- Colour Pickers -->
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                        <label for="theme_primary" class="block text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                            Primary Colour
+                        </label>
+                        <div class="mt-2 flex items-center gap-2">
+                            <input type="color"
+                                   wire:model.live="theme_primary"
+                                   aria-label="Primary colour picker"
+                                   class="h-10 w-12 cursor-pointer rounded-lg border border-zinc-300 bg-transparent p-0.5 dark:border-zinc-700" />
+                            <input type="text"
+                                   id="theme_primary"
+                                   wire:model.live="theme_primary"
+                                   maxlength="7"
+                                   class="block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-sm uppercase text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white" />
+                        </div>
+                        @error('theme_primary') <span class="mt-1 block text-xs text-red-600">{{ $message }}</span> @enderror
+                    </div>
+
+                    <div>
+                        <label for="theme_accent" class="block text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                            Accent Colour
+                        </label>
+                        <div class="mt-2 flex items-center gap-2">
+                            <input type="color"
+                                   wire:model.live="theme_accent"
+                                   aria-label="Accent colour picker"
+                                   class="h-10 w-12 cursor-pointer rounded-lg border border-zinc-300 bg-transparent p-0.5 dark:border-zinc-700" />
+                            <input type="text"
+                                   id="theme_accent"
+                                   wire:model.live="theme_accent"
+                                   maxlength="7"
+                                   class="block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-sm uppercase text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white" />
+                        </div>
+                        @error('theme_accent') <span class="mt-1 block text-xs text-red-600">{{ $message }}</span> @enderror
+                    </div>
+                </div>
+
+                <!-- Header Style -->
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-2">Header Style</p>
+                    <div class="grid grid-cols-3 gap-2">
+                        @foreach (\App\Branding\Services\AppThemeService::HEADER_STYLES as $styleOption)
+                            <label class="flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold capitalize cursor-pointer transition {{ $theme_header_style === $styleOption ? 'border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900' : 'border-zinc-200 text-zinc-700 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-300' }}">
+                                <input type="radio" wire:model.live="theme_header_style" value="{{ $styleOption }}" class="sr-only" />
+                                {{ $styleOption }}
+                            </label>
+                        @endforeach
+                    </div>
+                </div>
+
+                <!-- Contrast Check -->
+                <div class="rounded-xl border p-4 {{ $contrast['passes'] ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/30' : 'border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30' }}">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold {{ $contrast['passes'] ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-800 dark:text-red-300' }}">
+                            {{ $contrast['passes'] ? 'WCAG AA Contrast Passed' : 'Low Contrast — Cannot Publish' }}
+                        </span>
+                        <span class="text-[11px] font-mono {{ $contrast['passes'] ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400' }}">
+                            Primary: {{ $contrast['whiteOnPrimary500'] }}:1 · Accent: {{ $contrast['inkOnAccent'] }}:1
+                        </span>
+                    </div>
+                    @if (! $contrast['passes'])
+                        <p class="mt-1 text-xs text-red-700 dark:text-red-300">{{ $contrast['message'] }}</p>
+                    @endif
+                </div>
+
+                <!-- Actions -->
+                <div class="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+                    <button type="button"
+                            wire:click="resetTheme"
+                            wire:confirm="Reset the customer app theme to default brand colours?"
+                            class="rounded-lg border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer">
+                        Reset to default
+                    </button>
+                    <button type="button"
+                            wire:click="publishTheme"
+                            @disabled(! $contrast['passes'])
+                            class="rounded-lg bg-zinc-900 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 cursor-pointer">
+                        Publish Theme
+                    </button>
+                </div>
+            </div>
+
+            <!-- Live Phone Mockup -->
+            <div class="lg:col-span-5 flex flex-col items-center justify-start rounded-2xl border border-zinc-200 bg-zinc-50 p-6 dark:border-zinc-800 dark:bg-zinc-950">
+                <p class="mb-3 text-xs font-bold uppercase tracking-wider text-zinc-500">Live Customer App Preview</p>
+                <div class="w-[270px] overflow-hidden rounded-[28px] border-4 border-zinc-900 bg-[#F6F5F9] shadow-xl">
+                    <!-- Header -->
+                    <div class="px-3.5 pt-3.5 pb-3 text-white" style="background: {{ $headerBackground }}">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                @if ($customerLogoUrl)
+                                    <img src="{{ $customerLogoUrl }}" alt="Logo" class="h-5 max-w-[110px] object-contain" />
+                                @else
+                                    <span class="text-xs font-extrabold tracking-tight text-white">{{ $marketplace_name ?: brand_name() }}</span>
+                                @endif
+                                <div class="mt-0.5 flex items-center gap-1.5 text-[10px] text-white/90">
+                                    <span class="rounded px-1.5 py-0.5 font-bold text-[#1A1523]" style="background-color: {{ $previewAccent }}">10 mins</span>
+                                    <span class="truncate">Home · Sector 14</span>
+                                </div>
+                            </div>
+                            <span class="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-[11px] font-bold">U</span>
+                        </div>
+                        <div class="mt-2.5 flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-[11px] text-zinc-400 shadow-xs">
+                            <span>Search groceries &amp; snacks...</span>
+                        </div>
+                    </div>
+
+                    <!-- Product Card -->
+                    <div class="p-3 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-bold text-[#1A1523]">Fresh Picks</span>
+                            <span class="text-[10px] font-semibold" style="color: {{ $previewPrimary }}">See all</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="rounded-xl bg-white p-2 border border-zinc-200/70">
+                                <div class="h-16 rounded-lg mb-2 flex items-center justify-center text-[10px] font-bold" style="background-color: {{ $previewShades['50'] }}; color: {{ $previewShades['700'] }}">
+                                    Fresh Item
+                                </div>
+                                <div class="text-[11px] font-semibold text-[#1A1523] truncate">Farm Tomatoes</div>
+                                <div class="text-[9px] text-zinc-500">500 g</div>
+                                <div class="mt-1.5 flex items-center justify-between">
+                                    <span class="text-[11px] font-bold text-[#1A1523]">₹29</span>
+                                    <span class="rounded-md border px-2 py-0.5 text-[10px] font-extrabold" style="border-color: {{ $previewPrimary }}; color: {{ $previewPrimary }}; background-color: {{ $previewShades['50'] }}">ADD</span>
+                                </div>
+                            </div>
+                            <div class="rounded-xl bg-white p-2 border border-zinc-200/70">
+                                <div class="h-16 rounded-lg mb-2 flex items-center justify-center text-[10px] font-bold" style="background-color: {{ $previewShades['50'] }}; color: {{ $previewShades['700'] }}">
+                                    Offer
+                                </div>
+                                <div class="text-[11px] font-semibold text-[#1A1523] truncate">Cold Brew</div>
+                                <div class="text-[9px] text-zinc-500">250 ml</div>
+                                <div class="mt-1.5 flex items-center justify-between">
+                                    <span class="text-[11px] font-bold text-[#1A1523]">₹75</span>
+                                    <span class="rounded-md px-2 py-0.5 text-[10px] font-extrabold text-white" style="background-color: {{ $previewPrimary }}">1 +</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Bottom Tabs -->
+                    <div class="grid grid-cols-4 border-t border-zinc-200 bg-white px-2 py-2 text-center text-[9px] font-semibold">
+                        <span style="color: {{ $previewPrimary }}">Home</span>
+                        <span class="text-zinc-400">Categories</span>
+                        <span class="text-zinc-400">Orders</span>
+                        <span class="text-zinc-400">Account</span>
+                    </div>
+                </div>
+            </div>
         </div>
     @endif
 </div>

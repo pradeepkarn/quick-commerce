@@ -6,7 +6,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@sprynt/api';
-import { brand, colors } from '@sprynt/brand';
+import { brand } from '@sprynt/brand';
 import { cn, Text } from '@sprynt/ui';
 
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -14,12 +14,14 @@ import { useTicket } from '@/lib/account';
 import { api } from '@/lib/api';
 import { shortDateTime } from '@/lib/orders';
 import { useSession } from '@/lib/session';
+import { useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 
 /** A support conversation, newest at the bottom, with a reply box. */
 export default function TicketScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const qc = useQueryClient();
   const uid = useSession((s) => s.user?.id ?? null);
   const { data: t } = useTicket(id);

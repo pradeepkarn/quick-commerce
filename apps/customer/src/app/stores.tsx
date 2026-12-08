@@ -2,16 +2,17 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 
-import { colors } from '@sprynt/brand';
 import type { NearbyStore } from '@sprynt/types';
 import { cn, Text } from '@sprynt/ui';
 
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useSession } from '@/lib/session';
 import { switchStore, useNearbyStores } from '@/lib/store';
+import { useTheme } from '@/lib/theme';
 
 /** The open stores that deliver to the chosen spot. Each keeps its own catalogue, prices and cart. */
 export default function Stores() {
+  const { colors } = useTheme();
   const spot = useSession((s) => s.spot);
   const { data, isPending, isError, refetch } = useNearbyStores();
 

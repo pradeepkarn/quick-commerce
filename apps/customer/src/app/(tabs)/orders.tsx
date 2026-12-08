@@ -3,7 +3,6 @@ import { router } from 'expo-router';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '@sprynt/brand';
 import type { OrderSummary } from '@sprynt/types';
 import { Badge, Button, formatPaise, Text } from '@sprynt/ui';
 
@@ -13,10 +12,12 @@ import { useOrders } from '@/lib/account';
 import { shortDateTime, statusTone } from '@/lib/orders';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSession } from '@/lib/session';
+import { useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 
 export default function Orders() {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const signedIn = useSession((s) => !!s.token);
   const orders = useOrders();
   const list = orders.data?.pages.flatMap((p) => p.data) ?? [];

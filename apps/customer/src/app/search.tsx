@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '@sprynt/brand';
 import type { ProductSort } from '@sprynt/types';
 import { Text } from '@sprynt/ui';
 
@@ -13,6 +12,7 @@ import { ProductGrid } from '@/components/Product';
 import { BackButton } from '@/components/ScreenHeader';
 import { SortChips } from '@/components/SortChips';
 import { useSearch, useSuggest, useTrending } from '@/lib/queries';
+import { useTheme } from '@/lib/theme';
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -26,6 +26,7 @@ function useDebounced<T>(value: T, ms: number): T {
 /** Type → suggestions; submit or tap a suggestion → results. Empty box → trending searches. */
 export default function SearchScreen() {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const params = useLocalSearchParams<{ q?: string }>();
   const [text, setText] = useState(params.q ?? '');
   const [query, setQuery] = useState(params.q ?? '');

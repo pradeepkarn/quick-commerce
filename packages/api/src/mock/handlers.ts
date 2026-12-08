@@ -101,6 +101,7 @@ export const handlers: MockHandlers = {
       latestVersion: '0.1.0',
       features: { cod: true, tipping: true, coupons: true, guestBrowsing: true },
       legal: { terms: 'https://example.invalid/terms', privacy: 'https://example.invalid/privacy', refunds: 'https://example.invalid/refunds' },
+      theme: null,
     },
   }),
 

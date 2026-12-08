@@ -1,15 +1,16 @@
 import { ActivityIndicator, RefreshControl, ScrollView, View } from 'react-native';
 
-import { colors } from '@sprynt/brand';
 import { Button, Text } from '@sprynt/ui';
 
 import { FloatingCart } from '@/components/FloatingCart';
 import { HomeSections } from '@/components/HomeSections';
 import { ShopHeader } from '@/components/ShopHeader';
 import { useHome } from '@/lib/queries';
+import { useTheme } from '@/lib/theme';
 
 export default function Home() {
   const home = useHome();
+  const { colors } = useTheme();
 
   return (
     <View className="flex-1 bg-surface-sunken">

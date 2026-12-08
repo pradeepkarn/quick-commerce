@@ -6,7 +6,6 @@ import { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, View } from 'react-native';
 
 import { isApiError } from '@sprynt/api';
-import { colors } from '@sprynt/brand';
 import type { CancelOrderRequest, Order, OrderStatus } from '@sprynt/types';
 import { Badge, Button, cn, formatPaise, Text } from '@sprynt/ui';
 
@@ -18,6 +17,7 @@ import { addressLine } from '@/lib/address';
 import { api } from '@/lib/api';
 import { paymentLabel, shortDateTime, statusTone } from '@/lib/orders';
 import { startPayment } from '@/lib/payments';
+import { useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 
 /** Four steps the customer cares about; each covers some order statuses. */
@@ -38,6 +38,7 @@ const REASONS: { code: CancelOrderRequest['reasonCode']; label: string }[] = [
 
 export default function OrderScreen() {
   const { id, placed } = useLocalSearchParams<{ id: string; placed?: string }>();
+  const { colors } = useTheme();
   const { data: o, isPending } = useOrder(id);
   const live = !!o && LIVE.includes(o.status);
   const tracking = useTracking(id, live && o.status !== 'placed');
@@ -233,6 +234,7 @@ function PayNow({ order: o }: { order: Order }) {
 }
 
 function RateBox({ order: o }: { order: Order }) {
+  const { colors } = useTheme();
   const putOrder = usePutOrder();
   const [stars, setStars] = useState(0);
   const [busy, setBusy] = useState(false);

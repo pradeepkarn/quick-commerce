@@ -4,17 +4,18 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '@sprynt/brand';
 import { AddStepper, Badge, cn, PriceTag, Text, VegMark } from '@sprynt/ui';
 
 import { FloatingCart } from '@/components/FloatingCart';
 import { ProductRail } from '@/components/Product';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useCartAction, useProduct, useQtyOf } from '@/lib/queries';
+import { useTheme } from '@/lib/theme';
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const { data: p, isPending } = useProduct(id);
   const qtyOf = useQtyOf();

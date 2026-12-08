@@ -3,15 +3,16 @@ import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '@sprynt/brand';
 import { Text } from '@sprynt/ui';
 
 import { FloatingCart } from '@/components/FloatingCart';
 import { useCategories } from '@/lib/queries';
+import { useTheme } from '@/lib/theme';
 
 /** Every category with its sub-categories as tiles. A tile opens the category on that sub-category. */
 export default function Categories() {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const { data, isPending } = useCategories();
 
   return (

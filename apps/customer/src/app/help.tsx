@@ -3,16 +3,17 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 
-import { colors } from '@sprynt/brand';
 import { Badge, Button, Text } from '@sprynt/ui';
 
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useHelpTopics, useTickets } from '@/lib/account';
 import { shortDateTime } from '@/lib/orders';
+import { useTheme } from '@/lib/theme';
 
 /** Help topics (order-specific ones first when opened from an order) and past conversations. */
 export default function Help() {
   const { orderId } = useLocalSearchParams<{ orderId?: string }>();
+  const { colors } = useTheme();
   const topics = useHelpTopics(orderId);
   const tickets = useTickets();
   const [open, setOpen] = useState<string | null>(null);

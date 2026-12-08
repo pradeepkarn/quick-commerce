@@ -4,7 +4,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 
 import { isApiError } from '@sprynt/api';
-import { colors } from '@sprynt/brand';
 import type { Address } from '@sprynt/types';
 import { Badge, Button, cn, Text } from '@sprynt/ui';
 
@@ -12,11 +11,13 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { useAddresses, useDeleteAddress } from '@/lib/account';
 import { addressLabel, addressLine } from '@/lib/address';
 import { api } from '@/lib/api';
+import { useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 
 /** Saved addresses. With `select=1` (from checkout) tapping one makes it the delivery address and goes back. */
 export default function Addresses() {
   const { select } = useLocalSearchParams<{ select?: string }>();
+  const { colors } = useTheme();
   const picking = select === '1';
   const { data, isPending } = useAddresses();
   const del = useDeleteAddress();

@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@sprynt/api';
-import { brand, colors } from '@sprynt/brand';
+import { brand } from '@sprynt/brand';
 import type { LatLng } from '@sprynt/types';
 import { Button, Text } from '@sprynt/ui';
 
@@ -14,6 +14,7 @@ import { BackButton } from '@/components/ScreenHeader';
 import { api } from '@/lib/api';
 import { currentPosition, type FoundPlace, GeoError, placeAt, searchOnDevice } from '@/lib/geo';
 import { useSession } from '@/lib/session';
+import { useTheme } from '@/lib/theme';
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -27,6 +28,7 @@ function useDebounced<T>(value: T, ms: number): T {
 /** Pick where to deliver: current location or a searched place, then check a store serves it. */
 export default function LocationScreen() {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const hasSpot = useSession((s) => !!s.spot);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState<'gps' | 'place' | null>(null);

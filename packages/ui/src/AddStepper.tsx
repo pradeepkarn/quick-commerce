@@ -1,9 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
-import { colors } from '@sprynt/brand';
-
 import { cn } from './format';
+import { useUiThemeColors } from './theme';
 
 export interface AddStepperProps {
   qty: number;
@@ -36,6 +35,7 @@ const SIZES = {
  * The stepper has three equal parts, so −, the number and + always sit evenly spaced and centred.
  */
 export function AddStepper({ qty, onChange, max = 99, disabled, busy, optionsLabel, reserveCaption, size = 'sm', fill, className }: AddStepperProps) {
+  const themeColors = useUiThemeColors();
   const s = SIZES[size];
   const w = fill ? 'w-full' : s.w;
   const caption = qty <= 0 && !disabled ? optionsLabel : undefined;
@@ -59,11 +59,11 @@ export function AddStepper({ qty, onChange, max = 99, disabled, busy, optionsLab
         className={cn(s.h, 'flex-row items-center justify-center gap-1 rounded border-[1.5px] border-primary bg-primary-50 active:bg-primary-100')}
       >
         {busy ? (
-          <ActivityIndicator size="small" color={colors.primary.DEFAULT} />
+          <ActivityIndicator size="small" color={themeColors.primary.DEFAULT} />
         ) : (
           <>
             <Text className={cn(s.text, 'font-extrabold text-primary')}>Add</Text>
-            <Ionicons name="add" size={s.icon - 2} color={colors.primary.DEFAULT} />
+            <Ionicons name="add" size={s.icon - 2} color={themeColors.primary.DEFAULT} />
           </>
         )}
       </Pressable>
@@ -79,11 +79,11 @@ export function AddStepper({ qty, onChange, max = 99, disabled, busy, optionsLab
           onPress={() => onChange(qty - 1)}
           className="flex-1 items-center justify-center active:bg-primary-700"
         >
-          <Ionicons name="remove" size={s.icon} color={colors.accent.DEFAULT} />
+          <Ionicons name="remove" size={s.icon} color={themeColors.accent.DEFAULT} />
         </Pressable>
         <View className="flex-1 items-center justify-center">
           {busy ? (
-            <ActivityIndicator size="small" color={colors.accent.DEFAULT} />
+            <ActivityIndicator size="small" color={themeColors.accent.DEFAULT} />
           ) : (
             <Text accessibilityLabel={`${qty} in cart`} className={cn(s.text, 'text-center font-extrabold text-accent')} style={{ fontVariant: ['tabular-nums'] }}>
               {qty}
@@ -99,7 +99,7 @@ export function AddStepper({ qty, onChange, max = 99, disabled, busy, optionsLab
           onPress={() => onChange(qty + 1)}
           className={cn('flex-1 items-center justify-center active:bg-primary-700', atMax && 'opacity-40')}
         >
-          <Ionicons name="add" size={s.icon} color={colors.accent.DEFAULT} />
+          <Ionicons name="add" size={s.icon} color={themeColors.accent.DEFAULT} />
         </Pressable>
       </View>
     );

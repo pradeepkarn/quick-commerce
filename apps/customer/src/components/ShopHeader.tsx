@@ -1,24 +1,92 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '@sprynt/brand';
 import { Text } from '@sprynt/ui';
 
 import { useSession } from '@/lib/session';
 import { useNearbyStores } from '@/lib/store';
+import { useTheme } from '@/lib/theme';
 
-/** Violet top band: delivery time, address (tap to change) and the search box. */
+/** Branded top band: logo (when configured), delivery time, address (tap to change) and the search box. */
 export function ShopHeader() {
   const insets = useSafeAreaInsets();
+  const { colors, headerStyle, logo } = useTheme();
   const spot = useSession((s) => s.spot);
   const eta = spot?.etaMinutes;
   const nearby = useNearbyStores();
   const canSwitch = (nearby.data?.length ?? 0) > 1;
+  const logoUri = logo?.darkUrl ?? logo?.url ?? null;
 
   return (
-    <View className="gap-3 bg-primary px-4 pb-4" style={{ paddingTop: insets.top + 8 }}>
+    <View
+      className="relative overflow-hidden gap-3 bg-primary px-4 pb-4"
+      style={{
+        paddingTop: insets.top + 8,
+        backgroundColor: colors.primary.DEFAULT,
+      }}
+    >
+      {headerStyle === 'gradient' ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: -40,
+            right: -30,
+            width: 220,
+            height: 220,
+            borderRadius: 110,
+            backgroundColor: colors.primary[700],
+            opacity: 0.45,
+          }}
+        />
+      ) : null}
+
+      {headerStyle === 'pattern' ? (
+        <>
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: -28,
+              right: -20,
+              width: 140,
+              height: 140,
+              borderRadius: 70,
+              backgroundColor: '#FFFFFF',
+              opacity: 0.1,
+            }}
+          />
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              bottom: -36,
+              left: 36,
+              width: 110,
+              height: 110,
+              borderRadius: 55,
+              backgroundColor: colors.accent.DEFAULT,
+              opacity: 0.14,
+            }}
+          />
+        </>
+      ) : null}
+
+      {logoUri ? (
+        <View className="flex-row items-center justify-between">
+          <Image
+            source={{ uri: logoUri }}
+            contentFit="contain"
+            contentPosition="left center"
+            style={{ width: 120, height: 28 }}
+            accessibilityLabel="Store logo"
+          />
+        </View>
+      ) : null}
+
       <Pressable accessibilityRole="button" accessibilityLabel="Change delivery location" onPress={() => router.push('/location')}>
         <Text variant="tiny" tone="accent" className="uppercase tracking-widest">
           {spot?.isOpen === false ? 'Store closed now' : eta ? `Delivery in ${eta} mins` : 'Delivery'}

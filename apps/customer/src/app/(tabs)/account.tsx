@@ -5,11 +5,12 @@ import { Alert, Linking, Platform, Pressable, ScrollView, View } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@sprynt/api';
-import { brand, colors } from '@sprynt/brand';
+import { brand } from '@sprynt/brand';
 import { Text } from '@sprynt/ui';
 
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
+import { useTheme } from '@/lib/theme';
 
 function notify(title: string, message: string) {
   if (Platform.OS === 'web') globalThis.alert?.(`${title}\n\n${message}`);
@@ -26,6 +27,7 @@ function confirm(title: string, message: string, ok: string, onOk: () => void) {
 
 export default function Account() {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const user = useSession((s) => s.user);
   const spot = useSession((s) => s.spot);
   const qc = useQueryClient();

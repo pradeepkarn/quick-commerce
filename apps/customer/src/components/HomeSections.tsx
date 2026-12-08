@@ -3,15 +3,16 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 
-import { colors } from '@sprynt/brand';
 import type { Category, HomeSection } from '@sprynt/types';
 import { Text } from '@sprynt/ui';
 
 import { openLink } from '@/lib/links';
+import { useTheme } from '@/lib/theme';
 import { ProductRail } from './Product';
 
 /** Draws the home page sections in the order the server sends them. Unknown types are skipped. */
 export function HomeSections({ sections }: { sections: HomeSection[] }) {
+  const { colors } = useTheme();
   return (
     <View className="gap-6 py-4">
       {sections.map((s) => {

@@ -3,12 +3,13 @@
 namespace App\Http\Controllers\Api\V1\Customer;
 
 use App\Branding\Contracts\BrandingLookupInterface;
+use App\Branding\Services\AppThemeService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 
 class AppConfigController extends Controller
 {
-    public function __invoke(BrandingLookupInterface $branding): JsonResponse
+    public function __invoke(BrandingLookupInterface $branding, AppThemeService $themes): JsonResponse
     {
         $brandName = config('sprynt_api.brand.name') ?: $branding->marketplaceName();
         $termsUrl = config('sprynt_api.legal.terms_url') ?: route('content.page', ['slug' => 'terms-and-conditions']);
@@ -35,6 +36,7 @@ class AppConfigController extends Controller
                     'privacy' => config('sprynt_api.legal.privacy_url') ?: $privacyUrl,
                     'refunds' => config('sprynt_api.legal.refunds_url') ?: $termsUrl,
                 ],
+                'theme' => $themes->forAppConfig($branding->getSettings()),
             ],
         ]);
     }

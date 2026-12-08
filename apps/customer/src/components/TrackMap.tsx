@@ -2,13 +2,15 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 
-import { colors } from '@sprynt/brand';
 import type { Tracking } from '@sprynt/types';
+
+import { useTheme } from '@/lib/theme';
 
 const ll = (p: { lat: number; lng: number }) => ({ latitude: p.lat, longitude: p.lng });
 
 /** Store, home and (once assigned) the rider on a map. */
 export function TrackMap({ t, height = 220 }: { t: Tracking; height?: number }) {
+  const { colors } = useTheme();
   const rider = t.rider?.location;
   const pts = [t.store, t.destination, ...(rider ? [rider] : [])];
   const lat = pts.map((p) => p.lat);
