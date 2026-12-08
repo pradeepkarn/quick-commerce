@@ -69,7 +69,7 @@ class Product extends Model
     /**
      * Catalog content that a creator's edit to an approved product parks in pending_changes until QC approves it.
      */
-    public const PENDING_CHANGE_FIELDS = ['title', 'description', 'highlights', 'specs', 'brand_id', 'generic_name', 'net_quantity', 'net_quantity_unit'];
+    public const PENDING_CHANGE_FIELDS = ['title', 'description', 'highlights', 'specs', 'brand_id', 'generic_name', 'net_quantity', 'net_quantity_unit', 'food_mark'];
 
     protected $fillable = [
         'vertical_id',

@@ -27,7 +27,7 @@ class SellerProductDetailResource extends JsonResource
             'title' => (string) ($pending['title'] ?? $this->title),
             'genericName' => (string) ($pending['generic_name'] ?? $this->generic_name ?? ''),
             'brandName' => (string) $brandName,
-            'foodMark' => $this->food_mark?->value,
+            'foodMark' => array_key_exists('food_mark', $pending) ? $pending['food_mark'] : $this->food_mark?->value,
             'netQuantity' => (float) ($pending['net_quantity'] ?? $this->net_quantity ?? 1),
             'netQuantityUnit' => (string) ($pending['net_quantity_unit'] ?? $this->net_quantity_unit->value),
             'description' => (string) ($pending['description'] ?? $this->description ?? ''),

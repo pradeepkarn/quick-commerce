@@ -754,6 +754,11 @@ class SellerCatalogService
             }
 
             if ($isApproved) {
+                // A veg / non-veg change on a live product waits for QC like the other shared details
+                if (array_key_exists('foodMark', $data)) {
+                    $foodMarkVal = $data['foodMark'];
+                    $fields['food_mark'] = is_string($foodMarkVal) && $foodMarkVal !== '' ? FoodMark::from($foodMarkVal)->value : null;
+                }
                 $pending = [
                     ...(array) $product->pending_changes,
                     ...array_intersect_key($fields, array_flip(Product::PENDING_CHANGE_FIELDS)),

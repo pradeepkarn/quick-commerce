@@ -108,7 +108,8 @@ export default function EditProduct() {
       f.allergens.value ? `Allergens: ${f.allergens.value}` : null,
       f.shelfLife.value ? `Shelf life: ${f.shelfLife.value}` : null,
     ].filter(Boolean);
-    if (extra.length) setDescription(extra.join('\n').slice(0, 1000));
+    // Keep what the seller already wrote; the pack details only fill an empty description
+    if (extra.length && !description.trim()) setDescription(extra.join('\n').slice(0, 1000));
     setRead(r);
     setError(null);
   };

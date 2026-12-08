@@ -302,3 +302,22 @@ test('createProduct enforces maximum 5 uploaded images and updateProduct can cha
     expect($second->fresh()->is_primary)->toBeTrue()
         ->and($product->images()->where('is_primary', true)->count())->toBe(1);
 });
+
+test('a veg / non-veg change on an approved product waits for QC and goes live on approval', function () {
+    $product = makeEditableProduct($this, $this->sellerA, ProductQcStatus::Approved);
+
+    $this->withToken($this->tokenA)
+        ->patch("/api/v1/seller/products/{$product->id}", ['foodMark' => 'non_veg'], ['Accept' => 'application/json'])
+        ->assertOk()
+        ->assertJsonPath('data.foodMark', 'non_veg')
+        ->assertJsonPath('data.editPending', true);
+
+    $fresh = $product->fresh();
+    expect($fresh->food_mark)->toBe(FoodMark::Veg)
+        ->and($fresh->pending_changes['food_mark'])->toBe('non_veg');
+
+    $fresh->approve(Admin::factory()->create());
+
+    expect($product->fresh()->food_mark)->toBe(FoodMark::NonVeg)
+        ->and($product->fresh()->pending_changes)->toBeNull();
+});
