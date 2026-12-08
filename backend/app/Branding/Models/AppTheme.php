@@ -14,12 +14,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $header_style
  * @property int $version
  * @property bool $is_active
+ * @property CarbonImmutable|null $starts_at
+ * @property CarbonImmutable|null $ends_at
  * @property int|null $updated_by_admin_id
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
 class AppTheme extends Model
 {
+    /** A scheduled theme has both dates; the normal theme has neither. */
+    public function isScheduled(): bool
+    {
+        return $this->starts_at !== null;
+    }
+
     protected $table = 'app_themes';
 
     protected $fillable = [
@@ -28,6 +36,8 @@ class AppTheme extends Model
         'header_style',
         'version',
         'is_active',
+        'starts_at',
+        'ends_at',
         'updated_by_admin_id',
     ];
 
@@ -36,6 +46,8 @@ class AppTheme extends Model
         return [
             'version' => 'integer',
             'is_active' => 'boolean',
+            'starts_at' => 'immutable_datetime',
+            'ends_at' => 'immutable_datetime',
         ];
     }
 

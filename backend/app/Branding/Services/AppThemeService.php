@@ -4,6 +4,7 @@ namespace App\Branding\Services;
 
 use App\Branding\DTOs\BrandingData;
 use App\Branding\Models\AppTheme;
+use Illuminate\Database\Eloquent\Collection;
 use InvalidArgumentException;
 
 class AppThemeService
@@ -52,8 +53,84 @@ class AppThemeService
     {
         return AppTheme::query()
             ->where('is_active', true)
+            ->whereNull('starts_at')
             ->orderByDesc('id')
             ->first();
+    }
+
+    /** The scheduled theme whose dates include now, if any. */
+    public function currentScheduledTheme(): ?AppTheme
+    {
+        $now = now();
+
+        return AppTheme::query()
+            ->whereNotNull('starts_at')
+            ->where('starts_at', '<=', $now)
+            ->where('ends_at', '>', $now)
+            ->orderBy('starts_at')
+            ->first();
+    }
+
+    /** The theme the app gets: a scheduled theme inside its dates, else the normal theme, else none. */
+    public function servedTheme(): ?AppTheme
+    {
+        return $this->currentScheduledTheme() ?? $this->activeTheme();
+    }
+
+    /**
+     * Scheduled themes, soonest first; ended ones last.
+     *
+     * @return Collection<int, AppTheme>
+     */
+    public function scheduledThemes(): Collection
+    {
+        return AppTheme::query()->whereNotNull('starts_at')
+            ->orderByRaw('case when ends_at > ? then 0 else 1 end', [now()])
+            ->orderBy('starts_at')
+            ->get();
+    }
+
+    /**
+     * Schedule a theme for a date range (UTC). Same checks as publishing; overlapping schedules are refused.
+     *
+     * @throws InvalidArgumentException
+     */
+    public function schedule(string $primaryHex, string $accentHex, string $headerStyle, \DateTimeInterface $startsAt, \DateTimeInterface $endsAt, ?int $adminId = null): AppTheme
+    {
+        [$primary, $accent] = $this->checkThemeInput($primaryHex, $accentHex, $headerStyle);
+
+        if ($endsAt <= $startsAt) {
+            throw new InvalidArgumentException('The end must be after the start.');
+        }
+        if ($endsAt <= now()) {
+            throw new InvalidArgumentException('That date range is already over.');
+        }
+
+        $overlap = AppTheme::query()->whereNotNull('starts_at')
+            ->where('starts_at', '<', $endsAt)
+            ->where('ends_at', '>', $startsAt)
+            ->exists();
+        if ($overlap) {
+            throw new InvalidArgumentException('Another scheduled theme already covers some of these dates. Change the dates or delete the other schedule first.');
+        }
+
+        return AppTheme::query()->create([
+            'primary_hex' => $primary,
+            'accent_hex' => $accent,
+            'header_style' => $headerStyle,
+            'version' => (int) (AppTheme::query()->max('version') ?? 0) + 1,
+            'is_active' => false,
+            'starts_at' => $startsAt,
+            'ends_at' => $endsAt,
+            'updated_by_admin_id' => $adminId,
+        ]);
+    }
+
+    public function deleteSchedule(AppTheme $theme): void
+    {
+        if ($theme->isScheduled()) {
+            $theme->delete();
+        }
     }
 
     /**
@@ -69,7 +146,7 @@ class AppThemeService
      */
     public function forAppConfig(BrandingData $branding): ?array
     {
-        $theme = $this->activeTheme();
+        $theme = $this->servedTheme();
 
         if (! $theme) {
             return null;
@@ -101,21 +178,11 @@ class AppThemeService
      */
     public function publish(string $primaryHex, string $accentHex, string $headerStyle, ?int $adminId = null): AppTheme
     {
-        $primary = $this->normalizeHex($primaryHex);
-        $accent = $this->normalizeHex($accentHex);
-
-        if (! in_array($headerStyle, self::HEADER_STYLES, true)) {
-            throw new InvalidArgumentException('Header style must be solid, gradient, or pattern.');
-        }
-
-        $contrast = $this->checkContrast($primary, $accent);
-        if (! $contrast['passes']) {
-            throw new InvalidArgumentException($contrast['message']);
-        }
+        [$primary, $accent] = $this->checkThemeInput($primaryHex, $accentHex, $headerStyle);
 
         $latestVersion = (int) (AppTheme::query()->max('version') ?? 0);
 
-        AppTheme::query()->where('is_active', true)->update(['is_active' => false]);
+        AppTheme::query()->where('is_active', true)->whereNull('starts_at')->update(['is_active' => false]);
 
         return AppTheme::query()->create([
             'primary_hex' => $primary,
@@ -129,7 +196,29 @@ class AppThemeService
 
     public function resetToDefault(): void
     {
-        AppTheme::query()->where('is_active', true)->update(['is_active' => false]);
+        AppTheme::query()->where('is_active', true)->whereNull('starts_at')->update(['is_active' => false]);
+    }
+
+    /**
+     * @return array{0: string, 1: string} normalised primary and accent
+     *
+     * @throws InvalidArgumentException
+     */
+    private function checkThemeInput(string $primaryHex, string $accentHex, string $headerStyle): array
+    {
+        $primary = $this->normalizeHex($primaryHex);
+        $accent = $this->normalizeHex($accentHex);
+
+        if (! in_array($headerStyle, self::HEADER_STYLES, true)) {
+            throw new InvalidArgumentException('Header style must be solid, gradient, or pattern.');
+        }
+
+        $contrast = $this->checkContrast($primary, $accent);
+        if (! $contrast['passes']) {
+            throw new InvalidArgumentException($contrast['message']);
+        }
+
+        return [$primary, $accent];
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Catalog\Services;
 
+use App\Catalog\Contracts\HomeBannerSourceInterface;
 use App\Enums\ListingStatus;
 use App\Enums\NetQuantityUnit;
 use App\Enums\ProductImageStatus;
@@ -23,6 +24,7 @@ class CatalogQueryService
 {
     public function __construct(
         private readonly ProductSearchInterface $search,
+        private readonly HomeBannerSourceInterface $banners,
     ) {}
 
     /** @return list<array<string, mixed>> */
@@ -134,6 +136,10 @@ class CatalogQueryService
     {
         $sections = [];
         $categories = $this->categoryTree($storeId);
+        $bannerItems = $this->homeBanners($storeId, $categories);
+        if ($bannerItems !== []) {
+            $sections[] = ['type' => 'banners', 'id' => 'banners', 'items' => $bannerItems];
+        }
         if ($categories !== []) {
             $sections[] = ['type' => 'categoryGrid', 'id' => 'categories', 'title' => 'Shop by category', 'categories' => $categories];
         }
@@ -168,6 +174,59 @@ class CatalogQueryService
         }
 
         return ['sections' => $sections];
+    }
+
+    /**
+     * Live home banners whose link works for this store, in the app's Link shape. A banner pointing at a
+     * category or product the store doesn't show is skipped rather than sent as a dead link.
+     *
+     * @param  list<array<string, mixed>>  $categoryTree
+     * @return list<array{image: array<string, mixed>, link: array<string, string>}>
+     */
+    private function homeBanners(string $storeId, array $categoryTree): array
+    {
+        $live = $this->banners->liveBanners();
+        if ($live === []) {
+            return [];
+        }
+
+        $paths = [];
+        $walk = function (array $nodes, array $parents) use (&$walk, &$paths): void {
+            foreach ($nodes as $node) {
+                $path = [...$parents, (string) $node['id']];
+                $paths[(string) $node['id']] = $path;
+                $walk($node['children'] ?? [], $path);
+            }
+        };
+        $walk($categoryTree, []);
+
+        $productIds = array_values(array_map(fn (array $b) => (int) $b['linkValue'], array_filter($live, fn (array $b) => $b['linkType'] === 'product')));
+        $visibleProducts = $productIds === [] ? [] : array_flip(array_map('strval', $this->catalog($storeId)->toBase()
+            ->whereIn('products.id', $productIds)->pluck('products.id')->all()));
+
+        $items = [];
+        foreach ($live as $banner) {
+            $value = $banner['linkValue'];
+            $link = match ($banner['linkType']) {
+                'category' => isset($paths[$value])
+                    ? array_filter(['type' => 'category', 'categoryId' => $paths[$value][0], 'subCategoryId' => $paths[$value][1] ?? null], fn ($v) => $v !== null)
+                    : null,
+                'product' => isset($visibleProducts[$value]) ? ['type' => 'product', 'productId' => $value] : null,
+                'search' => ['type' => 'search', 'query' => $value],
+                'collection' => ['type' => 'collection', 'collectionId' => $value],
+                'url' => ['type' => 'url', 'url' => $value],
+                default => null,
+            };
+            if ($link === null) {
+                continue;
+            }
+            $items[] = ['image' => $banner['image'], 'link' => $link];
+            if (count($items) >= HomeBannerSourceInterface::MAX_ON_HOME) {
+                break;
+            }
+        }
+
+        return $items;
     }
 
     /** @return array<string, mixed> */

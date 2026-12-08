@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 
 import type { Category, HomeSection } from '@sprynt/types';
@@ -58,15 +59,41 @@ export function HomeSections({ sections }: { sections: HomeSection[] }) {
 
 function Banners({ items }: { items: Extract<HomeSection, { type: 'banners' }>['items'] }) {
   const { width } = useWindowDimensions();
-  const w = Math.min(width, 520) - 48;
+  const [page, setPage] = useState(0);
+  const w = Math.min(width, 520) - (items.length > 1 ? 48 : 32);
+  const step = w + 10;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={w + 10} decelerationRate="fast" contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}>
-      {items.map((b, i) => (
-        <Pressable key={i} accessibilityRole="link" accessibilityLabel={b.image.alt} onPress={() => openLink(b.link)}>
-          <Image source={{ uri: b.image.url }} contentFit="cover" style={{ width: w, height: w * 0.45, borderRadius: 14 }} />
-        </Pressable>
-      ))}
-    </ScrollView>
+    <View className="gap-2.5">
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={step}
+        decelerationRate="fast"
+        scrollEventThrottle={32}
+        onScroll={(e) => setPage(Math.max(0, Math.min(items.length - 1, Math.round(e.nativeEvent.contentOffset.x / step))))}
+        contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}
+      >
+        {items.map((b, i) => (
+          <Pressable
+            key={i}
+            accessibilityRole="link"
+            accessibilityLabel={b.image.alt ?? `Banner ${i + 1} of ${items.length}`}
+            onPress={() => openLink(b.link)}
+            className="overflow-hidden rounded-lg bg-primary-50 active:opacity-90"
+            style={{ width: w, height: w * 0.45 }}
+          >
+            <Image source={{ uri: b.image.url }} contentFit="cover" transition={150} style={{ width: '100%', height: '100%' }} accessibilityIgnoresInvertColors />
+          </Pressable>
+        ))}
+      </ScrollView>
+      {items.length > 1 ? (
+        <View className="flex-row items-center justify-center gap-1.5" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {items.map((_, i) => (
+            <View key={i} className={i === page ? 'h-1.5 w-4 rounded-full bg-primary' : 'h-1.5 w-1.5 rounded-full bg-primary-200'} />
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
 }
 

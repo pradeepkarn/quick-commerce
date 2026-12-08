@@ -11,6 +11,9 @@ import { useTheme } from '@/lib/theme';
 function HomeSkeleton() {
   return (
     <View className="gap-6 py-4">
+      <View className="px-4">
+        <Skeleton className="w-full rounded-lg" style={{ aspectRatio: 20 / 9 }} />
+      </View>
       <View className="gap-3 px-4">
         <Skeleton height={20} width={140} />
         <View className="flex-row flex-wrap" style={{ marginHorizontal: -5 }}>

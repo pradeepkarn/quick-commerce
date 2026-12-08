@@ -110,6 +110,7 @@ Route::middleware(['auth:admin', EnsureAdminIsActive::class, AuthenticateAdminSe
 
     // Content & Pages
     Route::livewire('pages', 'pages::admin.content.pages-index')->name('pages.index')->middleware('can:pages.view');
+    Route::livewire('app-banners', 'pages::admin.content.app-banners')->name('app-banners.index')->middleware('can:pages.view');
     Route::livewire('pages/{page}/builder', 'pages::admin.content.page-builder')->name('pages.builder')->middleware('can:pages.manage');
     Route::get('pages/{page}/export', [PageExportController::class, 'export'])->name('pages.export')->middleware('can:pages.manage');
     Route::get('pages/{page}/preview', function (ContentPage $page, Request $request, PageResolver $resolver) {

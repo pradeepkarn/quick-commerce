@@ -2,8 +2,10 @@
 
 namespace App\Content;
 
+use App\Catalog\Contracts\HomeBannerSourceInterface;
 use App\Content\Commands\PublishScheduledPagesCommand;
 use App\Content\Sections\SectionTypeRegistry;
+use App\Content\Services\AppBannerService;
 use App\Content\Services\LinkResolverService;
 use App\Content\Services\MarkdownSanitizer;
 use App\Content\Services\MediaUploadService;
@@ -31,6 +33,7 @@ class ContentServiceProvider extends ServiceProvider
         $this->app->singleton(MediaUploadService::class);
         $this->app->singleton(PagePublishService::class);
         $this->app->singleton(PageResolver::class);
+        $this->app->bind(HomeBannerSourceInterface::class, AppBannerService::class);
     }
 
     /**

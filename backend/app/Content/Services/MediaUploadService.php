@@ -2,6 +2,7 @@
 
 namespace App\Content\Services;
 
+use App\Content\Models\AppBanner;
 use App\Content\Models\ContentMedia;
 use App\Content\Models\ContentPageVersion;
 use App\Content\Models\ContentSectionItem;
@@ -96,7 +97,13 @@ class MediaUploadService
             }
         }
 
-        // 2. Check immutable published version snapshots of all pages
+        // 2. Customer app home banners
+        $bannerCount = AppBanner::query()->where('content_media_id', $mediaId)->count();
+        if ($bannerCount > 0) {
+            $usages[] = $bannerCount === 1 ? 'App home banner' : "App home banners ({$bannerCount})";
+        }
+
+        // 3. Check immutable published version snapshots of all pages
         $versions = ContentPageVersion::query()->with('page')->get();
         foreach ($versions as $version) {
             $snapshot = $version->snapshot;

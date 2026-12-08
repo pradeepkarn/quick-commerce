@@ -39,6 +39,11 @@ new #[Layout('layouts.admin')] #[Title('Marketplace Branding Settings')] class e
     public string $theme_header_style = 'solid';
     public ?int $theme_version = null;
 
+    /** Scheduled theme dates, entered in IST (datetime-local). */
+    public string $schedule_starts_at = '';
+
+    public string $schedule_ends_at = '';
+
     public function mount(): void
     {
         $this->authorize(AdminPermissions::BRANDING_VIEW);
@@ -226,6 +231,62 @@ new #[Layout('layouts.admin')] #[Title('Marketplace Branding Settings')] class e
         AdminActivityLogger::log('branding.theme_reset', $previous, []);
 
         session()->flash('status', 'Customer app theme reset to default.');
+    }
+    public function scheduleTheme(): void
+    {
+        $this->authorize(AdminPermissions::BRANDING_MANAGE);
+
+        $this->validate([
+            'theme_primary' => ['required', 'regex:/^#?[0-9A-Fa-f]{6}$/'],
+            'theme_accent' => ['required', 'regex:/^#?[0-9A-Fa-f]{6}$/'],
+            'theme_header_style' => ['required', 'in:solid,gradient,pattern'],
+            'schedule_starts_at' => ['required', 'date'],
+            'schedule_ends_at' => ['required', 'date'],
+        ], [
+            'schedule_starts_at.required' => 'Pick when the theme starts.',
+            'schedule_ends_at.required' => 'Pick when the theme ends.',
+        ]);
+
+        $tz = (string) config('app.display_timezone', 'Asia/Kolkata');
+        /** @var AppThemeService $themes */
+        $themes = app(AppThemeService::class);
+
+        try {
+            $theme = $themes->schedule(
+                $this->theme_primary,
+                $this->theme_accent,
+                $this->theme_header_style,
+                \Carbon\CarbonImmutable::parse($this->schedule_starts_at, $tz)->utc(),
+                \Carbon\CarbonImmutable::parse($this->schedule_ends_at, $tz)->utc(),
+                Auth::guard('admin')->id() ? (int) Auth::guard('admin')->id() : null,
+            );
+        } catch (\InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['schedule_starts_at' => $e->getMessage()]);
+        }
+
+        AdminActivityLogger::log('branding.theme_scheduled', $theme, [
+            'primary_hex' => $theme->primary_hex,
+            'accent_hex' => $theme->accent_hex,
+            'header_style' => $theme->header_style,
+            'starts_at' => $theme->starts_at?->toIso8601String(),
+            'ends_at' => $theme->ends_at?->toIso8601String(),
+        ]);
+
+        $this->schedule_starts_at = '';
+        $this->schedule_ends_at = '';
+        $this->loadTheme();
+        session()->flash('status', 'Theme scheduled. The app switches to it at the start and back afterwards.');
+    }
+
+    public function deleteSchedule(int $id): void
+    {
+        $this->authorize(AdminPermissions::BRANDING_MANAGE);
+
+        $theme = \App\Branding\Models\AppTheme::query()->whereNotNull('starts_at')->findOrFail($id);
+        AdminActivityLogger::log('branding.theme_schedule_deleted', $theme, []);
+        app(AppThemeService::class)->deleteSchedule($theme);
+
+        session()->flash('status', 'Scheduled theme deleted.');
     }
 }; ?>
 
@@ -728,6 +789,61 @@ new #[Layout('layouts.admin')] #[Title('Marketplace Branding Settings')] class e
                     </div>
                 </div>
             </div>
+        </div>
+        @php
+            $displayTz = (string) config('app.display_timezone', 'Asia/Kolkata');
+            $scheduled = $themeService->scheduledThemes();
+            $runningSchedule = $themeService->currentScheduledTheme();
+        @endphp
+        <div class="mt-6 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900" data-test="theme-schedule">
+            <h3 class="text-sm font-bold text-zinc-900 dark:text-white">Schedule a theme</h3>
+            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                Uses the colours and header style chosen above (same contrast check). Inside its dates the app shows it instead of the normal theme,
+                then switches back on its own. Dates are in IST. Publishing or resetting the normal theme doesn't touch schedules.
+            </p>
+            @if ($runningSchedule)
+                <p class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                    A scheduled theme is showing in the app now, until {{ $runningSchedule->ends_at?->setTimezone($displayTz)->format('d M Y, g:i A') }}.
+                </p>
+            @endif
+            <div class="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                <div>
+                    <label for="schedule_starts_at" class="block text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-1.5">Starts</label>
+                    <input id="schedule_starts_at" type="datetime-local" wire:model="schedule_starts_at" class="block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white" />
+                </div>
+                <div>
+                    <label for="schedule_ends_at" class="block text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-1.5">Ends</label>
+                    <input id="schedule_ends_at" type="datetime-local" wire:model="schedule_ends_at" class="block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white" />
+                </div>
+                <button type="button" wire:click="scheduleTheme" @disabled(! $contrast['passes'])
+                        class="rounded-lg bg-zinc-900 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 cursor-pointer">
+                    Schedule this theme
+                </button>
+            </div>
+            @error('schedule_starts_at') <span class="mt-2 block text-xs text-red-600">{{ $message }}</span> @enderror
+            @error('schedule_ends_at') <span class="mt-2 block text-xs text-red-600">{{ $message }}</span> @enderror
+
+            @if ($scheduled->isNotEmpty())
+                <ul class="mt-5 divide-y divide-zinc-100 rounded-xl border border-zinc-200 text-sm dark:divide-zinc-800 dark:border-zinc-800">
+                    @foreach ($scheduled as $item)
+                        @php
+                            $state = $item->ends_at && $item->ends_at->lessThanOrEqualTo(now()) ? 'Ended' : ($item->starts_at && $item->starts_at->lessThanOrEqualTo(now()) ? 'Showing now' : 'Upcoming');
+                        @endphp
+                        <li wire:key="schedule-{{ $item->id }}" class="flex flex-wrap items-center gap-3 px-3 py-2.5" data-test="schedule-row">
+                            <span class="flex gap-1">
+                                <span class="h-5 w-5 rounded-full border border-zinc-200" style="background-color: {{ $item->primary_hex }}"></span>
+                                <span class="h-5 w-5 rounded-full border border-zinc-200" style="background-color: {{ $item->accent_hex }}"></span>
+                            </span>
+                            <span class="min-w-0 flex-1 text-zinc-700 dark:text-zinc-300">
+                                {{ $item->starts_at?->setTimezone($displayTz)->format('d M Y, g:i A') }} → {{ $item->ends_at?->setTimezone($displayTz)->format('d M Y, g:i A') }}
+                                <span class="text-xs capitalize text-zinc-500">· {{ $item->header_style }}</span>
+                            </span>
+                            <span class="rounded-md px-2 py-0.5 text-xs font-semibold {{ $state === 'Showing now' ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200' : ($state === 'Upcoming' ? 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200' : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300') }}">{{ $state }}</span>
+                            <button type="button" wire:click="deleteSchedule({{ $item->id }})" wire:confirm="Delete this scheduled theme?" class="text-xs font-semibold text-red-700 hover:underline dark:text-red-400 cursor-pointer">Delete</button>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
         </div>
     @endif
 </div>
