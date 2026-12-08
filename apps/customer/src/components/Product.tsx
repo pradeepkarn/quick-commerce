@@ -53,10 +53,8 @@ function SkeletonCard() {
       <Skeleton className="aspect-square w-full rounded" />
       <Skeleton height={12} width="75%" />
       <Skeleton height={10} width="45%" />
-      <View className="mt-1 flex-row items-center justify-between">
-        <Skeleton height={14} width={44} />
-        <Skeleton height={32} width="100%" className="mt-1" />
-      </View>
+      <Skeleton height={14} width={44} className="mt-1" />
+      <Skeleton height={36} width="100%" className="mt-1 rounded" />
     </View>
   );
 }

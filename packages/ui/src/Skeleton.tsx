@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react';
+import { cssInterop } from 'nativewind';
 import { Animated, type DimensionValue, Platform, type ViewStyle } from 'react-native';
 
 import { cn } from './format';
+
+// NativeWind only styles the core components; without this, className on Animated.View is dropped.
+cssInterop(Animated.View, { className: 'style' });
 
 export interface SkeletonProps {
   width?: DimensionValue;
