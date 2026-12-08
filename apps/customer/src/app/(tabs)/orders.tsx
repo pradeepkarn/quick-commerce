@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { OrderSummary } from '@sprynt/types';
 import { Badge, Button, formatPaise, Text } from '@sprynt/ui';
 
+import { EmptyState } from '@/components/EmptyState';
 import { SignInPrompt } from '@/components/SignInPrompt';
 import { api } from '@/lib/api';
 import { useOrders } from '@/lib/account';
@@ -35,15 +36,19 @@ export default function Orders() {
         <FlatList
           data={list}
           keyExtractor={(o) => o.id}
-          contentContainerStyle={{ padding: 12, gap: 10, paddingBottom: 40 }}
+          contentContainerStyle={{ padding: 12, gap: 10, paddingBottom: 40, flexGrow: 1 }}
           refreshControl={<RefreshControl refreshing={orders.isRefetching} onRefresh={() => void orders.refetch()} tintColor={colors.primary.DEFAULT} />}
           onEndReached={() => orders.hasNextPage && orders.fetchNextPage()}
           renderItem={({ item }) => <OrderCard order={item} />}
           ListEmptyComponent={
-            <View className="items-center gap-3 py-16">
-              <Text tone="muted">No orders yet.</Text>
-              <Button title="Start shopping" look="outline" onPress={() => router.navigate('/home')} />
-            </View>
+            <EmptyState
+              icon="receipt-outline"
+              badgeIcon="bag-handle-outline"
+              title="No orders yet"
+              message="Once you place an order, you can track the rider live and reorder in one tap."
+              actionLabel="Start shopping"
+              onAction={() => router.navigate('/home')}
+            />
           }
         />
       )}
@@ -68,7 +73,7 @@ function OrderCard({ order: o }: { order: OrderSummary }) {
       accessibilityHint="Opens the order"
       accessibilityLabel={`Order ${o.number}, ${o.statusLabel}`}
       onPress={() => router.push({ pathname: '/order/[id]', params: { id: o.id } })}
-      className="gap-3 rounded-lg bg-surface p-3 active:opacity-80"
+      className="gap-3 rounded-lg border border-surface-line bg-surface p-3.5 shadow-sm active:opacity-80"
     >
       <View className="flex-row items-center justify-between">
         <Badge label={o.statusLabel} tone={statusTone(o.status)} />

@@ -38,18 +38,20 @@ export function ProductCard({ product, qty, onChangeQty, onPress, onPickVariant,
       accessibilityHint="Opens the product"
       onPress={onPress}
       style={width ? { width } : undefined}
-      className={cn('rounded-lg border border-surface-line bg-surface p-2', !width && 'flex-1', className)}
+      className={cn('rounded-lg border border-surface-line bg-surface p-2.5 shadow-sm', !width && 'flex-1', className)}
     >
       <View className="relative mb-2 aspect-square overflow-hidden rounded bg-surface-sunken">
         <Image source={{ uri: product.image.thumbUrl }} contentFit="contain" style={{ width: '100%', height: '100%' }} accessibilityIgnoresInvertColors />
         {v.discountPercent > 0 && (
-          <View className="absolute left-0 top-0 rounded-br bg-accent px-1.5 py-0.5">
-            <Text className="text-2xs font-extrabold text-primary-900">{v.discountPercent}% OFF</Text>
+          <View className="absolute left-0 top-0 rounded-br bg-accent px-2 py-0.5">
+            <Text className="text-2xs font-extrabold text-primary-900" style={{ fontVariant: ['tabular-nums'] }}>
+              {v.discountPercent}% OFF
+            </Text>
           </View>
         )}
       </View>
 
-      <View className="mb-1 h-4 flex-row items-center gap-1">
+      <View className="mb-1 min-h-[18px] flex-row items-center gap-1.5">
         {product.isVeg !== null && <VegMark veg={product.isVeg} />}
         {product.badge && <Badge label={product.badge} tone="primary" />}
       </View>

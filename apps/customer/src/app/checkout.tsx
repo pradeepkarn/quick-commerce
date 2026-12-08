@@ -109,9 +109,9 @@ export default function Checkout() {
     <View className="flex-1 bg-surface-sunken">
       <ScreenHeader title="Checkout" subtitle={cart.etaMinutes ? `Arrives in about ${cart.etaMinutes} minutes` : null} />
       <ScrollView contentContainerStyle={{ padding: 12, gap: 12, paddingBottom: 140 }}>
-        <View className="gap-2 rounded-lg bg-surface p-3">
+        <View className="gap-2.5 rounded-lg border border-surface-line bg-surface p-3.5">
           <View className="flex-row items-center justify-between">
-            <Text variant="label">Delivering to</Text>
+            <Text variant="heading">Delivering to</Text>
             <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.push({ pathname: '/addresses', params: { select: '1' } })}>
               <Text variant="label" tone="primary">
                 {cart.address ? 'Change' : 'Choose'}
@@ -138,8 +138,8 @@ export default function Checkout() {
           )}
         </View>
 
-        <View className="gap-2 rounded-lg bg-surface p-3">
-          <Text variant="label">Delivery instructions</Text>
+        <View className="gap-2.5 rounded-lg border border-surface-line bg-surface p-3.5">
+          <Text variant="heading">Delivery instructions</Text>
           <View className="flex-row gap-2">
             {toggle(noBell, 'Don’t ring the bell', () => setNoBell(!noBell))}
             {toggle(atDoor, 'Leave at the door', () => setAtDoor(!atDoor))}
@@ -155,8 +155,8 @@ export default function Checkout() {
           />
         </View>
 
-        <View className="gap-1 rounded-lg bg-surface p-3">
-          <Text variant="label" className="mb-1">
+        <View className="gap-1.5 rounded-lg border border-surface-line bg-surface p-3.5">
+          <Text variant="heading" className="mb-1">
             Pay with
           </Text>
           {methods.map((m) => {

@@ -9,6 +9,7 @@ import type { Cart, CartItem } from '@sprynt/types';
 import { AddStepper, Button, cn, formatPaise, PriceTag, Text } from '@sprynt/ui';
 
 import { BillBox } from '@/components/BillBox';
+import { EmptyState } from '@/components/EmptyState';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useCart, useCartAction } from '@/lib/queries';
 import { useSession } from '@/lib/session';
@@ -34,14 +35,14 @@ export default function CartScreen() {
     return (
       <View className="flex-1 bg-surface-sunken">
         <ScreenHeader title="Cart" />
-        <View className="flex-1 items-center justify-center gap-3 px-10">
-          <Ionicons name="basket-outline" size={64} color={colors.primary[300]} />
-          <Text variant="heading">Your cart is empty</Text>
-          <Text tone="muted" className="text-center">
-            Add a few things and we’ll bring them over in minutes.
-          </Text>
-          <Button title="Start shopping" onPress={() => router.replace('/home')} className="mt-2" />
-        </View>
+        <EmptyState
+          icon="basket-outline"
+          badgeIcon="flash"
+          title="Your cart is empty"
+          message="Add a few daily essentials and we’ll bring them over in minutes."
+          actionLabel="Start shopping"
+          onAction={() => router.replace('/home')}
+        />
       </View>
     );
   }
@@ -79,14 +80,14 @@ export default function CartScreen() {
           </View>
         ))}
 
-        <View className="rounded-lg bg-surface px-3">
+        <View className="rounded-lg border border-surface-line bg-surface px-3.5">
           {cart.items.map((i) => (
             <CartRow key={i.variant.id} item={i} />
           ))}
         </View>
 
         {cart.unavailableItems.length > 0 && (
-          <View className="rounded-lg bg-surface px-3">
+          <View className="rounded-lg border border-surface-line bg-surface px-3.5">
             <Text variant="label" tone="danger" className="pt-3">
               No longer available
             </Text>

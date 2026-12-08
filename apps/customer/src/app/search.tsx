@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ProductSort } from '@sprynt/types';
 import { Text } from '@sprynt/ui';
 
+import { EmptyState } from '@/components/EmptyState';
 import { FloatingCart } from '@/components/FloatingCart';
 import { ProductGrid } from '@/components/Product';
 import { BackButton } from '@/components/ScreenHeader';
@@ -79,17 +80,24 @@ export default function SearchScreen() {
             loading={results.isPending}
             loadingMore={results.isFetchingNextPage}
             onEndReached={() => results.hasNextPage && results.fetchNextPage()}
-            empty={`Nothing found for "${query}". Try another word.`}
+            emptyNode={
+              <EmptyState
+                icon="search-outline"
+                badgeIcon="sparkles-outline"
+                title={`No matches for "${query}"`}
+                message="Check the spelling or try a shorter word like milk, rice, or chips."
+                actionLabel="Clear search"
+                onAction={() => submit('')}
+              />
+            }
           />
         </View>
       ) : text.trim().length === 0 ? (
         <View className="gap-3 p-4">
-          <Text variant="label" tone="muted">
-            Trending searches
-          </Text>
+          <Text variant="heading">Trending searches</Text>
           <View className="flex-row flex-wrap gap-2">
             {(trending.data?.terms ?? []).map((t) => (
-              <Pressable key={t} accessibilityRole="button" onPress={() => submit(t)} className="flex-row items-center gap-1 rounded-full border border-surface-line bg-surface px-3 py-1.5">
+              <Pressable key={t} accessibilityRole="button" onPress={() => submit(t)} className="min-h-[40px] flex-row items-center gap-1.5 rounded-full border border-surface-line bg-surface px-3.5 py-2">
                 <Ionicons name="trending-up" size={14} color={colors.primary.DEFAULT} />
                 <Text variant="label">{t}</Text>
               </Pressable>

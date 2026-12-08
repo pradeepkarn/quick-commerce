@@ -8,6 +8,7 @@ import { Text } from '@sprynt/ui';
 
 import { openLink } from '@/lib/links';
 import { useTheme } from '@/lib/theme';
+import { CategoryTile } from './CategoryTile';
 import { ProductRail } from './Product';
 
 /** Draws the home page sections in the order the server sends them. Unknown types are skipped. */
@@ -75,21 +76,12 @@ export function CategoryGrid({ title, categories }: { title?: string; categories
       {title ? <Text variant="heading">{title}</Text> : null}
       <View className="flex-row flex-wrap" style={{ marginHorizontal: -5 }}>
         {categories.map((c) => (
-          <Pressable
+          <CategoryTile
             key={c.id}
-            accessibilityRole="button"
-            accessibilityLabel={c.name}
+            name={c.name}
+            imageUrl={c.image.thumbUrl}
             onPress={() => router.push({ pathname: '/category/[id]', params: { id: c.id } })}
-            className="items-center p-[5px]"
-            style={{ width: '25%' }}
-          >
-            <View className="aspect-square w-full overflow-hidden rounded-lg bg-primary-50">
-              <Image source={{ uri: c.image.thumbUrl }} contentFit="cover" style={{ width: '100%', height: '100%' }} />
-            </View>
-            <Text variant="tiny" tone="default" numberOfLines={2} className="mt-1 text-center">
-              {c.name}
-            </Text>
-          </Pressable>
+          />
         ))}
       </View>
     </View>

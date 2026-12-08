@@ -25,8 +25,8 @@ export interface AddStepperProps {
 }
 
 const SIZES = {
-  sm: { h: 'h-8', w: 'w-[84px]', icon: 16, text: 'text-sm' },
-  md: { h: 'h-10', w: 'w-32', icon: 18, text: 'text-base' },
+  sm: { h: 'h-9', w: 'w-[88px]', icon: 16, text: 'text-sm' },
+  md: { h: 'h-11', w: 'w-32', icon: 18, text: 'text-base' },
 } as const;
 
 /**
@@ -54,16 +54,17 @@ export function AddStepper({ qty, onChange, max = 99, disabled, busy, optionsLab
         accessibilityRole="button"
         accessibilityLabel={busy ? 'Adding to cart' : 'Add to cart'}
         accessibilityState={{ busy: !!busy, disabled: !!busy }}
+        hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
         disabled={busy}
         onPress={() => onChange(1)}
-        className={cn(s.h, 'flex-row items-center justify-center gap-1 rounded border-[1.5px] border-primary bg-primary-50 active:bg-primary-100')}
+        className={cn(s.h, 'flex-row items-center justify-center gap-1 rounded border border-accent-600 bg-accent active:bg-accent-500')}
       >
         {busy ? (
-          <ActivityIndicator size="small" color={themeColors.primary.DEFAULT} />
+          <ActivityIndicator size="small" color={themeColors.primary[900]} />
         ) : (
           <>
-            <Text className={cn(s.text, 'font-extrabold text-primary')}>Add</Text>
-            <Ionicons name="add" size={s.icon - 2} color={themeColors.primary.DEFAULT} />
+            <Text className={cn(s.text, 'font-extrabold text-primary-900')}>Add</Text>
+            <Ionicons name="add" size={s.icon - 1} color={themeColors.primary[900]} />
           </>
         )}
       </Pressable>

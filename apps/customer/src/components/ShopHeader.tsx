@@ -100,10 +100,25 @@ export function ShopHeader() {
         </View>
       ) : null}
 
-      <Pressable accessibilityRole="button" accessibilityLabel="Change delivery location" onPress={() => router.push('/location')}>
-        <Text variant="tiny" tone={labelTone} className="uppercase tracking-widest">
-          {spot?.isOpen === false ? 'Store closed now' : eta ? `Delivery in ${eta} mins` : 'Delivery'}
-        </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Change delivery location"
+        onPress={() => router.push('/location')}
+        className="gap-1"
+      >
+        <View className="flex-row items-center gap-2">
+          <View className="flex-row items-center gap-1 self-start rounded-full bg-accent px-2.5 py-0.5">
+            <Ionicons name={spot?.isOpen === false ? 'time-outline' : 'flash'} size={11} color={colors.primary[900]} />
+            <Text variant="tiny" className="font-extrabold uppercase tracking-wider text-primary-900">
+              {spot?.isOpen === false ? 'Store closed now' : eta ? `${eta} mins` : 'Fast delivery'}
+            </Text>
+          </View>
+          {spot?.storeName ? (
+            <Text variant="caption" tone="inverse" numberOfLines={1} className="shrink opacity-85">
+              {spot.storeName}
+            </Text>
+          ) : null}
+        </View>
         <View className="mt-0.5 flex-row items-center gap-1">
           <Text variant="title" tone="inverse" numberOfLines={1} className="shrink">
             {spot?.title ?? 'Pick location'}
@@ -111,29 +126,25 @@ export function ShopHeader() {
           <Ionicons name="chevron-down" size={18} color={colors.ink.inverse} />
         </View>
         {spot?.subtitle ? (
-          <Text variant="caption" tone="inverse" numberOfLines={1} className="opacity-75">
+          <Text variant="caption" tone="inverse" numberOfLines={1} className="opacity-80">
             {spot.subtitle}
           </Text>
         ) : null}
       </Pressable>
 
-      {spot?.storeName ? (
+      {canSwitch && spot?.storeName ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={canSwitch ? `Shopping from ${spot.storeName}. Change store` : `Shopping from ${spot.storeName}`}
-          disabled={!canSwitch}
+          accessibilityLabel={`Shopping from ${spot.storeName}. Change store`}
+          hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
           onPress={() => router.push('/stores')}
-          className="flex-row items-center gap-1.5 self-start"
+          className="flex-row items-center gap-1.5 self-start py-0.5"
         >
           <Ionicons name="storefront-outline" size={14} color={colors.ink.inverse} />
-          <Text variant="caption" tone="inverse" numberOfLines={1}>
-            From {spot.storeName}
+          <Text variant="caption" tone={labelTone} className="font-bold">
+            {nearby.data!.length} stores nearby · Switch store
           </Text>
-          {canSwitch ? (
-            <Text variant="caption" tone={labelTone} className="font-bold">
-              · {nearby.data!.length} stores nearby
-            </Text>
-          ) : null}
+          <Ionicons name="chevron-forward" size={13} color={labelTone === 'accent' ? colors.accent.DEFAULT : colors.ink.inverse} />
         </Pressable>
       ) : null}
 
@@ -141,10 +152,12 @@ export function ShopHeader() {
         accessibilityRole="search"
         accessibilityLabel="Search products"
         onPress={() => router.push('/search')}
-        className="h-11 flex-row items-center gap-2 rounded-lg bg-surface px-3"
+        className="h-12 flex-row items-center gap-2.5 rounded-lg bg-surface px-3.5 shadow-sm"
       >
-        <Ionicons name="search" size={18} color={colors.ink.muted} />
-        <Text tone="faint">Search milk, chips, atta…</Text>
+        <Ionicons name="search" size={18} color={colors.primary.DEFAULT} />
+        <Text tone="faint" className="flex-1">
+          Search milk, chips, atta…
+        </Text>
       </Pressable>
     </View>
   );

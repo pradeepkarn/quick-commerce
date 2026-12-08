@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import type { NearbyStore } from '@sprynt/types';
 import { cn, Text } from '@sprynt/ui';
 
+import { EmptyState } from '@/components/EmptyState';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useSession } from '@/lib/session';
 import { switchStore, useNearbyStores } from '@/lib/store';
@@ -35,7 +36,16 @@ export default function Stores() {
             </Text>
           </Pressable>
         )}
-        {data?.length === 0 && <Text tone="muted">No store is open for this location right now.</Text>}
+        {data?.length === 0 && (
+          <EmptyState
+            icon="storefront-outline"
+            badgeIcon="location-outline"
+            title="No stores open nearby"
+            message="No store is delivering to this spot right now. Try another address nearby."
+            actionLabel="Change location"
+            onAction={() => router.push('/location')}
+          />
+        )}
 
         {(data ?? []).map((store) => {
           const current = store.id === spot?.storeId;

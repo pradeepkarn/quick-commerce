@@ -19,8 +19,8 @@ export interface BadgeProps {
 export function Badge({ label, tone = 'primary', className }: BadgeProps) {
   const [bg, fg] = tones[tone].split(' ');
   return (
-    <View className={cn('self-start rounded-sm px-1.5 py-0.5', bg, className)}>
-      <Text className={cn('text-2xs font-bold uppercase', fg)}>{label}</Text>
+    <View className={cn('self-start rounded-sm px-2 py-0.5', bg, className)}>
+      <Text className={cn('text-2xs font-bold uppercase tracking-wide', fg)}>{label}</Text>
     </View>
   );
 }
@@ -30,9 +30,9 @@ export function VegMark({ veg }: { veg: boolean }) {
   return (
     <View
       accessibilityLabel={veg ? 'Vegetarian' : 'Non-vegetarian'}
-      className={cn('h-3.5 w-3.5 items-center justify-center rounded-sm border', veg ? 'border-veg' : 'border-nonveg')}
+      className={cn('h-4 w-4 items-center justify-center rounded-sm border-[1.5px]', veg ? 'border-veg' : 'border-nonveg')}
     >
-      <View className={cn('h-1.5 w-1.5 rounded-full', veg ? 'bg-veg' : 'bg-nonveg')} />
+      <View className={cn('h-2 w-2 rounded-full', veg ? 'bg-veg' : 'bg-nonveg')} />
     </View>
   );
 }

@@ -1,16 +1,37 @@
 import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AddStepper, Badge, cn, PriceTag, Text, VegMark } from '@sprynt/ui';
+import { AddStepper, Badge, cn, PriceTag, Skeleton, Text, VegMark } from '@sprynt/ui';
 
 import { FloatingCart } from '@/components/FloatingCart';
 import { ProductRail } from '@/components/Product';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useCartAction, useProduct, useQtyOf } from '@/lib/queries';
 import { useTheme } from '@/lib/theme';
+
+function ProductSkeleton({ imgSize }: { imgSize: number }) {
+  return (
+    <View className="flex-1 bg-surface">
+      <ScreenHeader title="" />
+      <View className="gap-4 p-4">
+        <View className="items-center py-4">
+          <Skeleton width={imgSize} height={imgSize} className="rounded-lg" />
+        </View>
+        <Skeleton height={14} width={90} />
+        <Skeleton height={24} width="80%" />
+        <Skeleton height={24} width={130} />
+        <View className="mt-2 flex-row gap-2">
+          <Skeleton height={52} width={96} className="rounded-lg" />
+          <Skeleton height={52} width={96} className="rounded-lg" />
+        </View>
+        <Skeleton height={120} width="100%" className="mt-3 rounded-lg" />
+      </View>
+    </View>
+  );
+}
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -21,18 +42,13 @@ export default function ProductScreen() {
   const qtyOf = useQtyOf();
   const { setQty, pendingId } = useCartAction();
   const [picked, setPicked] = useState<string | null>(null);
+  const imgSize = Math.min(width, 520) - 64;
 
   if (isPending || !p) {
-    return (
-      <View className="flex-1 bg-surface">
-        <ScreenHeader title="" />
-        <ActivityIndicator className="py-16" color={colors.primary.DEFAULT} />
-      </View>
-    );
+    return <ProductSkeleton imgSize={imgSize} />;
   }
 
   const variant = p.variants.find((v) => v.id === picked) ?? p.variants.find((v) => v.inStock) ?? p.variants[0]!;
-  const imgSize = Math.min(width, 520) - 64;
 
   return (
     <View className="flex-1 bg-surface">
@@ -67,8 +83,8 @@ export default function ProductScreen() {
         </View>
 
         {p.variants.length > 1 && (
-          <View className="mt-5 gap-2 px-4">
-            <Text variant="label">Pick a size</Text>
+          <View className="mt-5 gap-2.5 px-4">
+            <Text variant="heading">Pick a size</Text>
             <View className="flex-row flex-wrap gap-2">
               {p.variants.map((v) => {
                 const on = v.id === variant.id;
@@ -78,7 +94,7 @@ export default function ProductScreen() {
                     accessibilityRole="radio"
                     accessibilityState={{ selected: on, disabled: !v.inStock }}
                     onPress={() => setPicked(v.id)}
-                    className={cn('min-w-[96px] rounded-lg border-[1.5px] px-3 py-2', on ? 'border-primary bg-primary-50' : 'border-surface-line', !v.inStock && 'opacity-50')}
+                    className={cn('min-h-[48px] min-w-[96px] justify-center rounded-lg border-[1.5px] px-3.5 py-2', on ? 'border-primary bg-primary-50' : 'border-surface-line bg-surface', !v.inStock && 'opacity-50')}
                   >
                     <Text variant="label">{v.label}</Text>
                     <Text variant="caption">{v.inStock ? `₹${v.price / 100}` : 'Sold out'}</Text>
@@ -89,8 +105,8 @@ export default function ProductScreen() {
           </View>
         )}
 
-        <View className="mx-4 mt-6 gap-2 rounded-lg bg-surface-sunken p-3">
-          <Text variant="label">Product details</Text>
+        <View className="mx-4 mt-6 gap-2.5 rounded-lg border border-surface-line bg-surface-sunken p-3.5">
+          <Text variant="heading">Product details</Text>
           {p.details.map((d) => (
             <View key={d.label} className="flex-row gap-3">
               <Text variant="caption" className="w-32">
