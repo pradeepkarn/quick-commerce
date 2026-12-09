@@ -4,6 +4,10 @@ import brand from '../../packages/brand/brand.json';
 
 const app = brand.apps.customer;
 
+// Android maps need a Google Maps key. Set GOOGLE_MAPS_ANDROID_API_KEY as an EAS environment variable (never in git);
+// without it the location picker and order tracking maps are blank on Android builds.
+const googleMapsAndroidKey = process.env.GOOGLE_MAPS_ANDROID_API_KEY;
+
 const config: ExpoConfig = {
   name: app.displayName,
   slug: app.slug,
@@ -33,6 +37,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
+    ['react-native-maps', googleMapsAndroidKey ? { androidGoogleMapsApiKey: googleMapsAndroidKey } : {}],
     'expo-secure-store',
     [
       'expo-location',
