@@ -5,10 +5,18 @@
   },
   "build": {
     "base": {
-      "node": "22.12.0",
+      "node": "22.14.0",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://app.waahshop.com",
         "EXPO_PUBLIC_USE_MOCK": "false"
+      }
+    },
+    "development": {
+      "extends": "base",
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
       }
     },
     "preview": {
