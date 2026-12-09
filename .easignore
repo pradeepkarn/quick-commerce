@@ -1,0 +1,42 @@
+# What EAS Build uploads. When this file exists EAS uses it INSTEAD of
+# .gitignore, so it repeats the .gitignore rules and adds what the phone
+# apps never need (the Laravel backend has a storage symlink that breaks
+# the upload on Windows).
+
+# Not needed by the apps
+/backend/
+/deploy/
+/docs/
+/claude-restart.bat
+/sprynt-memory.md
+
+# From .gitignore
+node_modules/
+.expo/
+dist/
+web-build/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+apps/*/ios/
+apps/*/android/
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+.DS_Store
+Thumbs.db
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# From apps/customer/.gitignore
+expo-env.d.ts
+.kotlin/
+*.orig.*
+.metro-health-check*
