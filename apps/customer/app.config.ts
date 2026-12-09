@@ -11,6 +11,7 @@ const googleMapsAndroidKey = process.env.GOOGLE_MAPS_ANDROID_API_KEY;
 const config: ExpoConfig = {
   name: app.displayName,
   slug: app.slug,
+  owner: 'pkarn',
   version: '0.1.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
@@ -54,6 +55,9 @@ const config: ExpoConfig = {
       },
     ],
   ],
+  extra: {
+    eas: { projectId: '002d55b2-d8df-4906-945b-8b144f993b3e' },
+  },
   experiments: {
     typedRoutes: true,
     reactCompiler: true,

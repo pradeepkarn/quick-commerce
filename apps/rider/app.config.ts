@@ -7,6 +7,7 @@ const app = brand.apps.rider;
 const config: ExpoConfig = {
   name: app.displayName,
   slug: app.slug,
+  owner: 'pkarn',
   version: '0.1.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
@@ -30,6 +31,9 @@ const config: ExpoConfig = {
     ['expo-location', { locationWhenInUsePermission: `${app.displayName} shares live delivery location.` }],
     ['expo-splash-screen', { backgroundColor: brand.splashBackground, image: './assets/images/splash-icon.png', imageWidth: 76 }],
   ],
+  extra: {
+    eas: { projectId: '70f85fd6-d82e-4597-8adc-73c0ff7673a1' },
+  },
 };
 
 export default config;

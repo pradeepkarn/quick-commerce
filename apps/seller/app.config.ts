@@ -7,6 +7,7 @@ const app = brand.apps.seller;
 const config: ExpoConfig = {
   name: app.displayName,
   slug: app.slug,
+  owner: 'pkarn',
   version: '0.1.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
@@ -57,6 +58,9 @@ const config: ExpoConfig = {
       },
     ],
   ],
+  extra: {
+    eas: { projectId: 'b8923d51-9509-47d7-b132-494a66ae0ca7' },
+  },
 };
 
 export default config;
