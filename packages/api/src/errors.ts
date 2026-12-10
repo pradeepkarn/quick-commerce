@@ -42,3 +42,8 @@ export function fail(code: ErrorCode, message: string, extra?: { fields?: Record
 export function isApiError(e: unknown): e is ApiError {
   return e instanceof ApiError;
 }
+
+/** Mode changes can stop requests without requiring any user action. */
+export function isSilentApiError(e: unknown): boolean {
+  return isApiError(e) && (e.code === 'wrong_mode' || e.code === 'aborted');
+}

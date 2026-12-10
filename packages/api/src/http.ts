@@ -12,6 +12,16 @@ export interface HttpOptions {
   timeoutMs?: number;
 }
 
+const inFlight: Record<AppName, Set<() => void>> = {
+  customer: new Set(),
+  seller: new Set(),
+  rider: new Set(),
+};
+
+export function abortAll(app: AppName): void {
+  for (const abort of [...inFlight[app]]) abort();
+}
+
 /** The real backend. */
 export function httpTransport({ baseUrl, app = 'customer', timeoutMs = 15000 }: HttpOptions): Transport {
   return {
@@ -40,24 +50,36 @@ export function httpTransport({ baseUrl, app = 'customer', timeoutMs = 15000 }: 
       }
 
       const controller = new AbortController();
-      // Uploads (and the AI read behind Snap to add) take longer than a JSON call
-      const timer = setTimeout(() => controller.abort(), isForm ? Math.max(timeoutMs, 90000) : timeoutMs);
-      let res: Response;
+      let cancelled = false;
+      const abort = () => {
+        cancelled = true;
+        controller.abort();
+      };
+      inFlight[app].add(abort);
       try {
-        res = await fetch(url, { method: fetchMethod, headers, body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body), signal: controller.signal });
-      } catch {
-        throw new ApiError(0, { code: 'server_error', message: `Can't reach ${brand.name}. Check your internet and try again.` });
-      } finally {
-        clearTimeout(timer);
-      }
+        // Uploads (and the AI read behind Snap to add) take longer than a JSON call
+        const timer = setTimeout(() => controller.abort(), isForm ? Math.max(timeoutMs, 90000) : timeoutMs);
+        let res: Response;
+        try {
+          res = await fetch(url, { method: fetchMethod, headers, body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body), signal: controller.signal });
+        } catch {
+          throw new ApiError(0, { code: 'server_error', message: `Can't reach ${brand.name}. Check your internet and try again.` });
+        } finally {
+          clearTimeout(timer);
+        }
 
-      if (res.status === 204) return undefined;
-      const json: unknown = await res.json().catch(() => undefined);
-      if (!res.ok) {
-        const parsed = json as (ApiErrorBody & { data?: unknown }) | undefined;
-        throw new ApiError(res.status, parsed?.error ?? { code: 'server_error', message: 'Something went wrong. Please try again.' }, parsed?.data);
+        if (res.status === 204) return undefined;
+        const json: unknown = await res.json().catch(() => undefined);
+        if (!res.ok) {
+          const parsed = json as (ApiErrorBody & { data?: unknown }) | undefined;
+          throw new ApiError(res.status, parsed?.error ?? { code: 'server_error', message: 'Something went wrong. Please try again.' }, parsed?.data);
+        }
+        return json;
+      } finally {
+        inFlight[app].delete(abort);
+        // An explicit cancellation wins even if headers or a response body already arrived.
+        if (cancelled) throw new ApiError(0, { code: 'aborted', message: 'The request was cancelled.' });
       }
-      return json;
     },
   };
 }

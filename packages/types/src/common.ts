@@ -70,6 +70,8 @@ export type ErrorCode =
   | 'photo_read_failed' // 422: the photos could not be read; show `message`
   | 'barcode_exists' // 409: Snap to add found the barcode in the catalogue
   | 'rate_limited' // 429
+  | 'wrong_mode' // client-side: the request belongs to the inactive app mode
+  | 'aborted' // client-side: an in-flight request was explicitly cancelled
   | 'server_error'; // 500
 
 /** Every error response: HTTP status 4xx/5xx with this body. */
