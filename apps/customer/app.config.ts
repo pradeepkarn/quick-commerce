@@ -41,6 +41,19 @@ const config: ExpoConfig = {
     ['react-native-maps', googleMapsAndroidKey ? { androidGoogleMapsApiKey: googleMapsAndroidKey } : {}],
     'expo-secure-store',
     [
+      'expo-build-properties',
+      {
+        android: {
+          // Release builds shrink Java code (R8). It removed WorkManager's generated database
+          // (pulled in by react-native-maps), so the app crashed on start. Keep it.
+          extraProguardRules: [
+            '-keep class * extends androidx.room.RoomDatabase { <init>(); }',
+            '-keep class androidx.work.impl.** { *; }',
+          ].join('\n'),
+        },
+      },
+    ],
+    [
       'expo-location',
       {
         locationWhenInUsePermission: `${app.displayName} uses your location to find the nearest store and deliver to you.`,
