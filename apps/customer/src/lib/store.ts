@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
 
 import { isSilentApiError } from '@sprynt/api';
 import type { NearbyStore } from '@sprynt/types';
 
 import { api } from './api';
+import { queryClient } from './queryClient';
 import { type DeliverySpot, isStoreId, useSession } from './session';
 
 /** Open stores that deliver to the chosen spot, nearest first. More than one means the customer can switch. */
@@ -50,10 +53,43 @@ export async function refreshSpot(): Promise<void> {
       ? { ...spot, storeName: kept.name, etaMinutes: kept.etaMinutes, isOpen: true }
       : { ...spot, storeId: s.store.id, storeName: s.store.name, etaMinutes: s.etaMinutes, isOpen: s.isOpen };
     // Only the spot this check started from: the customer may have picked a new place meanwhile
-    if (useSession.getState().spot === spot) useSession.getState().setSpot(next);
+    if (useSession.getState().spot !== spot) return;
+    useSession.getState().setSpot(next);
+    // The store opened or closed since the last check: show its catalogue (or the closed state) without a restart
+    if (next.isOpen !== spot.isOpen || next.storeId !== spot.storeId) void queryClient.invalidateQueries();
   } catch (error) {
     if (isSilentApiError(error)) return;
     // Offline: keep what we have. A spot with no store yet goes back to the location screen.
     if (!isStoreId(spot.storeId) && useSession.getState().spot === spot) useSession.getState().clearSpot();
   }
+}
+
+/** How often to check again while the app stays on screen. */
+const SPOT_REFRESH_MS = 3 * 60_000;
+
+/**
+ * Keep the store's open/closed state current: check on launch, whenever the app comes back to the screen, and every
+ * few minutes while it is in use. Without this an app opened before opening time kept showing "Store closed".
+ */
+export function useSpotRefresh(enabled: boolean): void {
+  useEffect(() => {
+    if (!enabled) return;
+    let last = 0;
+    const check = () => {
+      if (Date.now() - last < 30_000) return;
+      last = Date.now();
+      void refreshSpot();
+    };
+    check();
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') check();
+    }, SPOT_REFRESH_MS);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') check();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [enabled]);
 }

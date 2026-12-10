@@ -7,7 +7,7 @@ import { Toast } from '@/components/Toast';
 import { closeVariantSheet, VariantSheet } from '@/components/VariantSheet';
 import { queryClient } from '@/lib/queryClient';
 import { useSession } from '@/lib/session';
-import { refreshSpot } from '@/lib/store';
+import { useSpotRefresh } from '@/lib/store';
 import { ThemeProvider } from '@/lib/theme';
 import { clearToast } from '@/lib/toast';
 
@@ -25,8 +25,9 @@ export default function ShoppingLayout() {
   useEffect(() => {
     if (!hydrated) return;
     void SplashScreen.hideAsync();
-    void refreshSpot();
   }, [hydrated]);
+
+  useSpotRefresh(hydrated);
 
   if (!hydrated) return null;
 
