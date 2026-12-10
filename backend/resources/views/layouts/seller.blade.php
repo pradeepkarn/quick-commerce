@@ -471,5 +471,7 @@
             window.addEventListener('load', () => navigator.serviceWorker.register('/seller-sw.js', { scope: '/seller' }).catch(() => {}));
         }
     </script>
+    {{-- Flux's interactive controls (checkbox, switch, dropdown…) need its script --}}
+    @fluxScripts
 </body>
 </html>

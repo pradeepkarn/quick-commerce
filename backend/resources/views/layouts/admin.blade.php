@@ -814,6 +814,8 @@
             </main>
         </div>
     </div>
+    {{-- Flux's interactive controls (checkbox, switch, dropdown…) need its script --}}
+    @fluxScripts
 </body>
 </html>
 
