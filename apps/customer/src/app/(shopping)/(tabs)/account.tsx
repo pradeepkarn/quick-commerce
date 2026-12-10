@@ -12,6 +12,7 @@ import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/lib/theme';
 import { switchAppMode, useHasSellerSession } from '@/mode/coordinator';
+import { BrandedHeaderStatusBar } from '@/theme/BrandedHeaderStatusBar';
 
 function notify(title: string, message: string) {
   if (Platform.OS === 'web') globalThis.alert?.(`${title}\n\n${message}`);
@@ -80,6 +81,7 @@ export default function Account() {
   return (
     <View className="flex-1 bg-surface-sunken">
       <View className="bg-primary px-4 pb-5" style={{ paddingTop: insets.top + 12 }}>
+        <BrandedHeaderStatusBar />
         {user ? (
           <>
             <Text variant="title" tone="inverse">
@@ -128,7 +130,12 @@ export default function Account() {
         <Text variant="caption" className="text-center">
           {brand.name} · version 0.1.0
         </Text>
-        <Pressable accessibilityRole="button" onPress={() => void switchAppMode('seller')} className="self-center px-4 py-3">
+        <Pressable
+          accessibilityRole="link"
+          hitSlop={10}
+          onPress={() => void switchAppMode('seller')}
+          className="self-center px-3 py-1.5"
+        >
           <Text variant="caption" tone="muted">{hasSellerSession ? 'Open seller dashboard' : 'Seller login'}</Text>
         </Pressable>
       </ScrollView>

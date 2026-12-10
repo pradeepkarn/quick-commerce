@@ -1,7 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQueryClient } from '@tanstack/react-query';
-import { CameraView, useCameraPermissions } from 'expo-camera';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +10,7 @@ import { colors } from '@sprynt/brand';
 import type { SellerBarcodeLookupResponse } from '@sprynt/types';
 import { Button, Text } from '@sprynt/ui';
 
+import { BarcodeCamera } from '@/seller/components/BarcodeCamera';
 import { BarcodeMatchCard } from '@/seller/components/BarcodeMatchCard';
 import { sellerApi } from '@/seller/lib/api';
 import { useKeyboardLift, type ScrollViewRef } from '@/seller/lib/keyboard';
@@ -19,7 +19,7 @@ export default function ScanBarcode() {
   const insets = useSafeAreaInsets();
   const keypad = useKeyboardLift<ScrollViewRef>();
   const qc = useQueryClient();
-  const [permission, requestPermission] = useCameraPermissions();
+  const focused = useIsFocused();
   const [manualCode, setManualCode] = useState('');
   const [scanned, setScanned] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -58,25 +58,7 @@ export default function ScanBarcode() {
       </View>
 
       <ScrollView {...keypad.scrollProps} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 16 + keypad.pad }}>
-        {!permission ? (
-          <ActivityIndicator color={colors.primary.DEFAULT} />
-        ) : !permission.granted ? (
-          <View className="items-center gap-3 rounded-xl bg-surface p-5">
-            <Text className="text-center">Camera permission is needed to scan product barcodes.</Text>
-            <Button title="Allow Camera" onPress={requestPermission} />
-          </View>
-        ) : !scanned ? (
-          <View className="h-72 overflow-hidden rounded-2xl bg-black">
-            <CameraView
-              style={{ flex: 1 }}
-              facing="back"
-              barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'itf14'] }}
-              onBarcodeScanned={({ data }) => {
-                if (!scanned && data) void lookup(data);
-              }}
-            />
-          </View>
-        ) : null}
+        {focused && !scanned ? <BarcodeCamera onScanned={(code) => void lookup(code)} /> : null}
 
         <View className="flex-row gap-2">
           <TextInput

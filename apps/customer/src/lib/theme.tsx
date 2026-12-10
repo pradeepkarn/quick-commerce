@@ -9,11 +9,12 @@ import { colors as defaultBrandColors } from '@sprynt/brand';
 import type { AppThemeConfig, ThemeHeaderStyle, ThemeShadeScale } from '@sprynt/types';
 import { UiThemeProvider } from '@sprynt/ui';
 
+import { THEME_SHADES, toCssVarMap } from '@/theme/variables';
+
 import { api } from './api';
 import { storage } from './storage';
 
 const THEME_STORAGE_KEY = 'sprynt.theme';
-const SHADES = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', 'DEFAULT'] as const;
 
 export interface CustomerTheme {
   colors: {
@@ -48,7 +49,7 @@ const DEFAULT_CUSTOMER_THEME: CustomerTheme = {
 function isValidShadeScale(scale: unknown): scale is ThemeShadeScale {
   if (!scale || typeof scale !== 'object') return false;
   const record = scale as Record<string, unknown>;
-  return SHADES.every((shade) => typeof record[shade] === 'string' && /^#[0-9A-Fa-f]{6}$/.test(record[shade] as string));
+  return THEME_SHADES.every((shade) => typeof record[shade] === 'string' && /^#[0-9A-Fa-f]{6}$/.test(record[shade] as string));
 }
 
 function isValidThemeConfig(raw: unknown): raw is AppThemeConfig {
@@ -77,15 +78,6 @@ function readInitialWebTheme(): AppThemeConfig | null {
   } catch {
     return null;
   }
-}
-
-function toCssVarMap(primary: ThemeShadeScale, accent: ThemeShadeScale): Record<string, string> {
-  const entries: Record<string, string> = {};
-  for (const shade of SHADES) {
-    entries[`--color-primary-${shade}`] = primary[shade];
-    entries[`--color-accent-${shade}`] = accent[shade];
-  }
-  return entries;
 }
 
 const ThemeContext = createContext<CustomerTheme>(DEFAULT_CUSTOMER_THEME);

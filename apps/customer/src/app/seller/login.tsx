@@ -11,6 +11,7 @@ import { BackToShopping } from '@/seller/components/BackToShopping';
 import { sellerApi } from '@/seller/lib/api';
 import { useKeyboardLift, type ScrollViewRef } from '@/seller/lib/keyboard';
 import { useSession } from '@/seller/lib/session';
+import { BrandedHeaderStatusBar } from '@/theme/BrandedHeaderStatusBar';
 
 /** The server's own reason: a field's message (e.g. "Wrong email or password.") beats the general one. */
 function reason(e: unknown, fallback: string): string {
@@ -101,6 +102,7 @@ export default function Login() {
   return (
     <ScrollView {...keypad.scrollProps} className="flex-1 bg-surface" contentContainerStyle={{ flexGrow: 1, paddingBottom: keypad.pad }}>
       <View className="bg-primary px-5 pb-6" style={{ paddingTop: insets.top + 24 }}>
+        <BrandedHeaderStatusBar />
         <Text variant="display" tone="inverse">
           {brand.apps.seller.displayName}
         </Text>

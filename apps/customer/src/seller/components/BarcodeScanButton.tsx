@@ -1,13 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useRef, useState } from 'react';
+import { useIsFocused } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '@sprynt/brand';
-import { Button, Text } from '@sprynt/ui';
+import { Text } from '@sprynt/ui';
 
-const BARCODE_TYPES = ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'itf14'] as const;
+import { sellerThemeVars } from '../lib/brandTheme';
+import { BarcodeCamera } from './BarcodeCamera';
 
 /**
  * A camera icon beside a barcode field: opens the camera, reads the barcode and hands back its digits, so nobody has
@@ -15,20 +17,15 @@ const BARCODE_TYPES = ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'itf14'] as
  */
 export function BarcodeScanButton({ onScanned, size = 44 }: { onScanned: (code: string) => void; size?: number }) {
   const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
   const [open, setOpen] = useState(false);
-  const [permission, requestPermission] = useCameraPermissions();
-  // The camera reports the same code many times a second; take the first one only
-  const done = useRef(false);
-
-  const start = () => {
-    done.current = false;
-    setOpen(true);
-  };
+  const visible = open && focused;
 
   return (
     <>
       <Pressable
-        onPress={start}
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
         accessibilityLabel="Scan barcode with camera"
         className="items-center justify-center rounded-lg border border-primary bg-primary-50"
         style={{ width: size, height: size }}
@@ -36,47 +33,29 @@ export function BarcodeScanButton({ onScanned, size = 44 }: { onScanned: (code: 
         <Ionicons name="barcode-outline" size={22} color={colors.primary.DEFAULT} />
       </Pressable>
 
-      <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
-        <View className="flex-1 bg-black">
-          <View className="flex-row items-center justify-between px-4 pb-3" style={{ paddingTop: insets.top + 10 }}>
-            <Text variant="heading" tone="inverse">
-              Scan barcode
-            </Text>
-            <Pressable onPress={() => setOpen(false)} accessibilityLabel="Close camera" className="p-1">
-              <Ionicons name="close" size={26} color="#FFFFFF" />
-            </Pressable>
-          </View>
-
-          {!permission ? null : !permission.granted ? (
-            <View className="flex-1 items-center justify-center gap-4 p-6">
-              <Text tone="inverse" className="text-center">
-                Allow the camera to read barcodes.
+      {visible && (
+        <Modal visible animationType="slide" onRequestClose={() => setOpen(false)}>
+          <StatusBar style="light" />
+          <View className="flex-1 bg-black" style={sellerThemeVars}>
+            <View className="flex-row items-center justify-between px-4 pb-3" style={{ paddingTop: insets.top + 10 }}>
+              <Text variant="heading" tone="inverse">
+                Scan barcode
               </Text>
-              <Button title="Allow Camera" onPress={() => void requestPermission()} />
+              <Pressable onPress={() => setOpen(false)} accessibilityRole="button" accessibilityLabel="Close camera" className="p-1">
+                <Ionicons name="close" size={26} color={colors.ink.inverse} />
+              </Pressable>
             </View>
-          ) : (
-            <View className="flex-1">
-              <CameraView
-                style={{ flex: 1 }}
-                facing="back"
-                barcodeScannerSettings={{ barcodeTypes: [...BARCODE_TYPES] }}
-                onBarcodeScanned={({ data }) => {
-                  const code = (data ?? '').replace(/\s+/g, '');
-                  if (done.current || !code) return;
-                  done.current = true;
-                  onScanned(code);
-                  setOpen(false);
-                }}
-              />
-              <View className="absolute inset-x-0 bottom-0 items-center p-4" style={{ paddingBottom: insets.bottom + 20 }}>
-                <Text tone="inverse" className="text-center opacity-90">
-                  Point the camera at the barcode on the pack.
-                </Text>
-              </View>
-            </View>
-          )}
-        </View>
-      </Modal>
+
+            <BarcodeCamera
+              fullScreen
+              onScanned={(code) => {
+                setOpen(false);
+                onScanned(code);
+              }}
+            />
+          </View>
+        </Modal>
+      )}
     </>
   );
 }

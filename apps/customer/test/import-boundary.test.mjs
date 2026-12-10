@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const src = fileURLToPath(new URL('../src', import.meta.url));
-const customerModules = /^(?:lib\/(?:api|session|queries|account|queryClient))(?:[./]|$)/;
+const customerModules = /^lib\/(?:api|session|queries|account|queryClient|theme)(?:[./]|$)/;
 const sellerCode = /^(?:app\/)?seller\//;
 const coordinatorSellerModules = new Set(['seller/lib/queryClient', 'seller/lib/session']);
 

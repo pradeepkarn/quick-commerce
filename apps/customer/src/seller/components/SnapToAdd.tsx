@@ -94,12 +94,13 @@ export function SnapToAdd({
   const add = async (from: 'camera' | 'gallery') => {
     setError(null);
     const room = maxPhotos - photos.length;
-    if (room < 1) return;
+    if (busy || room < 1) return;
+    setBusy(true);
     try {
-      if (from === 'camera') {
+      if (from === 'camera' && Platform.OS !== 'web') {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) {
-          setError('Allow the camera to take photos of the pack, or pick them from the gallery.');
+          setError('Camera access is off. You can still add product photos from your gallery.');
           return;
         }
       }
@@ -109,11 +110,12 @@ export function SnapToAdd({
           ? await ImagePicker.launchCameraAsync(options)
           : await ImagePicker.launchImageLibraryAsync({ ...options, allowsMultipleSelection: true, selectionLimit: room });
       if (result.canceled) return;
-      setBusy(true);
       const shrunk = await Promise.all(result.assets.slice(0, room).map(shrink));
       setPhotos((p) => [...p, ...shrunk].slice(0, maxPhotos));
     } catch {
-      setError('Could not open that photo. Try another.');
+      setError(from === 'camera'
+        ? 'Could not open the camera. You can still add product photos from your gallery.'
+        : 'Could not open that photo. Try another.');
     } finally {
       setBusy(false);
     }

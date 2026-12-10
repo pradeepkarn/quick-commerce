@@ -15,6 +15,7 @@ import { api } from '@/lib/api';
 import { currentPosition, type FoundPlace, GeoError, placeAt, searchOnDevice } from '@/lib/geo';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/lib/theme';
+import { BrandedHeaderStatusBar } from '@/theme/BrandedHeaderStatusBar';
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -98,6 +99,7 @@ export default function LocationScreen() {
   return (
     <View className="flex-1 bg-surface">
       <View className="bg-primary px-4 pb-6" style={{ paddingTop: insets.top + 8 }}>
+        <BrandedHeaderStatusBar />
         {hasSpot && (
           <View className="-ml-2 mb-2 self-start rounded-full bg-surface">
             <BackButton />

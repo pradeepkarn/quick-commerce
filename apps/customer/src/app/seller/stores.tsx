@@ -11,6 +11,7 @@ import { signOutSeller } from '@/mode/coordinator';
 import { BackToShopping } from '@/seller/components/BackToShopping';
 import { useSession } from '@/seller/lib/session';
 import { homeFor, useStores } from '@/seller/lib/stores';
+import { BrandedHeaderStatusBar } from '@/theme/BrandedHeaderStatusBar';
 
 const ROLE_LABEL = { owner: 'Owner', manager: 'Manager', picker: 'Picker' } as const;
 
@@ -29,6 +30,7 @@ export default function Stores() {
   return (
     <View className="flex-1 bg-surface-sunken">
       <View className="bg-primary px-4 pb-5" style={{ paddingTop: insets.top + 14 }}>
+        <BrandedHeaderStatusBar />
         <Text variant="title" tone="inverse">
           Choose a store
         </Text>

@@ -12,6 +12,7 @@ import { BackToShopping } from '@/seller/components/BackToShopping';
 import { sellerApi } from '@/seller/lib/api';
 import { useSession } from '@/seller/lib/session';
 import { useCurrentStore } from '@/seller/lib/stores';
+import { BrandedHeaderStatusBar } from '@/theme/BrandedHeaderStatusBar';
 
 const ROLE_LABEL = { owner: 'Owner', manager: 'Manager', picker: 'Picker' } as const;
 
@@ -62,6 +63,7 @@ export default function Dashboard() {
   return (
     <View className="flex-1 bg-surface-sunken">
       <View className="flex-row items-center justify-between bg-primary px-4 pb-5" style={{ paddingTop: insets.top + 14 }}>
+        <BrandedHeaderStatusBar />
         <View>
           <Text variant="title" tone="inverse">
             {store?.name ?? dash.data?.storeName ?? 'Seller Dashboard'}

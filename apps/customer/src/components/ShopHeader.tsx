@@ -1,8 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import { router, useFocusEffect } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { useCallback, useState } from 'react';
+import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,6 +9,7 @@ import { Text } from '@sprynt/ui';
 import { useSession } from '@/lib/session';
 import { useNearbyStores } from '@/lib/store';
 import { contrastRatio, useTheme } from '@/lib/theme';
+import { BrandedHeaderStatusBar } from '@/theme/BrandedHeaderStatusBar';
 
 /** Branded top band: logo (when configured), delivery time, address (tap to change) and the search box. */
 export function ShopHeader() {
@@ -23,15 +22,6 @@ export function ShopHeader() {
   const logoUri = logo?.darkUrl ?? logo?.url ?? null;
   // Small accent text on the header must stay readable; fall back to white when the accent is too faint there.
   const labelTone = contrastRatio(colors.accent.DEFAULT, colors.primary.DEFAULT) >= 4.5 ? 'accent' : 'inverse';
-  // Light status-bar icons only while this coloured header is on screen; every other screen keeps the dark default.
-  const [focused, setFocused] = useState(false);
-  useFocusEffect(
-    useCallback(() => {
-      setFocused(true);
-      return () => setFocused(false);
-    }, []),
-  );
-
   return (
     <View
       className="relative overflow-hidden gap-3 bg-primary px-4 pb-4"
@@ -40,7 +30,7 @@ export function ShopHeader() {
         backgroundColor: colors.primary.DEFAULT,
       }}
     >
-      {focused ? <StatusBar style="light" /> : null}
+      <BrandedHeaderStatusBar />
       {headerStyle === 'gradient' ? (
         <View
           pointerEvents="none"

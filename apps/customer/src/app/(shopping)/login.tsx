@@ -12,6 +12,7 @@ import { Field } from '@/components/Field';
 import { BackButton } from '@/components/ScreenHeader';
 import { api, USE_MOCK } from '@/lib/api';
 import { useSession } from '@/lib/session';
+import { BrandedHeaderStatusBar } from '@/theme/BrandedHeaderStatusBar';
 
 type Step = 'phone' | 'otp' | 'name';
 
@@ -82,6 +83,7 @@ export default function Login() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-surface">
       <View className="bg-primary px-4 pb-6" style={{ paddingTop: insets.top + 8 }}>
+        <BrandedHeaderStatusBar />
         <View className="-ml-2 mb-2 self-start rounded-full bg-surface">
           <BackButton />
         </View>
