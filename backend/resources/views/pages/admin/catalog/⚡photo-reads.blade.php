@@ -81,16 +81,17 @@ new #[Layout('layouts.admin')] #[Title('Snap to add')] class extends Component {
         $rows = PackRead::query()
             ->where('created_at', '>=', $start)
             ->where('created_at', '<', $start->copy()->addMonth())
-            ->selectRaw("model, count(*) as reads, sum(case when status = 'failed' then 1 else 0 end) as failed, sum(input_tokens) as input, sum(output_tokens) as output, sum(cost_micro_usd) as cost, sum(case when cost_micro_usd is null then 1 else 0 end) as unpriced")
+            // Column names avoid MySQL reserved words: "reads" broke this page (500) on the live MySQL server
+            ->selectRaw("model, count(*) as read_count, sum(case when status = 'failed' then 1 else 0 end) as failed_count, sum(input_tokens) as input_total, sum(output_tokens) as output_total, sum(cost_micro_usd) as cost_total, sum(case when cost_micro_usd is null then 1 else 0 end) as unpriced_count")
             ->groupBy('model')
             ->get()
             ->map(fn ($r) => [
                 'model' => (string) $r->model,
-                'reads' => (int) $r->reads,
-                'failed' => (int) $r->failed,
-                'input' => (int) $r->input,
-                'output' => (int) $r->output,
-                'cost' => (int) $r->unpriced === (int) $r->reads ? null : (int) $r->cost,
+                'reads' => (int) $r->read_count,
+                'failed' => (int) $r->failed_count,
+                'input' => (int) $r->input_total,
+                'output' => (int) $r->output_total,
+                'cost' => (int) $r->unpriced_count === (int) $r->read_count ? null : (int) $r->cost_total,
             ])
             ->values()
             ->all();
