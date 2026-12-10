@@ -7,6 +7,7 @@ use App\Accounts\Services\AccountDeletionService;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerApiToken;
 use App\Models\User;
+use App\Orders\Services\CartService;
 use App\PhoneAuth\Exceptions\OtpThrottledException;
 use App\PhoneAuth\Services\PhoneOtpService;
 use App\Services\CustomerApiTokenService;
@@ -151,6 +152,11 @@ class AuthController extends Controller
 
             return $tokens->issue($user, $request->string('deviceName')->toString(), $app);
         });
+
+        // Items added as a guest on this device stay in the cart after signing in
+        if ($app === CustomerApiToken::APP_CUSTOMER) {
+            app(CartService::class)->mergeGuestCarts((string) $request->header('X-Device-Id'), $user);
+        }
 
         return response()->json([
             'data' => [

@@ -59,6 +59,49 @@ class CartService
     }
 
     /**
+     * On sign-in, move this device's guest carts to the account so items added before signing in are not lost.
+     * When the account already has a cart for the same store, the items are combined; an item in both keeps the
+     * larger quantity, so nothing is doubled.
+     */
+    public function mergeGuestCarts(string $deviceId, User $user): void
+    {
+        $deviceId = trim($deviceId);
+        if ($deviceId === '' || strlen($deviceId) > 126) {
+            return;
+        }
+
+        $userKey = 'u:'.$user->id;
+        DB::transaction(function () use ($deviceId, $userKey): void {
+            $guestCarts = CustomerCart::query()->where('owner_key', 'd:'.$deviceId)->lockForUpdate()->get();
+            foreach ($guestCarts as $guest) {
+                $own = CustomerCart::query()
+                    ->where('owner_key', $userKey)
+                    ->where('store_id', $guest->store_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($own === null) {
+                    $guest->forceFill(['owner_key' => $userKey, 'version' => $guest->version + 1])->save();
+
+                    continue;
+                }
+
+                foreach ($guest->items()->get() as $item) {
+                    $existing = $own->items()->where('product_variant_id', $item->product_variant_id)->first();
+                    if ($existing === null) {
+                        $own->items()->create(['product_variant_id' => $item->product_variant_id, 'qty' => $item->qty]);
+                    } elseif ($item->qty > $existing->qty) {
+                        $existing->forceFill(['qty' => $item->qty])->save();
+                    }
+                }
+
+                $own->forceFill(['version' => $own->version + 1])->save();
+                $guest->delete();
+            }
+        });
+    }
+
+    /**
      * @param  Closure(CustomerCart): array<string, mixed>  $update
      * @return array<string, mixed>
      */
