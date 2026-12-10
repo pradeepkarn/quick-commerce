@@ -1,6 +1,7 @@
 <?php
 
 use App\Catalog\Support\Countries;
+use App\Enums\BrandStatus;
 use App\Enums\ListingStatus;
 use App\Enums\FoodMark;
 use App\Enums\NetQuantityUnit;
@@ -100,6 +101,12 @@ new #[Layout('layouts.admin')] #[Title('Product Catalog & QC Review')] class ext
 
         if ($missing = $product->missingDeclarations()) {
             session()->flash('review_error', 'Cannot approve: the seller has not given the product\'s '.implode(' and ', $missing).'. Reject with a note asking for it.');
+
+            return;
+        }
+
+        if ($product->brand && $product->brand->status !== BrandStatus::Approved) {
+            session()->flash('review_error', "Cannot approve yet: the brand [{$product->brand->name}] is still waiting for review. Approve the brand under Brands first, then approve this product.");
 
             return;
         }

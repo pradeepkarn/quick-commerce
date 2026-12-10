@@ -150,3 +150,33 @@ test('admin can reject a product with reason', function () {
 
     expect($variant->fresh()->qc_status)->toBe(VariantQcStatus::Rejected);
 });
+
+test('approving a product whose brand is still pending shows a message instead of a server error', function () {
+    $admin = Admin::factory()->superAdmin()->create();
+    $seller = SellerProfile::factory()->create(['user_id' => User::factory()->create()->id, 'status' => SellerStatus::Approved]);
+    $cat = Category::create(['name' => 'Footwear']);
+    $vert = Vertical::create(['category_id' => $cat->id, 'name' => 'Sneakers', 'hsn_code' => '6404', 'gst_rate' => 12]);
+    $brand = Brand::create(['name' => 'New Local Brand', 'status' => BrandStatus::Pending]);
+    $product = Product::create([
+        'vertical_id' => $vert->id, 'brand_id' => $brand->id, 'title' => 'Local Runner Sneaker',
+        'description' => 'Comfortable running shoes with breathable mesh.', 'generic_name' => 'Sports shoes',
+        'net_quantity' => 1, 'net_quantity_unit' => 'pair', 'created_by' => $seller->id, 'qc_status' => ProductQcStatus::QcPending,
+    ]);
+    $variant = ProductVariant::create([
+        'product_id' => $product->id, 'upid' => 'LOCALRUN1234567', 'variant_key' => 'size:9|color:blue',
+        'variant_attributes' => ['size' => '9', 'color' => 'blue'], 'qc_status' => VariantQcStatus::QcPending,
+    ]);
+    testListing([
+        'seller_profile_id' => $seller->id, 'product_variant_id' => $variant->id, 'sku' => 'SKU-LOCAL-9',
+        'mrp' => 299900, 'selling_price' => 199900, 'stock' => 10, 'status' => ListingStatus::Draft,
+    ]);
+
+    Livewire::actingAs($admin, 'admin')
+        ->test('pages::admin.catalog.products')
+        ->call('approveProduct', $product->id)
+        ->assertHasNoErrors();
+
+    // No server error: the admin gets a review message, and the product waits for the brand
+    expect(session('_flash.new'))->toContain('review_error')
+        ->and($product->fresh()->qc_status)->toBe(ProductQcStatus::QcPending);
+});
