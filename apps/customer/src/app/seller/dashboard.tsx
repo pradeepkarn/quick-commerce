@@ -7,6 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { brand, colors } from '@sprynt/brand';
 import { Badge, Button, Text } from '@sprynt/ui';
 
+import { signOutSeller } from '@/mode/coordinator';
+import { BackToShopping } from '@/seller/components/BackToShopping';
 import { sellerApi } from '@/seller/lib/api';
 import { useSession } from '@/seller/lib/session';
 import { useCurrentStore } from '@/seller/lib/stores';
@@ -17,7 +19,6 @@ export default function Dashboard() {
   const insets = useSafeAreaInsets();
   const token = useSession((s) => s.token);
   const user = useSession((s) => s.user);
-  const signOut = useSession((s) => s.signOut);
   const storeId = useSession((s) => s.storeId);
   const { store, role, storeCount } = useCurrentStore();
 
@@ -77,7 +78,7 @@ export default function Dashboard() {
             </Pressable>
           ) : null}
         </View>
-        <Pressable onPress={() => { signOut(); router.replace('/seller/login'); }} className="rounded-lg bg-white/15 px-3 py-1.5">
+        <Pressable accessibilityRole="button" onPress={() => void signOutSeller()} className="rounded-lg bg-white/15 px-3 py-1.5">
           <Text variant="caption" tone="inverse">
             Sign out
           </Text>
@@ -88,6 +89,7 @@ export default function Dashboard() {
         contentContainerStyle={{ padding: 16, gap: 14 }}
         refreshControl={<RefreshControl refreshing={dash.isRefetching} onRefresh={() => void dash.refetch()} tintColor={colors.primary.DEFAULT} />}
       >
+        <BackToShopping />
         {billing.data?.plan ? (
           <View className="gap-1 rounded-xl border border-surface-line bg-surface p-4">
             <View className="flex-row items-center justify-between">

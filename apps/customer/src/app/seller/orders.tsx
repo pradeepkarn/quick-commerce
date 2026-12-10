@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@sprynt/brand';
 import { Badge, Button, cn, formatPaise, Text } from '@sprynt/ui';
 
+import { signOutSeller } from '@/mode/coordinator';
+import { BackToShopping } from '@/seller/components/BackToShopping';
 import { sellerApi } from '@/seller/lib/api';
 import { useSession } from '@/seller/lib/session';
 import { useCurrentStore } from '@/seller/lib/stores';
@@ -90,6 +92,12 @@ export default function Orders() {
             </Pressable>
           ))}
         </ScrollView>
+        {role === 'picker' && (
+          <View className="flex-row items-center gap-2">
+            <BackToShopping />
+            <Button title="Sign out" look="outline" onPress={() => void signOutSeller()} />
+          </View>
+        )}
       </View>
 
       {list.isPending ? (

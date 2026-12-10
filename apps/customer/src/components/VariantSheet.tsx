@@ -14,14 +14,14 @@ export function openVariantSheet(productId: string) {
   useSheet.setState({ productId });
 }
 
-const close = () => useSheet.setState({ productId: null });
+export const closeVariantSheet = () => useSheet.setState({ productId: null });
 
 /** Bottom sheet listing every size of a product, each with its own Add / stepper. Mounted once in the root layout. */
 export function VariantSheet() {
   const productId = useSheet((s) => s.productId);
   return (
-    <Modal visible={!!productId} transparent animationType="slide" onRequestClose={close}>
-      <Pressable accessibilityLabel="Close" className="flex-1 bg-black/40" onPress={close} />
+    <Modal visible={!!productId} transparent animationType="slide" onRequestClose={closeVariantSheet}>
+      <Pressable accessibilityLabel="Close" className="flex-1 bg-black/40" onPress={closeVariantSheet} />
       {productId && <SheetBody productId={productId} />}
     </Modal>
   );

@@ -4,13 +4,14 @@ import { type Href, router } from 'expo-router';
 import { Alert, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isApiError } from '@sprynt/api';
+import { isApiError, isSilentApiError } from '@sprynt/api';
 import { brand } from '@sprynt/brand';
 import { Text } from '@sprynt/ui';
 
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/lib/theme';
+import { switchAppMode, useHasSellerSession } from '@/mode/coordinator';
 
 function notify(title: string, message: string) {
   if (Platform.OS === 'web') globalThis.alert?.(`${title}\n\n${message}`);
@@ -30,6 +31,7 @@ export default function Account() {
   const { colors } = useTheme();
   const user = useSession((s) => s.user);
   const spot = useSession((s) => s.spot);
+  const hasSellerSession = useHasSellerSession();
   const qc = useQueryClient();
   const config = useQuery({ queryKey: ['app-config'], queryFn: async () => (await api.request('GET /app/config')).data, staleTime: Infinity });
 
@@ -52,6 +54,7 @@ export default function Account() {
         useSession.getState().signOut();
         qc.clear();
       } catch (e) {
+        if (isSilentApiError(e)) return;
         notify('Can’t delete yet', isApiError(e) ? e.message : 'Something went wrong. Please try again.');
       }
     });
@@ -125,6 +128,9 @@ export default function Account() {
         <Text variant="caption" className="text-center">
           {brand.name} · version 0.1.0
         </Text>
+        <Pressable accessibilityRole="button" onPress={() => void switchAppMode('seller')} className="self-center px-4 py-3">
+          <Text variant="caption" tone="muted">{hasSellerSession ? 'Open seller dashboard' : 'Seller login'}</Text>
+        </Pressable>
       </ScrollView>
     </View>
   );

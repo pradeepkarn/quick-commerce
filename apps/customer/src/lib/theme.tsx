@@ -173,6 +173,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       for (const [key, value] of Object.entries(cssVarsMap)) {
         root.style.setProperty(key, value);
       }
+      return () => {
+        for (const key of Object.keys(cssVarsMap)) root.style.removeProperty(key);
+      };
     }
   }, [cssVarsMap]);
 

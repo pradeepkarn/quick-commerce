@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 
+import { isSilentApiError } from '@sprynt/api';
 import type { NearbyStore } from '@sprynt/types';
 
 import { api } from './api';
@@ -50,7 +51,8 @@ export async function refreshSpot(): Promise<void> {
       : { ...spot, storeId: s.store.id, storeName: s.store.name, etaMinutes: s.etaMinutes, isOpen: s.isOpen };
     // Only the spot this check started from: the customer may have picked a new place meanwhile
     if (useSession.getState().spot === spot) useSession.getState().setSpot(next);
-  } catch {
+  } catch (error) {
+    if (isSilentApiError(error)) return;
     // Offline: keep what we have. A spot with no store yet goes back to the location screen.
     if (!isStoreId(spot.storeId) && useSession.getState().spot === spot) useSession.getState().clearSpot();
   }

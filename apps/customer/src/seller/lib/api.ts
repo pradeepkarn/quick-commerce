@@ -1,6 +1,8 @@
 import { Platform } from 'react-native';
 
-import { createApiClient, guardedTransport, httpTransport, isApiError, type Transport } from '@sprynt/api';
+import { createApiClient, getMode, guardedTransport, httpTransport, isApiError, type Transport } from '@sprynt/api';
+
+import { signOutSeller } from '@/mode/coordinator';
 
 import { useSession } from './session';
 
@@ -12,8 +14,8 @@ const transport: Transport = {
     try {
       return await live.send(req);
     } catch (e) {
-      if (isApiError(e) && e.code === 'unauthenticated' && req.session.token) {
-        useSession.getState().signOut();
+      if (isApiError(e) && e.code === 'unauthenticated' && req.session.token && req.session.token === useSession.getState().token && getMode() === 'seller') {
+        void signOutSeller();
       }
       throw e;
     }

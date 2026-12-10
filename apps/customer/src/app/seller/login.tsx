@@ -7,6 +7,7 @@ import { isApiError } from '@sprynt/api';
 import { brand, colors } from '@sprynt/brand';
 import { Button, Text } from '@sprynt/ui';
 
+import { BackToShopping } from '@/seller/components/BackToShopping';
 import { sellerApi } from '@/seller/lib/api';
 import { useKeyboardLift, type ScrollViewRef } from '@/seller/lib/keyboard';
 import { useSession } from '@/seller/lib/session';
@@ -181,6 +182,7 @@ export default function Login() {
             {error}
           </Text>
         ) : null}
+        <BackToShopping />
       </View>
     </ScrollView>
   );

@@ -9,6 +9,8 @@ import { colors } from '@sprynt/brand';
 import type { SellerOnboarding } from '@sprynt/types';
 import { Button, Text } from '@sprynt/ui';
 
+import { signOutSeller } from '@/mode/coordinator';
+import { BackToShopping } from '@/seller/components/BackToShopping';
 import { sellerApi } from '@/seller/lib/api';
 import { useSession } from '@/seller/lib/session';
 
@@ -71,7 +73,6 @@ function copyFor(o: SellerOnboarding): Copy {
 export default function Onboarding() {
   const insets = useSafeAreaInsets();
   const user = useSession((s) => s.user);
-  const signOut = useSession((s) => s.signOut);
   const setUser = useSession((s) => s.setUser);
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ['seller-onboarding'], queryFn: async () => (await sellerApi.request('GET /seller/onboarding')).data });
@@ -123,7 +124,8 @@ export default function Onboarding() {
         <Text variant="caption" tone="muted">
           Signed in as +91 {user?.phone}
         </Text>
-        <Button title="Sign out" look="outline" onPress={signOut} />
+        <Button title="Sign out" look="outline" onPress={() => void signOutSeller()} />
+        <BackToShopping />
       </View>
     </ScrollView>
   );

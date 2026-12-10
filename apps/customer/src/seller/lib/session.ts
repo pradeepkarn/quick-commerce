@@ -88,17 +88,14 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   signOut() {
-    sellerQueryClient.clear();
     set({ token: null, user: null, storeId: null });
     void save(get());
   },
 }));
 
-async function save(s: SessionState) {
+let pendingSave = Promise.resolve();
+
+function save(s: SessionState): void {
   const payload: Persisted = { token: s.token, user: s.user, deviceId: s.deviceId, storeId: s.storeId };
-  try {
-    await storage.set(JSON.stringify(payload));
-  } catch {
-    // Ignore storage quota errors
-  }
+  pendingSave = pendingSave.then(() => storage.set(JSON.stringify(payload))).catch(() => undefined);
 }

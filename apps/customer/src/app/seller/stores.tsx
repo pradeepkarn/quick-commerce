@@ -7,6 +7,8 @@ import { colors } from '@sprynt/brand';
 import type { SellerStore } from '@sprynt/types';
 import { Button, cn, Text } from '@sprynt/ui';
 
+import { signOutSeller } from '@/mode/coordinator';
+import { BackToShopping } from '@/seller/components/BackToShopping';
 import { useSession } from '@/seller/lib/session';
 import { homeFor, useStores } from '@/seller/lib/stores';
 
@@ -17,7 +19,6 @@ export default function Stores() {
   const insets = useSafeAreaInsets();
   const current = useSession((s) => s.storeId);
   const setStore = useSession((s) => s.setStore);
-  const signOut = useSession((s) => s.signOut);
   const stores = useStores();
 
   const pick = (store: SellerStore) => {
@@ -65,7 +66,8 @@ export default function Stores() {
             <Ionicons name="chevron-forward" size={18} color={colors.ink.faint} />
           </Pressable>
         ))}
-        <Button title="Sign out" look="outline" onPress={() => { signOut(); router.replace('/seller/login'); }} />
+        <Button title="Sign out" look="outline" onPress={() => void signOutSeller()} />
+        <BackToShopping />
       </ScrollView>
     </View>
   );

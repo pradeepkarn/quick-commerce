@@ -9,6 +9,7 @@ import ts from 'typescript';
 const src = fileURLToPath(new URL('../src', import.meta.url));
 const customerModules = /^(?:lib\/(?:api|session|queries|account|queryClient))(?:[./]|$)/;
 const sellerCode = /^(?:app\/)?seller\//;
+const coordinatorSellerModules = new Set(['seller/lib/queryClient', 'seller/lib/session']);
 
 function relativeToSource(filePath) {
   return path.relative(src, filePath).split(path.sep).join('/');
@@ -41,6 +42,7 @@ test('customer and seller code respect the mode import boundary', () => {
       const target = localModule(importer, fileName);
       if (!target) continue;
       const targetPath = relativeToSource(target);
+      if (importerPath === 'mode/coordinator.ts' && coordinatorSellerModules.has(targetPath)) continue;
       if (fromSeller ? customerModules.test(targetPath) : /^seller(?:\/|$)/.test(targetPath)) {
         violations.push(`${importerPath} imports ${fileName}`);
       }

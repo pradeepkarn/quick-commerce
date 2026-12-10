@@ -1,53 +1,49 @@
 import '../global.css';
 
-import { QueryClientProvider } from '@tanstack/react-query';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { Toast } from '@/components/Toast';
-import { VariantSheet } from '@/components/VariantSheet';
-import { queryClient } from '@/lib/queryClient';
-import { useSession } from '@/lib/session';
-import { refreshSpot } from '@/lib/store';
-import { ThemeProvider } from '@/lib/theme';
+import { getMode, onModeChange, type AppMode } from '@sprynt/api';
+
+import { restoreAppMode } from '@/mode/coordinator';
 
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const hydrated = useSession((s) => s.hydrated);
+  const mode = useSyncExternalStore(onModeChange, getMode, getMode);
+  const [ready, setReady] = useState(false);
+  const lastMode = useRef<AppMode | null>(null);
 
   useEffect(() => {
-    void useSession.getState().hydrate();
+    let mounted = true;
+    void restoreAppMode().then(() => {
+      if (mounted) setReady(true);
+    });
+    return () => { mounted = false; };
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
-    void SplashScreen.hideAsync();
-    void refreshSpot();
-  }, [hydrated]);
+    if (!ready) return;
+    const previous = lastMode.current;
+    lastMode.current = mode;
+    if (previous && previous !== mode) router.replace(mode === 'seller' ? '/seller' : '/home');
+    if (mode === 'seller') void SplashScreen.hideAsync();
+  }, [ready, mode]);
 
-  if (!hydrated) return null;
+  if (!ready) return null;
 
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F6F5F9' } }}>
-            <Stack.Screen name="location" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="login" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="stores" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="pay" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
-            {/* Seller routes stay unavailable until the mode switch is wired. */}
-            <Stack.Protected guard={false}>
-              <Stack.Screen name="seller" />
-            </Stack.Protected>
-          </Stack>
-          <VariantSheet />
-          <Toast />
-        </ThemeProvider>
-      </QueryClientProvider>
+      <Stack screenOptions={{ headerShown: false, animation: 'none' }}>
+        <Stack.Protected guard={mode === 'customer'}>
+          <Stack.Screen name="(shopping)" />
+        </Stack.Protected>
+        <Stack.Protected guard={mode === 'seller'}>
+          <Stack.Screen name="seller" />
+        </Stack.Protected>
+      </Stack>
     </SafeAreaProvider>
   );
 }
