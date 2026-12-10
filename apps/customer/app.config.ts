@@ -3,6 +3,7 @@ import type { ExpoConfig } from 'expo/config';
 import brand from '../../packages/brand/brand.json';
 
 const app = brand.apps.customer;
+const sellerCameraPermission = `${app.displayName} uses the camera to scan barcodes and photograph products in seller mode.`;
 
 // Android maps need a Google Maps key. Set GOOGLE_MAPS_ANDROID_API_KEY as an EAS environment variable (never in git);
 // without it the location picker and order tracking maps are blank on Android builds.
@@ -40,6 +41,19 @@ const config: ExpoConfig = {
     'expo-router',
     ['react-native-maps', googleMapsAndroidKey ? { androidGoogleMapsApiKey: googleMapsAndroidKey } : {}],
     'expo-secure-store',
+    [
+      'expo-camera',
+      { cameraPermission: sellerCameraPermission, microphonePermission: false, recordAudioAndroid: false },
+    ],
+    [
+      'expo-image-picker',
+      {
+        cameraPermission: sellerCameraPermission,
+        photosPermission: `${app.displayName} lets you pick product photos in seller mode.`,
+        microphonePermission: false,
+      },
+    ],
+    'expo-file-system',
     [
       'expo-build-properties',
       {

@@ -87,8 +87,8 @@ describe('app mode gate', () => {
 
     const customer = makeClient('customer').request('GET /stores/nearby', { query: { lat: 1, lng: 2 } });
     const rejected = expect(customer).rejects.toMatchObject({ status: 0, code: 'aborted' });
-    setMode('seller');
-    const seller = makeClient('seller').request('GET /seller/stores');
+    const standaloneSeller = createApiClient(httpTransport({ baseUrl, app: 'seller' }), () => session);
+    const seller = standaloneSeller.request('GET /seller/stores');
     abortAll('customer');
 
     await rejected;
@@ -96,6 +96,33 @@ describe('app mode gate', () => {
     expect(fetchMock.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
     finishSeller();
     await expect(seller).resolves.toEqual({ data: [] });
+  });
+
+  it('automatically aborts the previous mode before notifying subscribers', async () => {
+    fetchMock.mockImplementation((_url, init) => pendingResponse(init?.signal));
+
+    const customer = makeClient('customer').request('GET /stores/nearby', { query: { lat: 1, lng: 2 } });
+    const customerRejected = expect(customer).rejects.toMatchObject({ code: 'aborted' });
+    const customerSignal = fetchMock.mock.calls[0]?.[1]?.signal;
+    const unsubscribe = onModeChange((mode) => {
+      expect(mode).toBe('seller');
+      expect(customerSignal?.aborted).toBe(true);
+    });
+    try {
+      setMode('seller');
+    } finally {
+      unsubscribe();
+    }
+    await customerRejected;
+
+    const seller = makeClient('seller').request('GET /seller/stores');
+    const sellerRejected = expect(seller).rejects.toMatchObject({ code: 'aborted' });
+    const sellerSignal = fetchMock.mock.calls[1]?.[1]?.signal;
+    setMode('seller');
+    expect(sellerSignal?.aborted).toBe(false);
+    setMode('customer');
+    expect(sellerSignal?.aborted).toBe(true);
+    await sellerRejected;
   });
 
   it('returns an abort error instead of an authentication error during response-body reading', async () => {

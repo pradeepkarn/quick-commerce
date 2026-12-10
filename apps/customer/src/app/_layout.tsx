@@ -39,6 +39,10 @@ export default function RootLayout() {
             <Stack.Screen name="login" options={{ presentation: 'modal' }} />
             <Stack.Screen name="stores" options={{ presentation: 'modal' }} />
             <Stack.Screen name="pay" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
+            {/* Seller routes stay unavailable until the mode switch is wired. */}
+            <Stack.Protected guard={false}>
+              <Stack.Screen name="seller" />
+            </Stack.Protected>
           </Stack>
           <VariantSheet />
           <Toast />

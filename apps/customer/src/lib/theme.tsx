@@ -119,15 +119,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     refetchOnWindowFocus: true,
   });
 
-  useEffect(() => {
-    if (!configQuery.isSuccess) return;
-    const incoming = configQuery.data.theme;
-    if (!incoming) {
-      setCached(null);
-      void storage.remove(THEME_STORAGE_KEY);
-      return;
-    }
-    if (isValidThemeConfig(incoming)) {
+  const config = configQuery.isSuccess ? configQuery.data : undefined;
+  const [lastConfig, setLastConfig] = useState<typeof config>();
+  if (config && config !== lastConfig) {
+    setLastConfig(config);
+    const incoming = config.theme;
+    if (!incoming) setCached(null);
+    else if (isValidThemeConfig(incoming)) {
       const nextJson = JSON.stringify(incoming);
       setCached((prev) => {
         if (prev && prev.version === incoming.version && JSON.stringify(prev) === nextJson) {
@@ -135,9 +133,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         }
         return incoming;
       });
-      void storage.set(THEME_STORAGE_KEY, nextJson);
     }
-  }, [configQuery.isSuccess, configQuery.data]);
+  }
+
+  useEffect(() => {
+    if (!config) return;
+    const incoming = config.theme;
+    if (!incoming) void storage.remove(THEME_STORAGE_KEY);
+    else if (isValidThemeConfig(incoming)) void storage.set(THEME_STORAGE_KEY, JSON.stringify(incoming));
+  }, [config]);
 
   const activeTheme = useMemo<CustomerTheme>(() => {
     if (!cached) {

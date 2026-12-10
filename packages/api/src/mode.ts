@@ -2,6 +2,7 @@ import type { AppName } from '@sprynt/types';
 
 import type { Transport } from './client';
 import { ApiError } from './errors';
+import { abortAll } from './http';
 
 export type AppMode = Extract<AppName, 'customer' | 'seller'>;
 
@@ -16,7 +17,9 @@ export function getMode(): AppMode {
 
 export function setMode(nextMode: AppMode): void {
   if (mode === nextMode) return;
+  const previousMode = mode;
   mode = nextMode;
+  abortAll(previousMode);
   for (const listener of listeners) listener(nextMode);
 }
 

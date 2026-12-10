@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 
-import { createApiClient, httpTransport, isApiError, mockTransport, type Transport } from '@sprynt/api';
+import { createApiClient, guardedTransport, httpTransport, isApiError, mockTransport, type Transport } from '@sprynt/api';
 
 import { useSession } from './session';
 
@@ -38,7 +38,7 @@ const transport: Transport = {
   },
 };
 
-export const api = createApiClient(transport, () => {
+export const api = createApiClient(guardedTransport('customer', transport), () => {
   const s = useSession.getState();
   return {
     token: s.token,
