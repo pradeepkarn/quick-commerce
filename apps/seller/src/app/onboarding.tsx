@@ -121,7 +121,7 @@ export default function Onboarding() {
       ) : null}
       <View className="items-center gap-2 pt-4">
         <Text variant="caption" tone="muted">
-          Signed in as +91 {user?.phone}
+          Signed in as {user?.phone ? `+91 ${user.phone}` : user?.email}
         </Text>
         <Button title="Sign out" look="outline" onPress={signOut} />
       </View>

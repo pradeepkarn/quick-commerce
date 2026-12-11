@@ -5,6 +5,7 @@
   "dependencies": {
     "@expo/ui": "~58.1.1",
     "@expo/vector-icons": "^15.0.2",
+    "@react-native-google-signin/google-signin": "^17.0.0",
     "@sprynt/api": "*",
     "@sprynt/brand": "*",
     "@sprynt/types": "*",

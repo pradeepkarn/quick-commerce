@@ -32,6 +32,9 @@ Route::middleware('customer.api.token:customer,optional')->group(function () {
     Route::delete('cart', [CartController::class, 'clear'])->name('cart.clear');
     Route::post('auth/otp/send', [AuthController::class, 'sendOtp'])->middleware('throttle:30,1')->name('auth.otp.send');
     Route::post('auth/otp/verify', [AuthController::class, 'verifyOtp'])->middleware('throttle:30,1')->name('auth.otp.verify');
+    Route::post('auth/email/send', [AuthController::class, 'sendEmailCode'])->middleware('throttle:30,1')->name('auth.email.send');
+    Route::post('auth/email/verify', [AuthController::class, 'verifyEmailCode'])->middleware('throttle:30,1')->name('auth.email.verify');
+    Route::post('auth/google', [AuthController::class, 'googleSignIn'])->middleware('throttle:30,1')->name('auth.google');
 });
 
 Route::middleware('customer.api.token:customer,required')->group(function () {

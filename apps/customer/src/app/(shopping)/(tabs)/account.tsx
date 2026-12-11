@@ -88,7 +88,7 @@ export default function Account() {
               {user.name ?? 'Hello!'}
             </Text>
             <Text tone="inverse" className="opacity-80">
-              +91 {user.phone}
+              {user.phone ? `+91 ${user.phone}` : user.email}
             </Text>
           </>
         ) : (

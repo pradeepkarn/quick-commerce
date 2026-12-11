@@ -8,6 +8,9 @@ const sellerCameraPermission = `${app.displayName} uses the camera to scan barco
 // Android maps need a Google Maps key. Set GOOGLE_MAPS_ANDROID_API_KEY as an EAS environment variable (never in git);
 // without it the location picker and order tracking maps are blank on Android builds.
 const googleMapsAndroidKey = process.env.GOOGLE_MAPS_ANDROID_API_KEY;
+// "Sign in with Google" works on Android with no config plugin. iOS needs its OAuth client's reversed ID as a URL
+// scheme: set GOOGLE_IOS_URL_SCHEME (com.googleusercontent.apps....) when an iOS build is made.
+const googleIosUrlScheme = process.env.GOOGLE_IOS_URL_SCHEME;
 
 const config: ExpoConfig = {
   name: app.displayName,
@@ -41,6 +44,7 @@ const config: ExpoConfig = {
     'expo-router',
     ['react-native-maps', googleMapsAndroidKey ? { androidGoogleMapsApiKey: googleMapsAndroidKey } : {}],
     'expo-secure-store',
+    ...(googleIosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme: googleIosUrlScheme }] as [string, object]] : []),
     [
       'expo-camera',
       { cameraPermission: sellerCameraPermission, microphonePermission: false, recordAudioAndroid: false },

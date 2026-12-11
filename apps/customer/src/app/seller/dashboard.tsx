@@ -69,7 +69,7 @@ export default function Dashboard() {
             {store?.name ?? dash.data?.storeName ?? 'Seller Dashboard'}
           </Text>
           <Text variant="caption" tone="inverse" className="opacity-80">
-            {role ? `${ROLE_LABEL[role]} · ` : ''}+91 {user.phone}
+            {role ? `${ROLE_LABEL[role]} · ` : ''}{user.phone ? `+91 ${user.phone}` : user.email}
           </Text>
           {storeCount > 1 ? (
             <Pressable accessibilityRole="button" onPress={() => router.push('/seller/stores')} className="mt-1 flex-row items-center gap-1">

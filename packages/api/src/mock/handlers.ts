@@ -28,6 +28,20 @@ export type MockHandlers = { [K in CustomerEndpointKey]: (req: MockReq<K>) => Re
 const me = (ctx: Ctx) => ctx.userId!;
 const cartOf = (ctx: Ctx) => ctx.db.cartState(ctx.db.cartKey(ctx.userId, ctx.deviceId, ctx.storeId!));
 const cartRes = (ctx: Ctx) => ({ data: ctx.db.buildCart(cartOf(ctx), ctx.storeId!, ctx.userId) });
+/** Email or Google sign-in: the mock user with that email, or a new one; then a token, like the phone code. */
+const mockEmailSignIn = (ctx: Ctx, email: string, name: string | null) => {
+  const { db } = ctx;
+  let user = [...db.users.values()].find((u) => u.email?.toLowerCase() === email);
+  const isNewUser = !user;
+  if (!user) {
+    user = { id: db.nextId('u'), phone: null, name, email, createdAt: iso(db.now()) };
+    db.users.set(user.id, user);
+  }
+  const token = randomToken();
+  db.tokens.set(token, user.id);
+  db.mergeGuestCart(ctx.deviceId, user.id);
+  return { token, user, isNewUser };
+};
 
 function sortCards(seeds: ProductSeed[], sort: ProductSort | undefined, db: MockDb, storeId: string): ProductCard[] {
   const cards = seeds.map((s) => db.card(s, storeId));
@@ -129,6 +143,28 @@ export const handlers: MockHandlers = {
     db.tokens.set(token, user.id);
     db.mergeGuestCart(ctx.deviceId, user.id);
     return { data: { token, user, isNewUser } };
+  },
+  'POST /auth/email/send': ({ body, ctx }) => {
+    const email = body.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('validation_failed', 'Enter a valid email address.', { fields: { email: ['Enter a valid email address.'] } });
+    const requestId = randomToken();
+    ctx.db.otpRequests.set(requestId, { phone: `email:${email}`, expiresAt: ctx.db.now() + 10 * 60_000 });
+    return { data: { requestId, otpLength: ctx.db.opt.otp.length, expiresInSec: 600, resendInSec: 30 } };
+  },
+  'POST /auth/email/verify': ({ body, ctx }) => {
+    const { db } = ctx;
+    const email = body.email.trim().toLowerCase();
+    const r = db.otpRequests.get(body.requestId);
+    if (!r || r.phone !== `email:${email}`) fail('otp_invalid', 'Please request a new code.');
+    if (db.now() > r.expiresAt) fail('otp_expired', 'This code has expired. Request a new one.');
+    if (body.otp !== db.opt.otp) fail('otp_invalid', 'Wrong code. Please check and try again.');
+    db.otpRequests.delete(body.requestId);
+    return { data: mockEmailSignIn(ctx, email, null) };
+  },
+  'POST /auth/google': ({ body, ctx }) => {
+    // Mock rule: any token signs in as one fixed Google account
+    if (!body.idToken) fail('unauthenticated', 'Google sign-in did not work. Please try again.');
+    return { data: mockEmailSignIn(ctx, 'mock.google@example.com', 'Google Tester') };
   },
   'POST /auth/login': ({ body, ctx }) => {
     // Mock rule: any mock user with that email, password "password"
@@ -346,7 +382,7 @@ export const handlers: MockHandlers = {
                 razorpayOrderId: o.razorpayOrderId,
                 amount: o.bill.grandTotal,
                 currency: 'INR',
-                prefill: { name: user.name, contact: user.phone, email: user.email },
+                prefill: { name: user.name, contact: user.phone ?? db.full(o).address.receiverPhone, email: user.email },
               },
       },
     };
@@ -375,7 +411,7 @@ export const handlers: MockHandlers = {
     return {
       data: {
         order: db.full(o),
-        razorpay: { keyId: 'rzp_test_mock', razorpayOrderId: o.razorpayOrderId, amount: o.bill.grandTotal, currency: 'INR', prefill: { name: user.name, contact: user.phone, email: user.email } },
+        razorpay: { keyId: 'rzp_test_mock', razorpayOrderId: o.razorpayOrderId, amount: o.bill.grandTotal, currency: 'INR', prefill: { name: user.name, contact: user.phone ?? db.full(o).address.receiverPhone, email: user.email } },
       },
     };
   },

@@ -8,7 +8,8 @@
       "node": "22.14.0",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://app.waahshop.com",
-        "EXPO_PUBLIC_USE_MOCK": "false"
+        "EXPO_PUBLIC_USE_MOCK": "false",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "1095715747384-8mr8amq5g10vsp50buhrev3mekgag0u3.apps.googleusercontent.com"
       }
     },
     "development": {

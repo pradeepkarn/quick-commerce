@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1\Customer;
 
 use App\Accounts\Exceptions\AccountDeletionBlocked;
 use App\Accounts\Services\AccountDeletionService;
+use App\Accounts\Services\EmailCodeService;
+use App\Accounts\Services\GoogleIdTokenVerifier;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerApiToken;
 use App\Models\User;
@@ -168,6 +170,200 @@ class AuthController extends Controller
     }
 
     /**
+     * Customer app: email a one-time sign-in code (POST /auth/email/send). Same shape as the phone code.
+     */
+    public function sendEmailCode(Request $request, EmailCodeService $codes): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'email' => ['required', 'string', 'max:254'],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->validationError($validator->errors()->toArray());
+        }
+
+        $email = EmailCodeService::normalize($request->string('email')->toString());
+        if (! $email) {
+            return $this->validationError(['email' => ['Enter a valid email address.']]);
+        }
+
+        if (! $codes->enabled()) {
+            return $this->error(403, 'forbidden', 'Email sign-in is not enabled on this server yet.');
+        }
+
+        try {
+            $codes->send($email, $request->ip());
+        } catch (OtpThrottledException $exception) {
+            return response()->json([
+                'error' => [
+                    'code' => 'otp_throttled',
+                    'message' => $exception->getMessage(),
+                    'retryAfterSec' => $exception->retryAfterSeconds,
+                ],
+            ], 429);
+        } catch (RuntimeException $exception) {
+            return $this->error(503, 'server_error', $exception->getMessage());
+        }
+
+        $requestId = Str::random(48);
+        Cache::put($this->emailRequestKey($requestId), $email, now()->addMinutes(EmailCodeService::TTL_MINUTES));
+
+        return response()->json([
+            'data' => [
+                'requestId' => $requestId,
+                'otpLength' => EmailCodeService::LENGTH,
+                'expiresInSec' => EmailCodeService::TTL_MINUTES * 60,
+                'resendInSec' => EmailCodeService::RESEND_AFTER_SECONDS,
+            ],
+        ]);
+    }
+
+    /**
+     * Customer app: sign in with the emailed code (POST /auth/email/verify). Finds the account whose confirmed email
+     * this is, or creates one; the guest cart on this device moves to it.
+     */
+    public function verifyEmailCode(Request $request, EmailCodeService $codes, CustomerApiTokenService $tokens): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'email' => ['required', 'string', 'max:254'],
+            'requestId' => ['required', 'string', 'max:100'],
+            'otp' => ['required', 'string', 'digits:'.EmailCodeService::LENGTH],
+            'deviceName' => ['required', 'string', 'min:1', 'max:100'],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->validationError($validator->errors()->toArray());
+        }
+
+        $email = EmailCodeService::normalize($request->string('email')->toString());
+        if (! $email) {
+            return $this->validationError(['email' => ['Enter a valid email address.']]);
+        }
+
+        $requestKey = $this->emailRequestKey($request->string('requestId')->toString());
+        if (Cache::get($requestKey) !== $email) {
+            return $this->error(410, 'otp_expired', 'Please request a new code.');
+        }
+
+        if (! $codes->verify($email, $request->string('otp')->toString())) {
+            $expired = ! $codes->hasPendingCode($email);
+
+            return $this->error($expired ? 410 : 422, $expired ? 'otp_expired' : 'otp_invalid', $expired
+                ? 'This code has expired. Request a new one.'
+                : 'Wrong code. Please check and try again.');
+        }
+
+        Cache::forget($requestKey);
+        $user = $this->userWithEmail($email);
+        if ($user && ! $user->email_verified_at) {
+            return $this->unconfirmedEmailError();
+        }
+
+        return $this->signInByEmail($request, $tokens, $user, $email);
+    }
+
+    /**
+     * Customer app: "Sign in with Google" (POST /auth/google) with the ID token from Google on the phone. Finds the
+     * account linked to that Google account, else the one whose confirmed email matches, else creates one.
+     */
+    public function googleSignIn(Request $request, GoogleIdTokenVerifier $google, CustomerApiTokenService $tokens): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'idToken' => ['required', 'string', 'max:4096'],
+            'deviceName' => ['required', 'string', 'min:1', 'max:100'],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->validationError($validator->errors()->toArray());
+        }
+
+        if (! $google->enabled()) {
+            return $this->error(403, 'forbidden', 'Google sign-in is not enabled on this server yet.');
+        }
+
+        $account = $google->verify($request->string('idToken')->toString());
+        if (! $account) {
+            return $this->error(401, 'unauthenticated', 'Google sign-in did not work. Please try again.');
+        }
+
+        $user = User::query()->where('google_id', $account['sub'])->first();
+        if (! $user) {
+            $user = $this->userWithEmail($account['email']);
+            if ($user && ! $user->email_verified_at) {
+                return $this->unconfirmedEmailError();
+            }
+            if ($user?->google_id) {
+                // The email's account is already linked to a different Google account
+                return $this->error(403, 'forbidden', 'This email is linked to another Google account. Sign in with that account or your mobile number.');
+            }
+        }
+
+        return $this->signInByEmail($request, $tokens, $user, $account['email'], $account['sub'], $account['name']);
+    }
+
+    /**
+     * Shared end of email and Google sign-in: the same account checks as phone sign-in, then a customer token.
+     */
+    private function signInByEmail(Request $request, CustomerApiTokenService $tokens, ?User $user, string $email, ?string $googleId = null, ?string $name = null): JsonResponse
+    {
+        if ($user && ! $user->is_active) {
+            return $this->error(403, 'forbidden', 'This account is not available. Contact support for help.');
+        }
+
+        if ($user?->two_factor_confirmed_at) {
+            return $this->error(403, 'forbidden', 'This account needs an additional verification step that is not available in the app yet.');
+        }
+
+        $isNewUser = $user === null;
+        $token = DB::transaction(function () use ($request, $tokens, $email, $googleId, $name, &$user) {
+            if (! $user) {
+                $user = User::create([
+                    'name' => $name,
+                    'email' => $email,
+                    'phone' => null,
+                    'password' => Str::random(64),
+                ]);
+                $user->forceFill(['email_verified_at' => now()])->save();
+            }
+
+            $changes = array_filter([
+                'google_id' => $googleId && ! $user->google_id ? $googleId : null,
+                'name' => $name && ! $user->name ? $name : null,
+            ]);
+            if ($changes !== []) {
+                $user->forceFill($changes)->save();
+            }
+
+            return $tokens->issue($user, $request->string('deviceName')->toString(), CustomerApiToken::APP_CUSTOMER);
+        });
+
+        // Items added as a guest on this device stay in the cart after signing in
+        app(CartService::class)->mergeGuestCarts((string) $request->header('X-Device-Id'), $user);
+
+        return response()->json([
+            'data' => [
+                'token' => $token['plain'],
+                'user' => $this->userPayload($user),
+                'isNewUser' => $isNewUser,
+            ],
+        ]);
+    }
+
+    private function userWithEmail(string $email): ?User
+    {
+        return User::query()->whereRaw('lower(email) = ?', [$email])->first();
+    }
+
+    /**
+     * Someone typed this email into an account without confirming it. Signing in by email must not open that account,
+     * and a second account cannot take the same email.
+     */
+    private function unconfirmedEmailError(): JsonResponse
+    {
+        return $this->error(403, 'forbidden', 'This email is on an account that has not confirmed it. Sign in with your mobile number instead.');
+    }
+
+    /**
      * Seller app only (POST /api/v1/seller/auth/login): sign in with the email and password used on the seller
      * website, so sellers need no SMS. Same rules as the OTP sign-in: active account, no website two-factor,
      * and an owner, applicant or store staff member.
@@ -313,6 +509,11 @@ class AuthController extends Controller
         return response()->json(['error' => ['code' => $code, 'message' => $message]], $status);
     }
 
+    private function emailRequestKey(string $requestId): string
+    {
+        return 'customer-api:email-request:'.hash('sha256', $requestId);
+    }
+
     private function otpRequestKey(string $requestId): string
     {
         return 'customer-api:otp-request:'.hash('sha256', $requestId);
@@ -327,7 +528,7 @@ class AuthController extends Controller
 
         return [
             'id' => (string) $user->getKey(),
-            'phone' => (string) $user->phone,
+            'phone' => $user->phone,
             'name' => $user->name,
             'email' => $user->email,
             'createdAt' => $user->created_at->toISOString(),

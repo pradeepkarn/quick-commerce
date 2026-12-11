@@ -35,6 +35,27 @@ export interface VerifyOtpResponse {
   isNewUser: boolean;
 }
 
+// POST /auth/email/send (customer app): email a one-time code. Answers with SendOtpResponse.
+export interface SendEmailCodeRequest {
+  email: string;
+}
+
+// POST /auth/email/verify (customer app): sign in with the emailed code. Answers with VerifyOtpResponse.
+export interface VerifyEmailCodeRequest {
+  email: string;
+  requestId: string;
+  otp: string;
+  /** Shown in "signed in devices" later, e.g. "Pixel 8". */
+  deviceName: string;
+}
+
+// POST /auth/google (customer app): sign in with the ID token from "Sign in with Google". Answers with VerifyOtpResponse.
+export interface GoogleSignInRequest {
+  idToken: string;
+  /** Shown in "signed in devices" later, e.g. "Pixel 8". */
+  deviceName: string;
+}
+
 // POST /auth/login (seller app only): the email and password from the seller website
 export interface PasswordLoginRequest {
   email: string;
@@ -45,9 +66,10 @@ export interface PasswordLoginRequest {
 
 export interface User {
   id: Id;
-  phone: Phone;
+  /** Null for customers who signed up with email or Google and never added a mobile number. */
+  phone: Phone | null;
   name: string | null;
-  /** Customers can sign up by phone only, so this is often null. */
+  /** Null for customers who signed up by phone and never added an email. */
   email: string | null;
   createdAt: IsoDateTime;
   /** True only when this account has an approved SellerProfile. */

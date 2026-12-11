@@ -5,24 +5,33 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@sprynt/api';
+import type { VerifyOtpResponse } from '@sprynt/types';
 import { brand, colors } from '@sprynt/brand';
 import { Button, Text } from '@sprynt/ui';
 
 import { Field } from '@/components/Field';
 import { BackButton } from '@/components/ScreenHeader';
 import { api, USE_MOCK } from '@/lib/api';
+import { getGoogleIdToken, googleSignInAvailable } from '@/lib/googleSignIn';
 import { useSession } from '@/lib/session';
 import { BrandedHeaderStatusBar } from '@/theme/BrandedHeaderStatusBar';
 
-type Step = 'phone' | 'otp' | 'name';
+type Step = 'phone' | 'email' | 'otp' | 'name';
 
-/** Phone → one-time code → (first time) name. Then goes on to `next`, e.g. checkout. */
+const DEVICE_NAME = `${Platform.OS} phone`;
+
+/**
+ * Phone or email → one-time code → (first time) name, or "Continue with Google" → (first time) name.
+ * Then goes on to `next`, e.g. checkout.
+ */
 export default function Login() {
   const insets = useSafeAreaInsets();
   const { next } = useLocalSearchParams<{ next?: string }>();
   const qc = useQueryClient();
   const [step, setStep] = useState<Step>('phone');
+  const [via, setVia] = useState<'phone' | 'email'>('phone');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [name, setName] = useState('');
   const [req, setReq] = useState<{ requestId: string; otpLength: number } | null>(null);
@@ -49,29 +58,70 @@ export default function Login() {
     try {
       await fn();
     } catch (e) {
-      setError(isApiError(e) ? e.message : 'Something went wrong. Please try again.');
+      setError(isApiError(e) || (e instanceof Error && e.message) ? (e as Error).message : 'Something went wrong. Please try again.');
     } finally {
       setBusy(false);
     }
   };
 
+  const emailLooksValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+
+  const switchTo = (next: 'phone' | 'email') => {
+    setVia(next);
+    setStep(next);
+    setError(null);
+  };
+
   const sendOtp = () =>
     run(async () => {
-      const r = (await api.request('POST /auth/otp/send', { body: { phone } })).data;
+      const r =
+        via === 'email'
+          ? (await api.request('POST /auth/email/send', { body: { email: email.trim() } })).data
+          : (await api.request('POST /auth/otp/send', { body: { phone } })).data;
       setReq({ requestId: r.requestId, otpLength: r.otpLength });
       setWait(r.resendInSec);
       setOtp('');
       setStep('otp');
     });
 
+  const signedIn = (r: VerifyOtpResponse) => {
+    useSession.getState().signIn(r.token, r.user);
+    if (r.isNewUser || !r.user.name) setStep('name');
+    else done();
+  };
+
   const verify = (code: string) =>
     run(async () => {
       if (!req) return;
-      const r = (await api.request('POST /auth/otp/verify', { body: { phone, requestId: req.requestId, otp: code, deviceName: `${Platform.OS} phone`, app: 'customer' } })).data;
-      useSession.getState().signIn(r.token, r.user);
-      if (r.isNewUser || !r.user.name) setStep('name');
-      else done();
+      const r =
+        via === 'email'
+          ? (await api.request('POST /auth/email/verify', { body: { email: email.trim(), requestId: req.requestId, otp: code, deviceName: DEVICE_NAME } })).data
+          : (await api.request('POST /auth/otp/verify', { body: { phone, requestId: req.requestId, otp: code, deviceName: DEVICE_NAME, app: 'customer' } })).data;
+      signedIn(r);
     });
+
+  const signInWithGoogle = () =>
+    run(async () => {
+      const idToken = await getGoogleIdToken();
+      if (!idToken) return; // closed the account picker
+      signedIn((await api.request('POST /auth/google', { body: { idToken, deviceName: DEVICE_NAME } })).data);
+    });
+
+  const otherWays = (
+    <>
+      <View className="flex-row items-center gap-3">
+        <View className="h-px flex-1 bg-surface-line" />
+        <Text variant="caption">or</Text>
+        <View className="h-px flex-1 bg-surface-line" />
+      </View>
+      {googleSignInAvailable && <Button title="Continue with Google" look="outline" size="lg" fullWidth disabled={busy} onPress={signInWithGoogle} />}
+      <Pressable accessibilityRole="button" onPress={() => switchTo(via === 'phone' ? 'email' : 'phone')} hitSlop={8} className="self-center">
+        <Text variant="label" tone="primary">
+          {via === 'phone' ? 'Use email instead' : 'Use mobile number instead'}
+        </Text>
+      </Pressable>
+    </>
+  );
 
   const saveName = () =>
     run(async () => {
@@ -91,10 +141,18 @@ export default function Login() {
           {brand.name}
         </Text>
         <Text variant="title" tone="inverse" className="mt-1">
-          {step === 'phone' ? 'Sign in with your mobile' : step === 'otp' ? 'Enter the code' : 'What should we call you?'}
+          {step === 'phone' ? 'Sign in with your mobile' : step === 'email' ? 'Sign in with your email' : step === 'otp' ? 'Enter the code' : 'What should we call you?'}
         </Text>
         <Text tone="inverse" className="mt-1 opacity-80">
-          {step === 'phone' ? 'We’ll text you a one-time code. No password needed.' : step === 'otp' ? `Sent to +91 ${phone}` : 'Your rider will use this name at the door.'}
+          {step === 'phone'
+            ? 'We’ll text you a one-time code. No password needed.'
+            : step === 'email'
+              ? 'We’ll email you a one-time code. No password needed.'
+              : step === 'otp'
+                ? via === 'email'
+                  ? `Sent to ${email.trim()}. Check spam if it’s not in your inbox.`
+                  : `Sent to +91 ${phone}`
+                : 'Your rider will use this name at the door.'}
         </Text>
       </View>
 
@@ -120,6 +178,29 @@ export default function Login() {
               />
             </View>
             <Button title="Get code" size="lg" fullWidth loading={busy} disabled={phone.length !== 10} onPress={sendOtp} />
+            {otherWays}
+          </>
+        )}
+
+        {step === 'email' && (
+          <>
+            <TextInput
+              autoFocus
+              value={email}
+              onChangeText={(t) => setEmail(t.replace(/\s/g, ''))}
+              keyboardType="email-address"
+              textContentType="emailAddress"
+              autoComplete="email"
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder="you@example.com"
+              placeholderTextColor={colors.ink.faint}
+              accessibilityLabel="Email address"
+              onSubmitEditing={() => emailLooksValid && sendOtp()}
+              className="h-12 rounded-lg border border-surface-line px-3 text-lg text-ink"
+            />
+            <Button title="Get code" size="lg" fullWidth loading={busy} disabled={!emailLooksValid} onPress={sendOtp} />
+            {otherWays}
           </>
         )}
 
@@ -135,7 +216,7 @@ export default function Login() {
               }}
               keyboardType="number-pad"
               textContentType="oneTimeCode"
-              autoComplete="sms-otp"
+              autoComplete={via === 'phone' ? 'sms-otp' : 'one-time-code'}
               maxLength={req.otpLength}
               placeholder={'•'.repeat(req.otpLength)}
               placeholderTextColor={colors.ink.faint}
@@ -149,9 +230,9 @@ export default function Login() {
             )}
             <Button title="Verify" size="lg" fullWidth loading={busy} disabled={otp.length !== req.otpLength} onPress={() => verify(otp)} />
             <View className="flex-row justify-between">
-              <Pressable accessibilityRole="button" onPress={() => setStep('phone')} hitSlop={8}>
+              <Pressable accessibilityRole="button" onPress={() => setStep(via)} hitSlop={8}>
                 <Text variant="label" tone="primary">
-                  Change number
+                  {via === 'email' ? 'Change email' : 'Change number'}
                 </Text>
               </Pressable>
               <Pressable accessibilityRole="button" disabled={wait > 0 || busy} onPress={sendOtp} hitSlop={8}>
