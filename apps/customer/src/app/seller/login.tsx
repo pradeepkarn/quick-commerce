@@ -7,6 +7,7 @@ import { isApiError } from '@sprynt/api';
 import { brand, colors } from '@sprynt/brand';
 import { Button, Text } from '@sprynt/ui';
 
+import { getGoogleIdToken, googleSignInAvailable } from '@/lib/googleSignIn';
 import { BackToShopping } from '@/seller/components/BackToShopping';
 import { sellerApi } from '@/seller/lib/api';
 import { useKeyboardLift, type ScrollViewRef } from '@/seller/lib/keyboard';
@@ -57,6 +58,27 @@ export default function Login() {
       setBusy(false);
     }
   };
+
+  // Existing sellers and store staff only: the Google account's email must be the one on the seller account
+  const googleLogin = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const idToken = await getGoogleIdToken();
+      if (!idToken) return; // closed the account picker
+      const res = await sellerApi.request('POST /auth/google', {
+        body: { idToken, deviceName: `${brand.apps.seller.displayName} App` },
+      });
+      signIn(res.data.token, res.data.user);
+      router.replace('/seller');
+    } catch (e) {
+      setError(isApiError(e) ? reason(e, 'Google sign-in did not work.') : e instanceof Error && e.message ? e.message : 'Google sign-in did not work.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const googleButton = googleSignInAvailable ? <Button title="Continue with Google" look="outline" size="lg" disabled={busy} onPress={googleLogin} /> : null;
 
   const switchMode = (next: 'email' | 'phone') => {
     setMode(next);
@@ -141,6 +163,7 @@ export default function Login() {
               className="h-12 rounded-lg border border-surface-line bg-surface-sunken px-3 text-base text-ink"
             />
             <Button title={busy ? 'Signing in...' : 'Sign In'} size="lg" disabled={busy} onPress={passwordLogin} />
+            {googleButton}
             <Button title="Use mobile OTP instead" look="ghost" onPress={() => switchMode('phone')} />
           </>
         ) : !requestId ? (
@@ -161,6 +184,7 @@ export default function Login() {
               />
             </View>
             <Button title={busy ? 'Sending...' : 'Send OTP'} size="lg" disabled={busy} onPress={sendOtp} />
+            {googleButton}
             <Button title="Use email and password instead" look="ghost" onPress={() => switchMode('email')} />
           </>
         ) : (

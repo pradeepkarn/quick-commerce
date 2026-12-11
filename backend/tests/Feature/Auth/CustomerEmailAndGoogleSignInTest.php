@@ -1,9 +1,12 @@
 <?php
 
+use App\Enums\SellerStatus;
 use App\Mail\SignInCodeMail;
 use App\Models\CustomerApiToken;
 use App\Models\CustomerCart;
+use App\Models\SellerProfile;
 use App\Models\User;
+use App\Stores\Enums\StoreStaffRole;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 
@@ -180,4 +183,39 @@ it('renders the sign-in code email', function () {
 
     expect($mail->render())->toContain('482913')->toContain('10 minutes')
         ->and($mail->envelope()->subject)->toStartWith('482913 is your ');
+});
+
+it('signs an existing seller into the seller app with Google, with a seller token', function () {
+    $seller = SellerProfile::factory()->create(['status' => SellerStatus::Approved]);
+    $seller->user->forceFill(['email' => 'asha@gmail.com', 'email_verified_at' => now()])->save();
+    fakeGoogle();
+
+    $token = $this->postJson('/api/v1/seller/auth/google', ['idToken' => 'google-id-token', 'deviceName' => 'Test phone'])
+        ->assertOk()->assertJsonPath('data.isNewUser', false)->assertJsonPath('data.user.isSeller', true)
+        ->json('data.token');
+
+    expect(CustomerApiToken::sole()->app)->toBe(CustomerApiToken::APP_SELLER)
+        ->and($seller->user->refresh()->google_id)->toBe('1122334455');
+    $this->withToken($token)->getJson('/api/v1/seller/me')->assertOk()->assertJsonPath('data.email', 'asha@gmail.com');
+});
+
+it('never creates an account from the seller app, and refuses customers there', function () {
+    fakeGoogle();
+    $this->postJson('/api/v1/seller/auth/google', ['idToken' => 'google-id-token', 'deviceName' => 'Test phone'])
+        ->assertForbidden();
+    expect(User::count())->toBe(0);
+
+    User::factory()->create(['email' => 'asha@gmail.com', 'email_verified_at' => now()]);
+    $this->postJson('/api/v1/seller/auth/google', ['idToken' => 'google-id-token', 'deviceName' => 'Test phone'])
+        ->assertForbidden();
+    expect(CustomerApiToken::count())->toBe(0);
+});
+
+it('lets store staff sign into the seller app with Google', function () {
+    $staff = User::factory()->create(['email' => 'asha@gmail.com', 'email_verified_at' => now()]);
+    testStore(SellerProfile::factory()->approved()->create()->id)->staff()->create(['user_id' => $staff->id, 'role' => StoreStaffRole::Manager]);
+    fakeGoogle();
+
+    $this->postJson('/api/v1/seller/auth/google', ['idToken' => 'google-id-token', 'deviceName' => 'Test phone'])
+        ->assertOk()->assertJsonPath('data.user.isSeller', true);
 });

@@ -18,6 +18,8 @@ Route::middleware('customer.api.token:seller,optional')->group(function () {
     Route::post('auth/otp/verify', [AuthController::class, 'verifyOtp'])->middleware('throttle:30,1')->name('auth.otp.verify');
     // Email and password from the seller website (seller app only; customers and riders use OTP)
     Route::post('auth/login', [AuthController::class, 'passwordLogin'])->middleware('throttle:30,1')->name('auth.login');
+    // "Sign in with Google": existing sellers and store staff only, matched by Google account or confirmed email
+    Route::post('auth/google', [AuthController::class, 'googleSignIn'])->middleware('throttle:30,1')->name('auth.google');
 });
 
 Route::middleware(['customer.api.token:seller,required', ResolveMerchantContext::class])->group(function () {

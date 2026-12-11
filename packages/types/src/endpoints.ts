@@ -78,7 +78,7 @@ export interface CustomerEndpoints {
   'POST /auth/otp/verify': Endpoint<None, None, VerifyOtpRequest, Ok<VerifyOtpResponse>, 'none', false>;
   'POST /auth/email/send': Endpoint<None, None, SendEmailCodeRequest, Ok<SendOtpResponse>, 'none', false>; // customer API only; 429 otp_throttled
   'POST /auth/email/verify': Endpoint<None, None, VerifyEmailCodeRequest, Ok<VerifyOtpResponse>, 'none', false>; // customer API only; 403 when the email is unconfirmed on another account
-  'POST /auth/google': Endpoint<None, None, GoogleSignInRequest, Ok<VerifyOtpResponse>, 'none', false>; // customer API only; 401 bad token, 403 not set up
+  'POST /auth/google': Endpoint<None, None, GoogleSignInRequest, Ok<VerifyOtpResponse>, 'none', false>; // customer and seller APIs (seller: existing sellers and staff only); 401 bad token, 403 not set up or no seller account
   'POST /auth/login': Endpoint<None, None, PasswordLoginRequest, Ok<VerifyOtpResponse>, 'none', false>; // seller API only; 422 wrong email/password, 429 rate_limited
   'POST /auth/logout': Endpoint<None, None, None, None, 'required', false>;
   'GET /me': Endpoint<None, None, None, Ok<User>, 'required', false>;

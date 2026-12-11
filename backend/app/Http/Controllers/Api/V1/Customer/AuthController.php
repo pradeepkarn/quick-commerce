@@ -263,8 +263,9 @@ class AuthController extends Controller
     }
 
     /**
-     * Customer app: "Sign in with Google" (POST /auth/google) with the ID token from Google on the phone. Finds the
-     * account linked to that Google account, else the one whose confirmed email matches, else creates one.
+     * "Sign in with Google" (POST /auth/google) with the ID token from Google on the phone. Finds the account linked to
+     * that Google account, else the one whose confirmed email matches. The customer API creates an account when there
+     * is none; the seller API (POST /api/v1/seller/auth/google) only signs in existing sellers and their store staff.
      */
     public function googleSignIn(Request $request, GoogleIdTokenVerifier $google, CustomerApiTokenService $tokens): JsonResponse
     {
@@ -279,6 +280,11 @@ class AuthController extends Controller
 
         if (! $google->enabled()) {
             return $this->error(403, 'forbidden', 'Google sign-in is not enabled on this server yet.');
+        }
+
+        $app = (string) $request->attributes->get('api_app', CustomerApiToken::APP_CUSTOMER);
+        if (! in_array($app, [CustomerApiToken::APP_CUSTOMER, CustomerApiToken::APP_SELLER], true)) {
+            return $this->error(403, 'forbidden', 'Google sign-in is not available in this app.');
         }
 
         $account = $google->verify($request->string('idToken')->toString());
@@ -298,13 +304,18 @@ class AuthController extends Controller
             }
         }
 
-        return $this->signInByEmail($request, $tokens, $user, $account['email'], $account['sub'], $account['name']);
+        if ($app === CustomerApiToken::APP_SELLER && (! $user || ! app(SellerAccessResolver::class)->canSignIn($user))) {
+            return $this->error(403, 'forbidden', 'No seller account uses this Google email. Sign in with your seller email and password, or apply to sell on the website first.');
+        }
+
+        return $this->signInByEmail($request, $tokens, $user, $account['email'], $account['sub'], $account['name'], $app);
     }
 
     /**
-     * Shared end of email and Google sign-in: the same account checks as phone sign-in, then a customer token.
+     * Shared end of email and Google sign-in: the same account checks as phone sign-in, then a token for the app (a new
+     * account only ever for the customer app: the seller API passes an existing seller).
      */
-    private function signInByEmail(Request $request, CustomerApiTokenService $tokens, ?User $user, string $email, ?string $googleId = null, ?string $name = null): JsonResponse
+    private function signInByEmail(Request $request, CustomerApiTokenService $tokens, ?User $user, string $email, ?string $googleId = null, ?string $name = null, string $app = CustomerApiToken::APP_CUSTOMER): JsonResponse
     {
         if ($user && ! $user->is_active) {
             return $this->error(403, 'forbidden', 'This account is not available. Contact support for help.');
@@ -315,7 +326,7 @@ class AuthController extends Controller
         }
 
         $isNewUser = $user === null;
-        $token = DB::transaction(function () use ($request, $tokens, $email, $googleId, $name, &$user) {
+        $token = DB::transaction(function () use ($request, $tokens, $email, $googleId, $name, $app, &$user) {
             if (! $user) {
                 $user = User::create([
                     'name' => $name,
@@ -334,11 +345,13 @@ class AuthController extends Controller
                 $user->forceFill($changes)->save();
             }
 
-            return $tokens->issue($user, $request->string('deviceName')->toString(), CustomerApiToken::APP_CUSTOMER);
+            return $tokens->issue($user, $request->string('deviceName')->toString(), $app);
         });
 
         // Items added as a guest on this device stay in the cart after signing in
-        app(CartService::class)->mergeGuestCarts((string) $request->header('X-Device-Id'), $user);
+        if ($app === CustomerApiToken::APP_CUSTOMER) {
+            app(CartService::class)->mergeGuestCarts((string) $request->header('X-Device-Id'), $user);
+        }
 
         return response()->json([
             'data' => [
