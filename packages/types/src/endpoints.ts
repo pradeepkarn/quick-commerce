@@ -7,7 +7,7 @@
  * `store`: true = needs the `X-Store-Id` header.
  */
 import type { Id, Ok, Page, Ulid } from './common';
-import type { DeleteAccountResponse, GoogleSignInRequest, PasswordLoginRequest, SendEmailCodeRequest, SendOtpRequest, SendOtpResponse, UpdateMeRequest, User, VerifyEmailCodeRequest, VerifyOtpRequest, VerifyOtpResponse } from './auth';
+import type { DeleteAccountResponse, GoogleSignInRequest, PasswordLoginRequest, SellerApplyLinkResponse, SendEmailCodeRequest, SendOtpRequest, SendOtpResponse, UpdateMeRequest, User, VerifyEmailCodeRequest, VerifyOtpRequest, VerifyOtpResponse } from './auth';
 import type { NearbyStore, PlaceDetail, PlaceSuggestion, ReverseGeocodeResponse, ServiceabilityResponse } from './location';
 import type { Category, ProductCard, ProductDetail, ProductListQuery, SearchSuggestResponse, TrendingSearchesResponse } from './catalog';
 import type { CollectionHeader, HomeResponse } from './home';
@@ -84,6 +84,7 @@ export interface CustomerEndpoints {
   'GET /me': Endpoint<None, None, None, Ok<User>, 'required', false>;
   'PATCH /me': Endpoint<None, None, UpdateMeRequest, Ok<User>, 'required', false>;
   'DELETE /me': Endpoint<None, None, None, Ok<DeleteAccountResponse>, 'required', false>; // account deletion (store rule); 409 account_delete_blocked
+  'POST /me/seller-apply-link': Endpoint<None, None, None, Ok<SellerApplyLinkResponse>, 'required', false>; // customer API; 403 two-step accounts
 
   // Location
   'GET /serviceability': Endpoint<None, { lat: number; lng: number }, None, Ok<ServiceabilityResponse>, 'none', false>;

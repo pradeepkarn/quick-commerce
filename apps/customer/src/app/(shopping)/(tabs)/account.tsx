@@ -1,6 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type Href, router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import { useState } from 'react';
 import { Alert, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -35,6 +37,27 @@ export default function Account() {
   const hasSellerSession = useHasSellerSession();
   const qc = useQueryClient();
   const config = useQuery({ queryKey: ['app-config'], queryFn: async () => (await api.request('GET /app/config')).data, staleTime: Infinity });
+
+  // "Sell on WaahShop": the seller application on the website, signed in as this same account (a one-time link), so
+  // the customer account becomes the seller account
+  const [opening, setOpening] = useState(false);
+  const sellOnBrand = async () => {
+    if (!user) {
+      router.push('/login?next=/account');
+      return;
+    }
+    if (opening) return;
+    setOpening(true);
+    try {
+      const { url } = (await api.request('POST /me/seller-apply-link')).data;
+      if (Platform.OS === 'web') await Linking.openURL(url);
+      else await WebBrowser.openBrowserAsync(url);
+    } catch (e) {
+      if (!isSilentApiError(e)) notify('Couldn’t open the application', isApiError(e) ? e.message : 'Check your internet and try again.');
+    } finally {
+      setOpening(false);
+    }
+  };
 
   const signOut = () =>
     confirm('Sign out?', 'Your cart stays on this phone.', 'Sign out', async () => {
@@ -111,6 +134,9 @@ export default function Account() {
           {user && row('home-outline', 'Saved addresses', go('/addresses'))}
           {user && row('receipt-outline', 'Your orders', () => router.navigate('/orders'))}
           {user && row('chatbubbles-outline', 'Help and support', go('/help'))}
+          {!user?.isSeller &&
+            !hasSellerSession &&
+            row('storefront-outline', `Sell on ${brand.name}`, () => void sellOnBrand(), opening ? 'Opening…' : 'Open your store with this same account')}
         </View>
 
         <View className="bg-surface">

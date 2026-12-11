@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\SupportSessionController;
 use App\Http\Controllers\AppInvoiceController;
 use App\Http\Controllers\RobotsController;
+use App\Http\Controllers\SellerApplyHandoffController;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -21,6 +22,10 @@ Route::post('support-session/end', [SupportSessionController::class, 'end'])->na
 Route::get('invoices/{invoice}', AppInvoiceController::class)->middleware(['signed', 'throttle:60,1'])->name('app-invoices.show');
 
 Route::livewire('welcome/{token}', 'pages::auth.welcome')->name('welcome');
+
+// "Sell on WaahShop" in the customer app: a one-time link that signs in as the same account and opens the application
+Route::get('seller/start/{token}', SellerApplyHandoffController::class)
+    ->where('token', '[A-Za-z0-9]{64}')->middleware('throttle:30,1')->name('seller.apply.handoff');
 
 // Sign in or sign up with a mobile number and OTP (hidden on production until an SMS provider is set)
 Route::livewire('login/mobile', 'pages::auth.phone-login')->name('login.phone')->middleware(['guest', 'throttle:60,1']);

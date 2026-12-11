@@ -18,6 +18,7 @@ export const endpointMeta: Meta = {
   'GET /me': { auth: 'required', store: false },
   'PATCH /me': { auth: 'required', store: false },
   'DELETE /me': { auth: 'required', store: false },
+  'POST /me/seller-apply-link': { auth: 'required', store: false },
   'GET /serviceability': { auth: 'none', store: false },
   'GET /stores/nearby': { auth: 'none', store: false },
   'GET /geo/reverse': { auth: 'none', store: false },

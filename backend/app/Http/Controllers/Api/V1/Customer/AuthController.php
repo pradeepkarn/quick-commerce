@@ -6,6 +6,7 @@ use App\Accounts\Exceptions\AccountDeletionBlocked;
 use App\Accounts\Services\AccountDeletionService;
 use App\Accounts\Services\EmailCodeService;
 use App\Accounts\Services\GoogleIdTokenVerifier;
+use App\Accounts\Services\SellerApplyHandoff;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerApiToken;
 use App\Models\User;
@@ -309,6 +310,27 @@ class AuthController extends Controller
         }
 
         return $this->signInByEmail($request, $tokens, $user, $account['email'], $account['sub'], $account['name'], $app);
+    }
+
+    /**
+     * Customer app: "Sell on WaahShop" (POST /me/seller-apply-link). A one-time link to the seller application on the
+     * website, signed in as this same account.
+     */
+    public function sellerApplyLink(Request $request, SellerApplyHandoff $handoff): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        if ($user->two_factor_confirmed_at) {
+            return $this->error(403, 'forbidden', 'This account uses two-step sign-in. Sign in on the website to apply.');
+        }
+
+        return response()->json([
+            'data' => [
+                'url' => $handoff->linkFor($user),
+                'expiresInSec' => SellerApplyHandoff::TTL_MINUTES * 60,
+            ],
+        ]);
     }
 
     /**

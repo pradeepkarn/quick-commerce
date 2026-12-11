@@ -194,6 +194,10 @@ export const handlers: MockHandlers = {
     }
     return { data: u };
   },
+  'POST /me/seller-apply-link': ({ ctx }) => {
+    me(ctx); // signed in only
+    return { data: { url: 'https://example.com/seller/apply', expiresInSec: 300 } };
+  },
   'DELETE /me': ({ ctx }) => {
     const id = me(ctx);
     ctx.db.users.delete(id);

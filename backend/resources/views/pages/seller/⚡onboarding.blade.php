@@ -82,7 +82,9 @@ new #[Layout('layouts.seller')] #[Title('Seller Onboarding')] class extends Comp
                 $this->currentStep = max(1, min(5, (int) $this->sellerProfile->current_step));
             }
         } else {
-            $this->support_email = $user->email;
+            // Accounts made in the app may have only a phone or only an email: start with what there is
+            $this->support_email = (string) $user->email;
+            $this->support_phone = (string) $user->phone;
         }
     }
 

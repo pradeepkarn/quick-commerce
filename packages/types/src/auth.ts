@@ -86,6 +86,13 @@ export interface DeleteAccountResponse {
   message: string;
 }
 
+// POST /me/seller-apply-link (customer app): "Sell on WaahShop"
+export interface SellerApplyLinkResponse {
+  /** Opens the seller application on the website, signed in as this account. Works once. */
+  url: string;
+  expiresInSec: number;
+}
+
 export interface UpdateMeRequest {
   name?: string;
   email?: string | null;
