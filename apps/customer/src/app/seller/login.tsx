@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
@@ -7,6 +8,7 @@ import { isApiError } from '@sprynt/api';
 import { brand, colors } from '@sprynt/brand';
 import { Button, Text } from '@sprynt/ui';
 
+import { api } from '@/lib/api';
 import { getGoogleIdToken, googleSignInAvailable } from '@/lib/googleSignIn';
 import { BackToShopping } from '@/seller/components/BackToShopping';
 import { sellerApi } from '@/seller/lib/api';
@@ -25,6 +27,9 @@ export default function Login() {
   const insets = useSafeAreaInsets();
   const keypad = useKeyboardLift<ScrollViewRef>();
   const signIn = useSession((s) => s.signIn);
+  // Mobile OTP only while the server has an SMS provider; the OTP steps stay for when it is switched on
+  const config = useQuery({ queryKey: ['app-config'], queryFn: async () => (await api.request('GET /app/config')).data, staleTime: Infinity });
+  const phoneLogin = config.data?.features.phoneLogin === true;
   // Email + password (same as the seller website) by default; phone OTP as the other way in
   const [mode, setMode] = useState<'email' | 'phone'>('email');
   const [email, setEmail] = useState('');
@@ -164,7 +169,7 @@ export default function Login() {
             />
             <Button title={busy ? 'Signing in...' : 'Sign In'} size="lg" disabled={busy} onPress={passwordLogin} />
             {googleButton}
-            <Button title="Use mobile OTP instead" look="ghost" onPress={() => switchMode('phone')} />
+            {phoneLogin && <Button title="Use mobile OTP instead" look="ghost" onPress={() => switchMode('phone')} />}
           </>
         ) : !requestId ? (
           <>

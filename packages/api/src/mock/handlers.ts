@@ -113,7 +113,7 @@ export const handlers: MockHandlers = {
       brand: { name: brand.name, tagline: brand.tagline, supportPhone: '+91 80 0000 0000', supportEmail: 'help@example.invalid' },
       minVersion: '0.1.0',
       latestVersion: '0.1.0',
-      features: { cod: true, tipping: true, coupons: true, guestBrowsing: true },
+      features: { cod: true, tipping: true, coupons: true, guestBrowsing: true, phoneLogin: true },
       legal: { terms: 'https://example.invalid/terms', privacy: 'https://example.invalid/privacy', refunds: 'https://example.invalid/refunds' },
       theme: null,
     },

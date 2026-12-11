@@ -1,11 +1,11 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isApiError } from '@sprynt/api';
-import type { VerifyOtpResponse } from '@sprynt/types';
+import type { AppConfig, VerifyOtpResponse } from '@sprynt/types';
 import { brand, colors } from '@sprynt/brand';
 import { Button, Text } from '@sprynt/ui';
 
@@ -28,8 +28,13 @@ export default function Login() {
   const insets = useSafeAreaInsets();
   const { next } = useLocalSearchParams<{ next?: string }>();
   const qc = useQueryClient();
-  const [step, setStep] = useState<Step>('phone');
-  const [via, setVia] = useState<'phone' | 'email'>('phone');
+  // Mobile-number sign-in only while the server has an SMS provider (features.phoneLogin); email and Google otherwise.
+  // The phone steps stay here for when it is switched on.
+  const config = useQuery({ queryKey: ['app-config'], queryFn: async () => (await api.request('GET /app/config')).data, staleTime: Infinity });
+  const phoneLogin = config.data?.features.phoneLogin === true;
+  const startWithPhone = qc.getQueryData<AppConfig>(['app-config'])?.features.phoneLogin === true;
+  const [step, setStep] = useState<Step>(startWithPhone ? 'phone' : 'email');
+  const [via, setVia] = useState<'phone' | 'email'>(startWithPhone ? 'phone' : 'email');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
@@ -38,6 +43,14 @@ export default function Login() {
   const [wait, setWait] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // The config said no phone sign-in after the screen opened on it: go to email
+  useEffect(() => {
+    if (config.data && !phoneLogin && via === 'phone' && step === 'phone') {
+      setVia('email');
+      setStep('email');
+    }
+  }, [config.data, phoneLogin, via, step]);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -115,11 +128,13 @@ export default function Login() {
         <View className="h-px flex-1 bg-surface-line" />
       </View>
       {googleSignInAvailable && <Button title="Continue with Google" look="outline" size="lg" fullWidth disabled={busy} onPress={signInWithGoogle} />}
-      <Pressable accessibilityRole="button" onPress={() => switchTo(via === 'phone' ? 'email' : 'phone')} hitSlop={8} className="self-center">
-        <Text variant="label" tone="primary">
-          {via === 'phone' ? 'Use email instead' : 'Use mobile number instead'}
-        </Text>
-      </Pressable>
+      {(via === 'phone' || phoneLogin) && (
+        <Pressable accessibilityRole="button" onPress={() => switchTo(via === 'phone' ? 'email' : 'phone')} hitSlop={8} className="self-center">
+          <Text variant="label" tone="primary">
+            {via === 'phone' ? 'Use email instead' : 'Use mobile number instead'}
+          </Text>
+        </Pressable>
+      )}
     </>
   );
 

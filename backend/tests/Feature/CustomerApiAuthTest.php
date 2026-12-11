@@ -43,3 +43,11 @@ it('requires a live token for the profile and rejects an expired token on public
     $token['record']->update(['expires_at' => now()->subMinute()]);
     $this->withToken($token['plain'])->getJson('/api/v1/customer/app/config')->assertUnauthorized();
 });
+
+it('tells the apps whether mobile-number sign-in is offered', function () {
+    config(['sms.enabled' => false]);
+    $this->getJson('/api/v1/customer/app/config')->assertOk()->assertJsonPath('data.features.phoneLogin', false);
+
+    config(['sms.enabled' => true, 'sms.driver' => 'log']);
+    $this->getJson('/api/v1/customer/app/config')->assertOk()->assertJsonPath('data.features.phoneLogin', true);
+});

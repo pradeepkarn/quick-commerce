@@ -44,6 +44,8 @@ export interface AppConfig {
     tipping: boolean;
     coupons: boolean;
     guestBrowsing: boolean;
+    /** Mobile-number (SMS code) sign-in is offered. Off until an SMS provider is set; email and Google stay. */
+    phoneLogin: boolean;
   };
   /** Links shown in the profile screen. */
   legal: { terms: string; privacy: string; refunds: string };
